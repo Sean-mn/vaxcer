@@ -1,0 +1,71 @@
+package io.vaxcer.data
+
+import io.r2dbc.pool.ConnectionPool
+import io.r2dbc.pool.ConnectionPoolConfiguration
+import io.r2dbc.spi.ConnectionFactories
+import io.r2dbc.spi.ConnectionFactory
+import io.r2dbc.spi.ConnectionFactoryOptions
+import org.slf4j.LoggerFactory
+import kotlin.time.toJavaDuration
+
+/** 커넥션 풀. 애플리케이션이 종료될 때 닫힌다. */
+public class Database(properties: DatabaseProperties) : AutoCloseable {
+    public val dialect: Dialect
+    public val connectionFactory: ConnectionFactory
+    private val pool: ConnectionPool
+
+    /** 비밀번호를 가린 URL. 로그용. */
+    public val displayUrl: String = mask(normalizeUrl(properties.url))
+
+    init {
+        val url = normalizeUrl(properties.url)
+        val options = try {
+            ConnectionFactoryOptions.parse(url).mutate().apply {
+                properties.username?.let { option(ConnectionFactoryOptions.USER, it) }
+                properties.password?.let { option(ConnectionFactoryOptions.PASSWORD, it) }
+            }.build()
+        } catch (e: IllegalArgumentException) {
+            throw IllegalArgumentException("datasource.url 형식이 잘못되었습니다: $displayUrl (예: r2dbc:postgresql://localhost:5432/app)", e)
+        }
+        val driver = options.getRequiredValue(ConnectionFactoryOptions.DRIVER).toString()
+        dialect = Dialect.fromDriver(driver)
+
+        val factory = try {
+            ConnectionFactories.get(options)
+        } catch (e: IllegalStateException) {
+            throw IllegalStateException("${dialect.name} R2DBC 드라이버가 클래스패스에 없습니다. ${DRIVERS[dialect]} 의존성을 추가하세요", e)
+        }
+        val pool = properties.pool
+        val configuration = ConnectionPoolConfiguration.builder(factory)
+            .name("vaxcer")
+            .initialSize(pool.initialSize)
+            .maxSize(pool.maxSize)
+            .maxIdleTime(pool.maxIdleTime.toJavaDuration())
+            .maxAcquireTime(pool.maxAcquireTime.toJavaDuration())
+            .apply { pool.validationQuery?.let { validationQuery(it) } }
+            .build()
+        this.pool = ConnectionPool(configuration)
+        connectionFactory = this.pool
+        log.info("Database pool created: {} ({}, max {})", displayUrl, dialect, pool.maxSize)
+    }
+
+    override fun close() {
+        pool.dispose()
+        log.info("Database pool closed: {}", displayUrl)
+    }
+
+    private companion object {
+        private val log = LoggerFactory.getLogger(Database::class.java)
+
+        private val DRIVERS = mapOf(
+            Dialect.POSTGRESQL to "org.postgresql:r2dbc-postgresql",
+            Dialect.MYSQL to "io.asyncer:r2dbc-mysql",
+            Dialect.MARIADB to "org.mariadb:r2dbc-mariadb",
+        )
+
+        /** JDBC URL 도 받는다: `jdbc:postgresql://...` -> `r2dbc:postgresql://...`. */
+        fun normalizeUrl(url: String): String = if (url.startsWith("jdbc:")) "r2dbc:" + url.removePrefix("jdbc:") else url
+
+        fun mask(url: String): String = url.replace(Regex("//([^:/@]+):([^@]+)@"), "//$1:****@")
+    }
+}
