@@ -1,0 +1,11 @@
+# 이 모듈의 통합 테스트 공통 설정
+server:
+  host: 127.0.0.1
+
+shop:
+  name: vaxcer-shop
+  currency: KRW
+  discount-rate: 0.1
+  categories:
+    - fruit
+    - drink
