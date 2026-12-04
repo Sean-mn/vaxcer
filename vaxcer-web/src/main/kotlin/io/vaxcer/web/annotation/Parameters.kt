@@ -8,7 +8,7 @@ public annotation class PathVariable(val name: String = "")
 
 /**
  * 쿼리 파라미터. 파라미터 타입이 nullable 이거나 기본값이 있으면 선택값이 된다.
- * Spring 의 required 속성 대신 Kotlin 타입 시스템을 따른다.
+ * required 속성은 없고, 필수 여부는 Kotlin 타입으로 정한다.
  */
 @Target(AnnotationTarget.VALUE_PARAMETER)
 @Retention(AnnotationRetention.RUNTIME)
