@@ -25,7 +25,7 @@ private val SCENARIOS = listOf(
 )
 
 /**
- * 인자: `--duration 10 --warmup 5 --threads 4 --targets vaxcer,ktor --out docs/benchmarks.md`
+ * 인자: `--duration 10 --warmup 5 --threads 4 --targets vaxcer,ktor --out docs/reference/benchmarks.md`
  */
 fun main(args: Array<String>) {
     val options = args.toList().chunked(2).associate { (k, v) -> k.removePrefix("--") to v }
@@ -33,7 +33,7 @@ fun main(args: Array<String>) {
     val warmup = options["warmup"]?.toInt() ?: 5
     val threads = options["threads"]?.toInt() ?: 6
     val selected = options["targets"]?.split(",")?.map { it.lowercase() }
-    val out = File(options["out"] ?: "docs/benchmarks.md")
+    val out = File(options["out"] ?: "docs/reference/benchmarks.md")
     val targets = TARGETS.filter { t -> selected == null || selected.any { t.name.lowercase().startsWith(it) } }
 
     val rows = mutableListOf<Row>()
@@ -108,6 +108,10 @@ private fun report(rows: List<Row>, startup: Map<String, Long>, memory: Map<Stri
     val cpu = command("sysctl", "-n", "machdep.cpu.brand_string").ifEmpty { System.getProperty("os.arch") }
     val cores = Runtime.getRuntime().availableProcessors()
     val sb = StringBuilder()
+    sb.appendLine("---")
+    sb.appendLine("description: vaxcer, Ktor, Spring WebFlux 처리량과 서버 CPU 비교")
+    sb.appendLine("---")
+    sb.appendLine()
     sb.appendLine("# 벤치마크")
     sb.appendLine()
     sb.appendLine("`./gradlew :benchmarks:runner:bench` 로 다시 만들 수 있다. 측정일 ${LocalDate.now()}.")
@@ -117,7 +121,7 @@ private fun report(rows: List<Row>, startup: Map<String, Long>, memory: Map<Stri
     sb.appendLine("- 부하: 자체 Netty 클라이언트 ($threads 스레드), keep-alive 연결마다 응답을 받으면 다음 요청 (closed-loop), 워밍업 ${warmup}s 후 ${duration}s 측정")
     sb.appendLine("- 각 앱은 그 프레임워크의 관용적인 방식으로 작성: vaxcer 와 WebFlux 는 어노테이션 컨트롤러, Ktor 는 라우팅 DSL. JSON 은 모두 Jackson")
     sb.appendLine("- Ktor 의 JSON 시나리오는 `ContentNegotiation` + Jackson 조합으로 측정했다. Ktor 에서 관용적인 kotlinx.serialization 을 쓰면 결과가 다를 수 있고, 차이의 원인은 조사하지 않았다")
-    sb.appendLine("- **서버 CPU / 요청**: 측정 구간 동안 서버 프로세스가 쓴 CPU 시간(user+sys, GC 포함)을 처리한 요청 수로 나눈 값. 같은 머신에서는 req/s 가 부하 생성기에 막히기 쉬우므로 이 값이 서버 효율을 더 잘 보여준다")
+    sb.appendLine("- 서버 CPU / 요청: 측정 구간 동안 서버 프로세스가 쓴 CPU 시간(user+sys, GC 포함)을 처리한 요청 수로 나눈 값. 같은 머신에서는 req/s 가 부하 생성기에 막히기 쉬우므로 이 값이 서버 효율을 더 잘 보여준다")
     sb.appendLine()
     for (scenario in SCENARIOS) {
         sb.appendLine("## ${scenario.name} (`GET ${scenario.path}`, 연결 ${scenario.connections})")
