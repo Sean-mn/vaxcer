@@ -1,0 +1,249 @@
+{
+  "reflection": [
+    {
+      "type": "io.vaxcer.web.client.ClientRequest"
+    },
+    {
+      "type": "io.vaxcer.web.client.WebClient"
+    },
+    {
+      "type": "io.vaxcer.web.error.DefaultErrorHandler"
+    },
+    {
+      "type": "io.vaxcer.web.error.ErrorHandler"
+    },
+    {
+      "type": "io.vaxcer.web.http.HttpMethod"
+    },
+    {
+      "type": "io.vaxcer.web.http.HttpRequest"
+    },
+    {
+      "type": "io.vaxcer.web.json.JacksonJsonCodec"
+    },
+    {
+      "type": "io.vaxcer.web.json.JsonCodec"
+    },
+    {
+      "type": "io.vaxcer.web.server.Transport"
+    },
+    {
+      "type": "tools.jackson.core.Base64Variant"
+    },
+    {
+      "type": "tools.jackson.core.FormatFeature"
+    },
+    {
+      "type": "tools.jackson.core.FormatSchema"
+    },
+    {
+      "type": "tools.jackson.core.JsonEncoding"
+    },
+    {
+      "type": "tools.jackson.core.JsonGenerator"
+    },
+    {
+      "type": "tools.jackson.core.JsonParser"
+    },
+    {
+      "type": "tools.jackson.core.JsonToken"
+    },
+    {
+      "type": "tools.jackson.core.PrettyPrinter"
+    },
+    {
+      "type": "tools.jackson.core.StreamReadFeature"
+    },
+    {
+      "type": "tools.jackson.core.StreamWriteFeature"
+    },
+    {
+      "type": "tools.jackson.core.TokenStreamFactory"
+    },
+    {
+      "type": "tools.jackson.core.TokenStreamFactory$Feature"
+    },
+    {
+      "type": "tools.jackson.core.TreeCodec"
+    },
+    {
+      "type": "tools.jackson.core.TreeNode"
+    },
+    {
+      "type": "tools.jackson.core.Version"
+    },
+    {
+      "type": "tools.jackson.core.Versioned"
+    },
+    {
+      "type": "tools.jackson.core.base.DecorableTSFactory"
+    },
+    {
+      "type": "tools.jackson.core.base.TextualTSFactory"
+    },
+    {
+      "type": "tools.jackson.core.io.CharacterEscapes"
+    },
+    {
+      "type": "tools.jackson.core.json.JsonFactory"
+    },
+    {
+      "type": "tools.jackson.core.json.JsonReadFeature"
+    },
+    {
+      "type": "tools.jackson.core.json.JsonWriteFeature"
+    },
+    {
+      "type": "tools.jackson.core.tree.ArrayTreeNode"
+    },
+    {
+      "type": "tools.jackson.core.tree.ObjectTreeNode"
+    },
+    {
+      "type": "tools.jackson.core.type.ResolvedType"
+    },
+    {
+      "type": "tools.jackson.core.type.TypeReference"
+    },
+    {
+      "type": "tools.jackson.core.util.JacksonFeature"
+    },
+    {
+      "type": "tools.jackson.core.util.Named"
+    },
+    {
+      "type": "tools.jackson.core.util.Snapshottable"
+    },
+    {
+      "type": "tools.jackson.databind.DeserializationConfig"
+    },
+    {
+      "type": "tools.jackson.databind.DeserializationContext"
+    },
+    {
+      "type": "tools.jackson.databind.DeserializationFeature"
+    },
+    {
+      "type": "tools.jackson.databind.DeserializationFeature[]"
+    },
+    {
+      "type": "tools.jackson.databind.InjectableValues"
+    },
+    {
+      "type": "tools.jackson.databind.JacksonModule"
+    },
+    {
+      "type": "tools.jackson.databind.JacksonSerializable"
+    },
+    {
+      "type": "tools.jackson.databind.JacksonSerializable$Base"
+    },
+    {
+      "type": "tools.jackson.databind.JavaType"
+    },
+    {
+      "type": "tools.jackson.databind.JsonNode"
+    },
+    {
+      "type": "tools.jackson.databind.MapperFeature"
+    },
+    {
+      "type": "tools.jackson.databind.MappingIterator"
+    },
+    {
+      "type": "tools.jackson.databind.ObjectMapper"
+    },
+    {
+      "type": "tools.jackson.databind.ObjectReader"
+    },
+    {
+      "type": "tools.jackson.databind.ObjectWriter"
+    },
+    {
+      "type": "tools.jackson.databind.SerializationConfig"
+    },
+    {
+      "type": "tools.jackson.databind.SerializationFeature"
+    },
+    {
+      "type": "tools.jackson.databind.SerializationFeature[]"
+    },
+    {
+      "type": "tools.jackson.databind.ValueDeserializer"
+    },
+    {
+      "type": "tools.jackson.databind.cfg.ConfigFeature"
+    },
+    {
+      "type": "tools.jackson.databind.cfg.ContextAttributes"
+    },
+    {
+      "type": "tools.jackson.databind.cfg.DatatypeFeature"
+    },
+    {
+      "type": "tools.jackson.databind.cfg.MapperBuilder"
+    },
+    {
+      "type": "tools.jackson.databind.deser.DeserializationContextExt"
+    },
+    {
+      "type": "tools.jackson.databind.deser.Deserializers[]"
+    },
+    {
+      "type": "tools.jackson.databind.deser.KeyDeserializers[]"
+    },
+    {
+      "type": "tools.jackson.databind.deser.ValueDeserializerModifier[]"
+    },
+    {
+      "type": "tools.jackson.databind.deser.ValueInstantiators[]"
+    },
+    {
+      "type": "tools.jackson.databind.json.JsonMapper"
+    },
+    {
+      "type": "tools.jackson.databind.json.JsonMapper$Builder"
+    },
+    {
+      "type": "tools.jackson.databind.jsonFormatVisitors.JsonFormatVisitorWrapper"
+    },
+    {
+      "type": "tools.jackson.databind.node.ArrayNode"
+    },
+    {
+      "type": "tools.jackson.databind.node.BaseJsonNode"
+    },
+    {
+      "type": "tools.jackson.databind.node.ContainerNode"
+    },
+    {
+      "type": "tools.jackson.databind.node.JsonNodeCreator"
+    },
+    {
+      "type": "tools.jackson.databind.node.JsonNodeFactory"
+    },
+    {
+      "type": "tools.jackson.databind.node.ObjectNode"
+    },
+    {
+      "type": "tools.jackson.databind.ser.FilterProvider"
+    },
+    {
+      "type": "tools.jackson.databind.ser.SerializationContextExt"
+    },
+    {
+      "type": "tools.jackson.databind.ser.Serializers[]"
+    },
+    {
+      "type": "tools.jackson.databind.type.TypeFactory"
+    },
+    {
+      "type": "tools.jackson.databind.util.TokenBuffer"
+    }
+  ],
+  "resources": [
+    {
+      "glob": "META-INF/services/io.vaxcer.web.mvc.GeneratedInvokerRegistry"
+    }
+  ]
+}

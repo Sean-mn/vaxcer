@@ -1,0 +1,60 @@
+package io.vaxcer.web.http
+
+/** 대소문자를 구분하지 않는 HTTP 헤더 모음. 같은 이름의 값을 여러 개 가질 수 있다. */
+public class HttpHeaders private constructor(
+    private val entries: MutableMap<String, MutableList<String>>,
+    private val originalNames: MutableMap<String, String>,
+) {
+    public constructor() : this(LinkedHashMap(), HashMap())
+
+    public operator fun get(name: String): String? = entries[key(name)]?.firstOrNull()
+
+    public fun getAll(name: String): List<String> = entries[key(name)]?.toList() ?: emptyList()
+
+    public operator fun contains(name: String): Boolean = key(name) in entries
+
+    /** 기존 값을 지우고 [value] 하나로 바꾼다. */
+    public operator fun set(name: String, value: String) {
+        entries[key(name)] = mutableListOf(value)
+        originalNames[key(name)] = name
+    }
+
+    public fun add(name: String, value: String) {
+        entries.getOrPut(key(name)) { mutableListOf() }.add(value)
+        originalNames.putIfAbsent(key(name), name)
+    }
+
+    public fun remove(name: String) {
+        entries.remove(key(name))
+        originalNames.remove(key(name))
+    }
+
+    public val names: Set<String> get() = entries.keys.mapTo(LinkedHashSet()) { originalNames[it] ?: it }
+
+    public fun forEach(action: (name: String, value: String) -> Unit) {
+        for ((k, values) in entries) {
+            val name = originalNames[k] ?: k
+            values.forEach { action(name, it) }
+        }
+    }
+
+    public fun copy(): HttpHeaders = HttpHeaders(
+        entries.mapValuesTo(LinkedHashMap()) { it.value.toMutableList() },
+        HashMap(originalNames),
+    )
+
+    override fun toString(): String = entries.toString()
+
+    private fun key(name: String) = name.lowercase()
+
+    public companion object {
+        public const val CONTENT_TYPE: String = "Content-Type"
+        public const val CONTENT_LENGTH: String = "Content-Length"
+        public const val ACCEPT: String = "Accept"
+        public const val ALLOW: String = "Allow"
+        public const val LOCATION: String = "Location"
+
+        public fun of(vararg pairs: Pair<String, String>): HttpHeaders =
+            HttpHeaders().apply { pairs.forEach { (k, v) -> add(k, v) } }
+    }
+}

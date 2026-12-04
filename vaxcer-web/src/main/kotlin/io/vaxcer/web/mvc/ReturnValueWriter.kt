@@ -1,0 +1,118 @@
+package io.vaxcer.web.mvc
+
+import io.vaxcer.web.http.HttpHeaders
+import io.vaxcer.web.http.HttpRequest
+import io.vaxcer.web.http.HttpResponse
+import io.vaxcer.web.http.HttpStatus
+import io.vaxcer.web.http.ResponseEntity
+import io.vaxcer.web.http.ServerSentEvent
+import io.vaxcer.web.json.JsonCodec
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlin.reflect.KClass
+import kotlin.reflect.KType
+
+/**
+ * 핸들러 반환값을 응답으로 바꾼다.
+ *
+ * - `HttpResponse`: 그대로
+ * - `ResponseEntity`: 상태/헤더를 쓰고 본문은 아래 규칙
+ * - `Unit` 이나 null: 본문 없음
+ * - `String`: text/plain, `ByteArray`: application/octet-stream, 그 외: JSON
+ * - `Flow<T>`: 청크 단위로 스트리밍한다.
+ *   - 요소가 [ServerSentEvent] 거나 Accept 가 `text/event-stream` 이면 SSE
+ *   - Accept 가 `application/x-ndjson` 이면 줄 단위 JSON
+ *   - 요소가 `String` 이면 text/plain, `ByteArray` 면 바이트 그대로
+ *   - 그 밖에는 JSON 배열 (`[` 부터 요소마다 바로 보낸다)
+ */
+internal class ReturnValueWriter(
+    private val codec: JsonCodec,
+    private val defaultStatus: HttpStatus,
+    returnType: KType,
+) {
+    private val returnsUnit = returnType.classifier == Unit::class
+
+    /** `Flow<X>` 나 `ResponseEntity<Flow<X>>` 의 X. */
+    private val elementType: KClass<*>? = run {
+        var type: KType? = returnType
+        if (type?.classifier == ResponseEntity::class) type = type.arguments.firstOrNull()?.type
+        if (type?.classifier == Flow::class) type?.arguments?.firstOrNull()?.type?.classifier as? KClass<*> else null
+    }
+
+    fun write(value: Any?, request: HttpRequest): HttpResponse = when {
+        value is HttpResponse -> value
+        value is ResponseEntity<*> -> body(value.body, value.status, value.headers.copy(), request)
+        returnsUnit -> HttpResponse(defaultStatus)
+        else -> body(value, defaultStatus, HttpHeaders(), request)
+    }
+
+    private fun body(value: Any?, status: HttpStatus, headers: HttpHeaders, request: HttpRequest): HttpResponse {
+        if (value == null || value == Unit || status.code == 204 || status.code == 304) {
+            return HttpResponse(status, headers)
+        }
+        if (value is Flow<*>) return stream(value, status, headers, request)
+        val (contentType, bytes) = when (value) {
+            is String -> TEXT to value.toByteArray(Charsets.UTF_8)
+            is ByteArray -> OCTET to value
+            else -> JsonCodec.CONTENT_TYPE to codec.write(value)
+        }
+        if (HttpHeaders.CONTENT_TYPE !in headers) headers[HttpHeaders.CONTENT_TYPE] = contentType
+        return HttpResponse(status, headers, bytes)
+    }
+
+    private fun stream(source: Flow<*>, status: HttpStatus, headers: HttpHeaders, request: HttpRequest): HttpResponse {
+        val accept = request.headers[HttpHeaders.ACCEPT].orEmpty()
+        val (contentType, chunks) = when {
+            elementType == ServerSentEvent::class || accept.contains(SSE) -> {
+                headers["Cache-Control"] = "no-cache"
+                headers["X-Accel-Buffering"] = "no" // nginx 가 버퍼링하지 않도록
+                SSE to source.map { sse(it) }
+            }
+            accept.contains(NDJSON) -> NDJSON to source.map { codec.write(it) + NEWLINE }
+            elementType == String::class -> TEXT to source.map { (it as String).toByteArray(Charsets.UTF_8) }
+            elementType == ByteArray::class -> OCTET to source.map { it as ByteArray }
+            else -> JsonCodec.CONTENT_TYPE to jsonArray(source)
+        }
+        if (HttpHeaders.CONTENT_TYPE !in headers) headers[HttpHeaders.CONTENT_TYPE] = contentType
+        return HttpResponse(status, headers, stream = chunks)
+    }
+
+    private fun jsonArray(source: Flow<*>): Flow<ByteArray> = flow {
+        var first = true
+        source.collect { item ->
+            emit((if (first) OPEN else COMMA) + codec.write(item))
+            first = false
+        }
+        emit(if (first) EMPTY_ARRAY else CLOSE)
+    }
+
+    private fun sse(item: Any?): ByteArray {
+        val event = item as? ServerSentEvent<*> ?: ServerSentEvent(item)
+        val out = StringBuilder()
+        event.comment?.lines()?.forEach { out.append(':').append(it).append('\n') }
+        event.id?.let { out.append("id:").append(it.singleLine()).append('\n') }
+        event.event?.let { out.append("event:").append(it.singleLine()).append('\n') }
+        event.retry?.let { out.append("retry:").append(it.inWholeMilliseconds).append('\n') }
+        event.data?.let { data ->
+            val text = if (data is String) data else String(codec.write(data), Charsets.UTF_8)
+            text.lines().forEach { out.append("data:").append(it).append('\n') }
+        }
+        out.append('\n')
+        return out.toString().toByteArray(Charsets.UTF_8)
+    }
+
+    private fun String.singleLine() = replace('\n', ' ').replace('\r', ' ')
+
+    private companion object {
+        const val TEXT = "text/plain; charset=UTF-8"
+        const val OCTET = "application/octet-stream"
+        const val SSE = "text/event-stream"
+        const val NDJSON = "application/x-ndjson"
+        val NEWLINE = byteArrayOf('\n'.code.toByte())
+        val OPEN = "[".toByteArray()
+        val COMMA = ",".toByteArray()
+        val CLOSE = "]".toByteArray()
+        val EMPTY_ARRAY = "[]".toByteArray()
+    }
+}
