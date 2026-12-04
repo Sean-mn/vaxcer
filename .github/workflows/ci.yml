@@ -8,12 +8,15 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        java: [21, 25] # 지원 범위의 최소와 최신 LTS
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 25
+          java-version: ${{ matrix.java }}
       - uses: gradle/actions/setup-gradle@v4
       # data, redis 테스트는 Testcontainers 로 Docker 를 쓴다 (ubuntu 러너에 기본 설치)
       - run: ./gradlew build
