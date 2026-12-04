@@ -22,4 +22,4 @@ fun main() {
 
 문서: https://tmp-it-play.github.io/vaxcer/
 
-JDK 21 이상. MIT 라이선스.
+JDK 21 이상, Kotlin 2.4 이상. MIT 라이선스.
