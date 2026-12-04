@@ -9,9 +9,11 @@ internal object ComponentScanner {
     fun scan(vararg packages: String): List<KClass<*>> =
         scan(packages) { result, loader ->
             result.getClassesWithAnnotation(Component::class.java)
-                .filter { !it.isInterfaceOrAnnotation && !it.isAbstract && !it.isAnonymousClass && !it.isLocalClass }
-                .filter { !it.isNestedClass || it.isStatic }
-                .map { Class.forName(it.name, false, loader).kotlin }
+                .filter { !it.isInterfaceOrAnnotation && !it.isAbstract }
+                .map { Class.forName(it.name, false, loader) }
+                // 익명, 지역 클래스와 inner 클래스는 컨테이너가 만들 수 없다
+                .filter { !it.isAnonymousClass && !it.isLocalClass && (it.enclosingClass == null || java.lang.reflect.Modifier.isStatic(it.modifiers)) }
+                .map { it.kotlin }
         }
 
     fun interfacesAnnotatedWith(annotation: KClass<out Annotation>, packages: Array<out String>): List<KClass<*>> =
@@ -27,9 +29,7 @@ internal object ComponentScanner {
     ): List<KClass<*>> {
         require(packages.isNotEmpty()) { "스캔할 패키지가 없습니다" }
         val loader = Thread.currentThread().contextClassLoader ?: ComponentScanner::class.java.classLoader
-        // ClassGraph 6 은 스캔 소스를 명시해야 한다. 클래스를 로드할 클래스로더(와 그 부모들)를 스캔한다.
         ClassGraph()
-            .enableClassLoaders(loader)
             .enableClassInfo()
             .enableAnnotationInfo()
             .acceptPackages(*packages)
