@@ -1,0 +1,71 @@
+import { defineConfig } from 'vitepress'
+import llmstxt from 'vitepress-plugin-llms'
+
+export default defineConfig({
+  lang: 'ko-KR',
+  title: 'vaxcer',
+  description: 'Kotlin 코루틴과 Netty 위에서 Spring MVC 방식으로 쓰는 논블로킹 웹 프레임워크',
+  base: '/vaxcer/',
+  cleanUrls: true,
+  lastUpdated: true,
+  vite: {
+    plugins: [llmstxt({ domain: 'https://tmp-it-play.github.io' })],
+  },
+  themeConfig: {
+    nav: [
+      { text: '가이드', link: '/guide/getting-started' },
+      { text: '설정 레퍼런스', link: '/reference/configuration' },
+      { text: 'llms.txt', link: 'https://tmp-it-play.github.io/vaxcer/llms.txt' },
+    ],
+    sidebar: [
+      {
+        text: '시작',
+        items: [
+          { text: '시작하기', link: '/guide/getting-started' },
+          { text: '실행 모델', link: '/guide/execution-model' },
+        ],
+      },
+      {
+        text: '웹',
+        items: [
+          { text: '컨트롤러', link: '/guide/controllers' },
+          { text: '예외 처리와 검증', link: '/guide/errors' },
+          { text: '필터, 인터셉터, CORS', link: '/guide/filters' },
+          { text: '스트리밍', link: '/guide/streaming' },
+          { text: 'HTTP 클라이언트', link: '/guide/http-client' },
+        ],
+      },
+      {
+        text: '애플리케이션',
+        items: [
+          { text: '의존성 주입', link: '/guide/di' },
+          { text: '설정', link: '/guide/configuration' },
+          { text: '데이터베이스', link: '/guide/data' },
+          { text: 'Redis', link: '/guide/redis' },
+          { text: '테스트', link: '/guide/testing' },
+        ],
+      },
+      {
+        text: '빌드와 배포',
+        items: [
+          { text: 'KSP 코드 생성', link: '/guide/ksp' },
+          { text: '네이티브 이미지', link: '/guide/native-image' },
+        ],
+      },
+      {
+        text: '참고',
+        items: [
+          { text: '설정 레퍼런스', link: '/reference/configuration' },
+          { text: '설계 결정', link: '/reference/design' },
+          { text: '벤치마크', link: '/reference/benchmarks' },
+        ],
+      },
+    ],
+    socialLinks: [{ icon: 'github', link: 'https://github.com/tmp-it-play/vaxcer' }],
+    search: { provider: 'local' },
+    outline: { label: '이 페이지', level: [2, 3] },
+    docFooter: { prev: '이전', next: '다음' },
+    lastUpdated: { text: '수정' },
+    editLink: { pattern: 'https://github.com/tmp-it-play/vaxcer/edit/main/docs/:path', text: '이 페이지 수정' },
+  },
+})
