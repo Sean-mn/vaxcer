@@ -1,0 +1,269 @@
+package io.vaxcer.core.container
+
+import io.vaxcer.core.env.Environment
+import org.slf4j.LoggerFactory
+import kotlin.reflect.KClass
+import kotlin.reflect.full.findAnnotation
+
+/**
+ * 싱글톤 빈 컨테이너.
+ *
+ * 사용 순서: [register] 들 → [refresh] (모든 빈을 즉시 생성) → [get] → [close].
+ * 등록과 refresh 는 시작 스레드 하나에서만 한다. refresh 이후의 조회는 여러 스레드에서 해도 안전하다.
+ */
+public class BeanContainer(
+    public val environment: Environment = Environment.empty(),
+) : BeanResolver, AutoCloseable {
+    private val definitions = LinkedHashMap<String, BeanDefinition>()
+    private val instances = HashMap<String, Any>()
+    private val creating = LinkedHashSet<String>()
+    private val created = ArrayList<CreatedBean>()
+
+    @Volatile
+    private var state = State.REGISTERING
+
+    private enum class State { REGISTERING, REFRESHING, READY, CLOSED }
+
+    private class CreatedBean(val definition: BeanDefinition, val instance: Any, val destroy: List<() -> Unit>)
+
+    init {
+        registerInstance("beanContainer", this)
+        registerInstance("environment", environment)
+    }
+
+    // ---------- 등록 ----------
+
+    public fun register(definition: BeanDefinition) {
+        check(state == State.REGISTERING) { "refresh 이후에는 빈을 등록할 수 없습니다: $definition" }
+        val existing = definitions[definition.name]
+        when {
+            existing == null -> definitions[definition.name] = definition
+            existing.fallback && !definition.fallback -> definitions[definition.name] = definition
+            !existing.fallback && definition.fallback -> Unit
+            else -> throw BeanCreationException(
+                "빈 이름 '${definition.name}' 이 중복됩니다: ${existing.source} 와 ${definition.source}. " +
+                    "@Component(name = \"...\") 이나 @Bean(name = \"...\") 으로 이름을 바꾸세요",
+            )
+        }
+    }
+
+    public fun registerInstance(name: String, instance: Any, fallback: Boolean = false) {
+        register(BeanDefinition(name, instance::class, fallback = fallback, source = "등록된 인스턴스") { instance })
+    }
+
+    /**
+     * 클래스 하나를 빈으로 등록한다. @Configuration 이면 @Bean 메서드도 함께 등록한다.
+     * `@Profile`, `@ConditionalOnProperty` 가 맞지 않으면 등록하지 않는다.
+     */
+    public fun registerClass(type: KClass<*>) {
+        ReflectiveBeans(environment).definitionsFor(type).forEach(::register)
+    }
+
+    /**
+     * 패키지 아래의 컴포넌트를 등록한다. `vaxcer-ksp` 로 생성된 정의가 그 패키지에 있으면 그것을 쓰고
+     * 클래스패스 스캔을 건너뛴다. `vaxcer.di.mode` 로 바꿀 수 있다: auto (기본), generated (생성 정의 필수), reflection.
+     */
+    public fun scan(vararg packages: String) {
+        val mode = environment["vaxcer.di.mode"]?.lowercase() ?: "auto"
+        require(mode in setOf("auto", "generated", "reflection")) { "vaxcer.di.mode 는 auto, generated, reflection 중 하나입니다: $mode" }
+        if (mode != "reflection") {
+            val components = GeneratedRegistries.load().flatMap { it.components }.filter { GeneratedRegistries.inPackages(it, packages) }
+            if (components.isNotEmpty()) {
+                val context = GeneratedBeanContext(environment)
+                components.forEach { component -> component.definitions(context).forEach(::register) }
+                definitionMode = "generated"
+                log.info("컴파일 시점에 생성된 빈 정의 {}개를 씁니다 (클래스패스 스캔 생략)", components.size)
+                return
+            }
+            check(mode != "generated") { "vaxcer.di.mode=generated 인데 ${packages.joinToString()} 에 생성된 빈 정의가 없습니다. vaxcer-ksp 를 적용했는지 확인하세요" }
+        }
+        check(!GeneratedRegistries.inNativeImage) {
+            "네이티브 이미지에서는 클래스패스 스캔을 할 수 없습니다. ${packages.joinToString()} 의 컴포넌트를 vaxcer-ksp 로 생성하세요"
+        }
+        ComponentScanner.scan(*packages).forEach(::registerClass)
+        definitionMode = "reflection"
+    }
+
+    /** 마지막 [scan] 이 어떤 방식으로 빈 정의를 만들었는지: generated, reflection. 스캔 전이면 null. */
+    public var definitionMode: String? = null
+        private set
+
+    /**
+     * [type] 으로 주입받을 수 있는 기존 빈 정의를 모두 지우고 [instance] 를 등록한다.
+     * 테스트에서 실제 구현 대신 가짜 구현을 넣을 때 쓴다.
+     */
+    public fun replace(type: KClass<*>, instance: Any, name: String? = null) {
+        check(state == State.REGISTERING) { "refresh 이후에는 빈을 바꿀 수 없습니다" }
+        require(type.isInstance(instance)) { "${instance::class.simpleName} 은 ${type.simpleName} 타입이 아닙니다" }
+        val removed = definitions.values.filter { type.java.isAssignableFrom(it.type.java) && it.name != "beanContainer" && it.name != "environment" }
+        removed.forEach { definitions.remove(it.name) }
+        val beanName = name ?: removed.firstOrNull()?.name ?: (type.simpleName ?: "bean").replaceFirstChar { it.lowercase() }
+        register(BeanDefinition(beanName, instance::class, source = "replace(${type.simpleName})") { instance })
+    }
+
+    /** [packages] 아래에서 [annotation] 이 붙은 인터페이스를 찾는다. 선언형 클라이언트처럼 프록시로 빈을 만드는 기능이 쓴다. */
+    public fun findInterfaces(annotation: KClass<out Annotation>, vararg packages: String): List<KClass<*>> {
+        if (definitionMode == "generated") {
+            val loader = Thread.currentThread().contextClassLoader ?: javaClass.classLoader
+            return GeneratedRegistries.load().flatMap { it.interfaces }
+                .filter { GeneratedRegistries.inPackages(it.substringBeforeLast('.', ""), packages) }
+                .map { Class.forName(it, false, loader).kotlin }
+                .filter { type -> type.java.isAnnotationPresent(annotation.java) }
+                .distinct()
+        }
+        return ComponentScanner.interfacesAnnotatedWith(annotation, packages)
+    }
+
+    // ---------- 시작 ----------
+
+    public fun refresh() {
+        check(state == State.REGISTERING) { "이미 refresh 된 컨테이너입니다" }
+        state = State.REFRESHING
+        dropShadowedFallbacks()
+        try {
+            definitions.values.toList().forEach(::instanceOf)
+        } catch (e: Throwable) {
+            destroyCreated()
+            state = State.CLOSED
+            throw e
+        }
+        state = State.READY
+        log.debug("빈 {}개 생성 완료", created.size)
+    }
+
+    /** 같은 타입의 사용자 빈이 있으면 프레임워크 기본 빈을 버린다. */
+    private fun dropShadowedFallbacks() {
+        val fallbacks = definitions.values.filter { it.fallback }
+        for (fallback in fallbacks) {
+            val shadowed = definitions.values.any {
+                !it.fallback && fallback.type.java.isAssignableFrom(it.type.java)
+            }
+            if (shadowed) definitions.remove(fallback.name)
+        }
+    }
+
+    private fun instanceOf(definition: BeanDefinition): Any {
+        instances[definition.name]?.let { return it }
+        if (definition.name in creating) {
+            val path = (creating.dropWhile { it != definition.name } + definition.name).joinToString(" -> ")
+            throw CircularDependencyException("순환 의존성: $path")
+        }
+        creating += definition.name
+        try {
+            val instance = try {
+                definition.factory(this)
+            } catch (e: BeanCreationException) {
+                throw e
+            } catch (e: Throwable) {
+                val cause = unwrap(e)
+                if (cause is BeanCreationException) throw cause
+                throw BeanCreationException("빈 $definition 생성 실패: ${cause.message}", cause)
+            }
+            val destroy = Lifecycle.invokePostConstructAndCollectDestroy(definition, instance)
+            instances[definition.name] = instance
+            created += CreatedBean(definition, instance, destroy)
+            return instance
+        } finally {
+            creating -= definition.name
+        }
+    }
+
+    // ---------- 조회 ----------
+
+    override fun <T : Any> resolve(point: InjectionPoint<T>): T? {
+        check(state == State.REFRESHING || state == State.READY) { "refresh 전에는 빈을 조회할 수 없습니다" }
+        val candidates = definitions.values.filter { point.type.java.isAssignableFrom(it.type.java) }
+            .let { all -> if (point.qualifier != null) all.filter { it.name == point.qualifier } else all }
+
+        if (point.multiple) {
+            @Suppress("UNCHECKED_CAST")
+            return candidates.map { point.type.java.cast(instanceOf(it)) } as T
+        }
+
+        val chosen = when (candidates.size) {
+            0 -> if (point.optional) return null else throw NoSuchBeanException(noCandidateMessage(point))
+            1 -> candidates.single()
+            else -> choose(point, candidates)
+        }
+        return point.type.java.cast(instanceOf(chosen))
+    }
+
+    private fun choose(point: InjectionPoint<*>, candidates: List<BeanDefinition>): BeanDefinition {
+        candidates.filter { it.primary }.let { if (it.size == 1) return it.single() }
+        candidates.firstOrNull { it.name == point.preferredName }?.let { return it }
+        throw NoUniqueBeanException(
+            "${point.description} 에 주입할 빈이 ${candidates.size}개입니다: ${candidates.joinToString()}. " +
+                "@Primary 나 @Qualifier 로 하나를 지정하세요",
+        )
+    }
+
+    private fun noCandidateMessage(point: InjectionPoint<*>): String =
+        if (point.qualifier != null) {
+            "${point.description} 에 주입할 이름 '${point.qualifier}' 의 빈이 없습니다"
+        } else {
+            "${point.description} 에 주입할 빈이 없습니다. 클래스에 @Component/@Service 가 있는지, 스캔 패키지 안에 있는지 확인하세요"
+        }
+
+    public fun <T : Any> get(type: KClass<T>, qualifier: String? = null): T =
+        resolve(InjectionPoint(type, qualifier = qualifier))!!
+
+    public fun <T : Any> getOrNull(type: KClass<T>, qualifier: String? = null): T? =
+        resolve(InjectionPoint(type, qualifier = qualifier, optional = true))
+
+    public fun <T : Any> getAll(type: KClass<T>): List<T> {
+        @Suppress("UNCHECKED_CAST")
+        return resolve(InjectionPoint(type, multiple = true)) as List<T>
+    }
+
+    public inline fun <reified T : Any> get(qualifier: String? = null): T = get(T::class, qualifier)
+    public inline fun <reified T : Any> getOrNull(qualifier: String? = null): T? = getOrNull(T::class, qualifier)
+    public inline fun <reified T : Any> getAll(): List<T> = getAll(T::class)
+
+    /** [annotation] 이 붙은 클래스의 빈들. 생성 순서대로. */
+    public fun beansAnnotatedWith(annotation: KClass<out Annotation>): List<Any> {
+        check(state == State.READY) { "refresh 전에는 빈을 조회할 수 없습니다" }
+        return created.filter { it.instance::class.java.isAnnotationPresent(annotation.java) }.map { it.instance }
+    }
+
+    public val beanNames: Set<String> get() = definitions.keys.toSet()
+
+    // ---------- 종료 ----------
+
+    override fun close() {
+        if (state == State.CLOSED) return
+        state = State.CLOSED
+        destroyCreated()
+    }
+
+    private fun destroyCreated() {
+        for (bean in created.asReversed()) {
+            for (callback in bean.destroy) {
+                try {
+                    callback()
+                } catch (e: Throwable) {
+                    log.warn("빈 {} 종료 중 오류", bean.definition, e)
+                }
+            }
+        }
+        created.clear()
+        instances.clear()
+    }
+
+    private companion object {
+        private val log = LoggerFactory.getLogger(BeanContainer::class.java)
+    }
+}
+
+internal fun unwrap(e: Throwable): Throwable =
+    if (e is java.lang.reflect.InvocationTargetException && e.targetException != null) unwrap(e.targetException) else e
+
+internal fun KClass<*>.componentName(): String? {
+    for (annotation in annotations) {
+        val isComponent = annotation is io.vaxcer.core.Component ||
+            annotation.annotationClass.findAnnotation<io.vaxcer.core.Component>() != null
+        if (!isComponent) continue
+        val name = runCatching { annotation.annotationClass.java.getMethod("name").invoke(annotation) as? String }.getOrNull()
+        if (!name.isNullOrBlank()) return name
+    }
+    return null
+}
