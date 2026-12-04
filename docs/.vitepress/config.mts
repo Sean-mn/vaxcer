@@ -4,7 +4,7 @@ import llmstxt from 'vitepress-plugin-llms'
 export default defineConfig({
   lang: 'ko-KR',
   title: 'vaxcer',
-  description: 'Kotlin 코루틴과 Netty 위에서 Spring MVC 방식으로 쓰는 논블로킹 웹 프레임워크',
+  description: '어노테이션 컨트롤러와 생성자 주입으로 쓰는 Kotlin 코루틴, Netty 기반 논블로킹 웹 프레임워크',
   base: '/vaxcer/',
   cleanUrls: true,
   lastUpdated: true,

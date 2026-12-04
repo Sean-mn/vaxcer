@@ -4,7 +4,7 @@ description: vaxcer 소개와 문서 목차
 
 # vaxcer
 
-Spring MVC 의 어노테이션 컨트롤러와 생성자 주입을 Kotlin 코루틴과 Netty 이벤트루프 위에서 쓰는 웹 프레임워크다. 핸들러는 `suspend fun` 이고 이벤트루프에서 실행된다. 블로킹 코드는 `@Blocking` 으로 표시한 것만 워커 풀로 간다.
+어노테이션 컨트롤러와 생성자 주입으로 쓰는 Kotlin 웹 프레임워크다. Netty 이벤트루프와 코루틴 위에서 동작한다. 핸들러는 `suspend fun` 이고 이벤트루프에서 실행된다. 블로킹 코드는 `@Blocking` 으로 표시한 것만 워커 풀로 간다.
 
 ```kotlin
 @RestController
