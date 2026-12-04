@@ -4,7 +4,7 @@ description: vaxcer-data 로 PostgreSQL, MySQL, MariaDB 에 R2DBC 로 접근
 
 # 데이터베이스
 
-`vaxcer-data` 는 R2DBC 커넥션 풀과 SQL 클라이언트를 제공한다. ORM 은 없고 SQL 을 직접 쓴다.
+`vaxcer-data` 는 R2DBC 커넥션 풀과 SQL 클라이언트를 제공합니다. ORM 은 없고 SQL 을 직접 씁니다.
 
 ```kotlin
 dependencies {
@@ -24,7 +24,9 @@ datasource:
     max-size: 20
 ```
 
-`datasource.url` 이 있으면 `Database`(풀)와 `DatabaseClient` 빈이 생긴다. 기본으로 시작할 때 연결을 확인한다(`datasource.fail-fast`). 나머지 키는 [설정 레퍼런스](/reference/configuration#datasource-vaxcer-data).
+테스트는 PostgreSQL 17, MySQL 8.4, MariaDB 11.8 에서 같은 계약 테스트로 돌립니다.
+
+`datasource.url` 이 있으면 `Database`(풀)와 `DatabaseClient` 빈이 생깁니다. 기본으로 시작할 때 연결을 확인합니다(`datasource.fail-fast`). 나머지 키는 [설정 레퍼런스](/reference/configuration#datasource-vaxcer-data).
 
 ## 조회
 
@@ -48,10 +50,10 @@ class UserRepository(private val db: DatabaseClient) {
 }
 ```
 
-- 파라미터는 `:name`. 방언에 맞게 `$1` 이나 `?` 로 바꾼다. 문자열 리터럴, 주석, `::` 캐스트 안의 `:` 는 건드리지 않는다.
-- 컬렉션을 바인딩하면 `(:ids)` 를 원소 수만큼 펼친다. 빈 컬렉션은 예외.
+- 파라미터는 `:name`. 방언에 맞게 `$1` 이나 `?` 로 바꿉니다. 문자열 리터럴, 주석, `::` 캐스트 안의 `:` 는 건드리지 않습니다.
+- 컬렉션을 바인딩하면 `(:ids)` 를 원소 수만큼 펼칩니다. 빈 컬렉션은 예외.
 - `null` 은 `bindNull("email", String::class)` 나 `bindNullable("email", value)`.
-- `mapTo<T>()`: data class 면 주 생성자 파라미터를 컬럼에 맞춘다. 이름은 대소문자와 `_` 를 무시하고 비교한다(`user_name` 과 `userName`). 단순 타입(`Long`, `String` 등)이면 첫 컬럼.
+- `mapTo<T>()`: data class 면 주 생성자 파라미터를 컬럼에 맞춥니다. 이름은 대소문자와 `_` 를 무시하고 비교합니다(`user_name` 과 `userName`). 단순 타입(`Long`, `String` 등)이면 첫 컬럼.
 - 직접 매핑하려면 `map { row -> User(row.get("id"), row.get("user_name"), row.getOrNull("email")) }`.
 - `one()` 은 결과가 없으면 `NoSuchElementException`, 둘 이상이면 예외. `oneOrNull()` 은 없으면 `null`.
 
@@ -76,10 +78,10 @@ suspend fun transfer(from: Long, to: Long, amount: Long) = db.transactional {
 }
 ```
 
-- 블록 안의 쿼리는 같은 커넥션을 쓴다. 커넥션은 코루틴 컨텍스트로 전달되므로 블록에서 부르는 다른 함수의 쿼리도 같은 트랜잭션에 들어간다.
-- 예외가 나면 롤백하고 다시 던진다.
-- 이미 트랜잭션 안이면 그 트랜잭션에 참여한다.
+- 블록 안의 쿼리는 같은 커넥션을 씁니다. 커넥션은 코루틴 컨텍스트로 전달되므로 블록에서 부르는 다른 함수의 쿼리도 같은 트랜잭션에 들어갑니다.
+- 예외가 나면 롤백하고 다시 던집니다.
+- 이미 트랜잭션 안이면 그 트랜잭션에 참여합니다.
 - `transactional(isolation = IsolationLevel.SERIALIZABLE, readOnly = true) { }`.
-- 한 트랜잭션 안에서 쿼리를 여러 코루틴으로 동시에 실행하지 않는다.
+- 한 트랜잭션 안에서 쿼리를 여러 코루틴으로 동시에 실행하지 않습니다.
 
-`@Transactional` 어노테이션은 없다.
+`@Transactional` 어노테이션은 없습니다.

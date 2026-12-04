@@ -9,19 +9,19 @@ description: 컴포넌트 스캔, 생성자 주입, @Bean, 조건부 빈, 생명
 | 어노테이션 | 용도 |
 |---|---|
 | `@Component` | 일반 빈 |
-| `@Service`, `@Repository` | `@Component` 와 같다. 계층 표시용 |
+| `@Service`, `@Repository` | `@Component` 와 같습니다. 계층 표시용 |
 | `@RestController` | 컨트롤러 |
 | `@ControllerAdvice` | 전역 `@ExceptionHandler` |
 | `@Configuration` | `@Bean` 팩토리 메서드를 담는 클래스 |
 | `@ConfigurationProperties(prefix)` | 설정 바인딩 빈. [설정](./configuration#configurationproperties) 참고 |
 
-`runVaxcer<App>()` 은 `App` 의 패키지 아래를 스캔한다. 다른 패키지는 `scanPackages += "..."`. `@Component` 를 메타 어노테이션으로 붙인 사용자 어노테이션도 스캔된다. 빈 이름은 클래스 이름의 첫 글자를 소문자로 바꾼 것이고, `@Component("name")` 으로 바꾼다.
+`runVaxcer<App>()` 은 `App` 의 패키지 아래를 스캔합니다. 다른 패키지는 `scanPackages += "..."`. `@Component` 를 메타 어노테이션으로 붙인 사용자 어노테이션도 스캔됩니다. 빈 이름은 클래스 이름의 첫 글자를 소문자로 바꾼 것이고, `@Component("name")` 으로 바꿉니다.
 
-모든 빈은 싱글턴이고, 시작할 때 전부 만든다. 주입 실패는 시작할 때 드러난다.
+모든 빈은 싱글턴이고, 시작할 때 전부 만듭니다. 주입 실패는 시작할 때 드러납니다.
 
 ## 생성자 주입
 
-주 생성자 파라미터에 주입한다. 필드 주입과 setter 주입은 없다.
+주 생성자 파라미터에 주입합니다. 필드 주입과 setter 주입은 없습니다.
 
 ```kotlin
 @Service
@@ -41,11 +41,11 @@ class OrderService(
 3. 파라미터 이름과 같은 이름의 빈
 4. 아니면 시작할 때 실패
 
-순환 의존성은 시작할 때 경로와 함께 실패한다.
+순환 의존성은 시작할 때 경로와 함께 실패합니다.
 
 ## @Bean
 
-직접 만들어야 하는 객체는 `@Configuration` 의 `@Bean` 메서드로 등록한다. 메서드 파라미터도 주입된다.
+직접 만들어야 하는 객체는 `@Configuration` 의 `@Bean` 메서드로 등록합니다. 메서드 파라미터도 주입됩니다.
 
 ```kotlin
 @Configuration
@@ -61,7 +61,7 @@ class ClockConfig {
 
 ## 조건부 빈
 
-`@Profile` 과 `@ConditionalOnProperty` 는 클래스와 `@Bean` 메서드에 붙인다.
+`@Profile` 과 `@ConditionalOnProperty` 는 클래스와 `@Bean` 메서드에 붙입니다.
 
 ```kotlin
 @Component
@@ -73,7 +73,7 @@ class S3Storage : Storage
 class LocalStorage : Storage
 ```
 
-`havingValue` 를 비우면 값이 있고 `false` 가 아닐 때 맞다. `matchIfMissing` 은 키가 없을 때의 결과다.
+`havingValue` 를 비우면 값이 있고 `false` 가 아닐 때 맞습니다. `matchIfMissing` 은 키가 없을 때의 결과입니다.
 
 ## 생명주기
 
@@ -85,11 +85,11 @@ class Cache {
 }
 ```
 
-`AutoCloseable` 빈은 `@PreDestroy` 없이도 종료 시 `close()` 가 호출된다.
+`AutoCloseable` 빈은 `@PreDestroy` 없이도 종료 시 `close()` 가 호출됩니다.
 
 ## 프레임워크 기본 빈
 
-같은 타입의 빈을 만들면 기본값 대신 쓰인다.
+같은 타입의 빈을 만들면 기본값 대신 쓰입니다.
 
 | 타입 | 기본값 |
 |---|---|
@@ -111,4 +111,4 @@ runVaxcer<App> {
 }
 ```
 
-`VaxcerApplication.container` 로 컨테이너에 접근한다. `container.get<T>()`, `getOrNull<T>()`, `getAll<T>()`.
+`VaxcerApplication.container` 로 컨테이너에 접근합니다. `container.get<T>()`, `getOrNull<T>()`, `getAll<T>()`.

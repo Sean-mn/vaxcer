@@ -56,7 +56,6 @@ export default defineConfig({
         text: '참고',
         items: [
           { text: '설정 레퍼런스', link: '/reference/configuration' },
-          { text: '설계 결정', link: '/reference/design' },
           { text: '벤치마크', link: '/reference/benchmarks' },
         ],
       },

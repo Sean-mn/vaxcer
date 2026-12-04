@@ -46,7 +46,7 @@ description: vaxcer 가 읽는 모든 설정 키와 기본값
 
 | 키 | 기본값 | 설명 |
 |---|---|---|
-| `datasource.url` | | `r2dbc:postgresql://`, `r2dbc:mysql://`, `r2dbc:mariadb://`. `jdbc:` 로 시작해도 된다. 없으면 모듈이 꺼진다 |
+| `datasource.url` | | `r2dbc:postgresql://`, `r2dbc:mysql://`, `r2dbc:mariadb://`. `jdbc:` 로 시작해도 됩니다. 없으면 모듈이 꺼집니다 |
 | `datasource.username` | | |
 | `datasource.password` | | |
 | `datasource.fail-fast` | `true` | 시작할 때 연결을 확인하고 실패하면 시작하지 않음 |
@@ -60,6 +60,6 @@ description: vaxcer 가 읽는 모든 설정 키와 기본값
 
 | 키 | 기본값 | 설명 |
 |---|---|---|
-| `redis.url` | | `redis://host:6379/0`, `rediss://` 는 TLS, `redis://:password@host`. 없으면 모듈이 꺼진다 |
+| `redis.url` | | `redis://host:6379/0`, `rediss://` 는 TLS, `redis://:password@host`. 없으면 모듈이 꺼집니다 |
 | `redis.timeout` | `5s` | 명령 시간 제한 |
 | `redis.client-name` | 없음 | `CLIENT SETNAME` |
