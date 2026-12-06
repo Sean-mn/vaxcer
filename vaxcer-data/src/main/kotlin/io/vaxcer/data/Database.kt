@@ -14,8 +14,8 @@ public class Database(properties: DatabaseProperties) : AutoCloseable {
     public val connectionFactory: ConnectionFactory
     private val pool: ConnectionPool
 
-    /** 비밀번호를 가린 URL. 로그용. */
-    public val displayUrl: String = mask(normalizeUrl(properties.url))
+    /** 접속 대상만 표시하는 로그용 URL. */
+    public val displayUrl: String
 
     init {
         val url = normalizeUrl(properties.url)
@@ -24,17 +24,21 @@ public class Database(properties: DatabaseProperties) : AutoCloseable {
                 properties.username?.let { option(ConnectionFactoryOptions.USER, it) }
                 properties.password?.let { option(ConnectionFactoryOptions.PASSWORD, it) }
             }.build()
-        } catch (e: IllegalArgumentException) {
-            throw IllegalArgumentException("datasource.url 형식이 잘못되었습니다: $displayUrl (예: r2dbc:postgresql://localhost:5432/app)", e)
+        } catch (_: IllegalArgumentException) {
+            // 파서 예외 메시지에도 원본 URL이 들어갈 수 있다.
+            throw IllegalArgumentException("datasource.url 형식이 잘못되었습니다 (예: r2dbc:postgresql://localhost:5432/app)")
         }
         val driver = options.getRequiredValue(ConnectionFactoryOptions.DRIVER).toString()
         dialect = Dialect.fromDriver(driver)
-
-        val factory = try {
-            ConnectionFactories.get(options)
-        } catch (e: IllegalStateException) {
-            throw IllegalStateException("${dialect.name} R2DBC 드라이버가 클래스패스에 없습니다. ${DRIVERS[dialect]} 의존성을 추가하세요", e)
+        displayUrl = buildString {
+            append("r2dbc:$driver://")
+            options.getValue(ConnectionFactoryOptions.HOST)?.let { append(it) }
+            options.getValue(ConnectionFactoryOptions.PORT)?.let { append(':').append(it) }
+            options.getValue(ConnectionFactoryOptions.DATABASE)?.let { append('/').append(it) }
         }
+
+        val factory = ConnectionFactories.find(options)
+            ?: error("${dialect.name} R2DBC 드라이버가 클래스패스에 없습니다. ${DRIVERS[dialect]} 의존성을 추가하세요")
         val pool = properties.pool
         val configuration = ConnectionPoolConfiguration.builder(factory)
             .name("vaxcer")
@@ -65,7 +69,5 @@ public class Database(properties: DatabaseProperties) : AutoCloseable {
 
         /** JDBC URL 도 받는다: `jdbc:postgresql://...` -> `r2dbc:postgresql://...`. */
         fun normalizeUrl(url: String): String = if (url.startsWith("jdbc:")) "r2dbc:" + url.removePrefix("jdbc:") else url
-
-        fun mask(url: String): String = url.replace(Regex("//([^:/@]+):([^@]+)@"), "//$1:****@")
     }
 }
