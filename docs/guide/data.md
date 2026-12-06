@@ -78,9 +78,9 @@ suspend fun transfer(from: Long, to: Long, amount: Long) = db.transactional {
 }
 ```
 
-- 블록 안의 쿼리는 같은 커넥션을 씁니다. 커넥션은 코루틴 컨텍스트로 전달되므로 블록에서 부르는 다른 함수의 쿼리도 같은 트랜잭션에 들어갑니다.
+- 같은 `Database` 풀을 쓰는 클라이언트는 블록 안에서 같은 커넥션을 씁니다. 블록에서 호출한 함수에도 트랜잭션이 이어집니다.
 - 예외가 나면 롤백하고 다시 던집니다.
-- 이미 트랜잭션 안이면 그 트랜잭션에 참여합니다.
+- 다른 풀에서 연 트랜잭션은 독립적으로 커밋하거나 롤백합니다.
 - `transactional(isolation = IsolationLevel.SERIALIZABLE, readOnly = true) { }`.
 - 한 트랜잭션 안에서 쿼리를 여러 코루틴으로 동시에 실행하지 않습니다.
 

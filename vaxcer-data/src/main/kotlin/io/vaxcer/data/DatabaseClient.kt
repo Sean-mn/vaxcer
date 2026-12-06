@@ -49,13 +49,13 @@ public class DatabaseClient(private val database: Database) {
         readOnly: Boolean = false,
         block: suspend CoroutineScope.() -> T,
     ): T {
-        val existing = currentCoroutineContext()[TransactionContext]
-        if (existing != null && existing.client === this) return coroutineScope(block)
+        val connections = currentCoroutineContext()[TransactionContext]?.connections.orEmpty()
+        if (database in connections) return coroutineScope(block)
 
         val connection = database.connectionFactory.create().awaitSingle()
         try {
             connection.beginTransaction(definition(isolation, readOnly)).awaitFirstOrNull()
-            val result = withContext(TransactionContext(this, connection), block)
+            val result = withContext(TransactionContext(connections + (database to connection)), block)
             connection.commitTransaction().awaitFirstOrNull()
             return result
         } catch (e: Throwable) {
@@ -70,8 +70,7 @@ public class DatabaseClient(private val database: Database) {
 
     /** 현재 트랜잭션의 커넥션, 없으면 풀에서 하나 빌렸다가 돌려준다. */
     internal suspend fun <T> withConnection(block: suspend (Connection) -> T): T {
-        val transaction = currentCoroutineContext()[TransactionContext]
-        if (transaction != null && transaction.client === this) return block(transaction.connection)
+        currentCoroutineContext()[TransactionContext]?.connections?.get(database)?.let { return block(it) }
         val connection = database.connectionFactory.create().awaitSingle()
         try {
             return block(connection)
@@ -89,7 +88,7 @@ public class DatabaseClient(private val database: Database) {
         }
     }
 
-    private class TransactionContext(val client: DatabaseClient, val connection: Connection) :
+    private class TransactionContext(val connections: Map<Database, Connection>) :
         AbstractCoroutineContextElement(TransactionContext) {
         companion object Key : CoroutineContext.Key<TransactionContext>
     }
