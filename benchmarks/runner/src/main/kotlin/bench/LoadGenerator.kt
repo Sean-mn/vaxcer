@@ -18,7 +18,6 @@ import io.netty.handler.codec.http.HttpHeaderNames
 import io.netty.handler.codec.http.HttpMethod
 import io.netty.handler.codec.http.HttpObjectAggregator
 import io.netty.handler.codec.http.HttpVersion
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
@@ -78,15 +77,13 @@ class LoadGenerator(private val threads: Int) : AutoCloseable {
     fun run(host: String, port: Int, path: String, connections: Int, seconds: Int): LoadResult {
         all.clear()
         causes.clear()
-        val requests = AtomicLong()
         val errors = AtomicLong()
-        val running = java.util.concurrent.atomic.AtomicBoolean(true)
-        val closed = CountDownLatch(connections)
+        val measurementStart = AtomicLong()
+        val durationNanos = TimeUnit.SECONDS.toNanos(seconds.toLong())
         val template = DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, path, Unpooled.EMPTY_BUFFER).apply {
             headers().set(HttpHeaderNames.HOST, "$host:$port")
         }
-        val generation = Any()
-        histogramsReset(generation)
+        group.forEach { executor -> executor.submit { histograms.remove() }.syncUninterruptibly() }
 
         val bootstrap = Bootstrap().group(group).channel(NioSocketChannel::class.java)
             .option(ChannelOption.TCP_NODELAY, true)
@@ -103,13 +100,20 @@ class LoadGenerator(private val threads: Int) : AutoCloseable {
                         override fun channelActive(ctx: ChannelHandlerContext) = send(ctx.channel())
 
                         override fun channelRead0(ctx: ChannelHandlerContext, msg: FullHttpResponse) {
-                            histograms.get().record(System.nanoTime() - sentAt)
-                            requests.incrementAndGet()
-                            if (msg.status().code() != 200) errors.incrementAndGet()
-                            if (running.get()) send(ctx.channel()) else ctx.close()
+                            val receivedAt = System.nanoTime()
+                            val start = measurementStart.get()
+                            if (start != 0L) {
+                                if (receivedAt - start >= durationNanos) {
+                                    ctx.close()
+                                    return
+                                }
+                                if (sentAt - start >= 0) {
+                                    histograms.get().record(receivedAt - sentAt)
+                                    if (msg.status().code() != 200) errors.incrementAndGet()
+                                }
+                            }
+                            send(ctx.channel())
                         }
-
-                        override fun channelInactive(ctx: ChannelHandlerContext) = closed.countDown()
 
                         @Deprecated("Deprecated in Java")
                         override fun exceptionCaught(ctx: ChannelHandlerContext, cause: Throwable) {
@@ -128,24 +132,24 @@ class LoadGenerator(private val threads: Int) : AutoCloseable {
         val failed = channels.count { !it.isSuccess }
         if (failed > 0) {
             causes.merge("연결 실패: ${channels.first { !it.isSuccess }.cause()?.message}", failed, Int::plus)
-            repeat(failed) { closed.countDown() }
+            errors.addAndGet(failed.toLong())
         }
-        val startedAt = System.nanoTime()
+        measurementStart.set(System.nanoTime())
         Thread.sleep(seconds * 1_000L)
-        running.set(false)
-        val elapsed = (System.nanoTime() - startedAt) / 1e9
-        val measured = requests.get()
-        closed.await(10, TimeUnit.SECONDS)
+        // 측정 종료 전에 보낸 요청의 응답까지 받은 뒤 연결을 닫는다.
+        val drainDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        for (connection in channels) {
+            val channel = connection.channel()
+            val remaining = (drainDeadline - System.nanoTime()).coerceAtLeast(0)
+            if (!channel.closeFuture().awaitUninterruptibly(remaining, TimeUnit.NANOSECONDS)) {
+                channel.close().syncUninterruptibly()
+            }
+        }
         template.release()
 
         val merged = Histogram()
         all.forEach { merged.merge(it) }
-        return LoadResult(measured, errors.get(), elapsed, merged, causes.toMap())
-    }
-
-    /** 실행마다 스레드별 히스토그램을 새로 만든다. */
-    private fun histogramsReset(@Suppress("UNUSED_PARAMETER") generation: Any) {
-        group.forEach { executor -> executor.submit { histograms.remove() }.syncUninterruptibly() }
+        return LoadResult(merged.count, errors.get(), seconds.toDouble(), merged, causes.toMap())
     }
 
     override fun close() {

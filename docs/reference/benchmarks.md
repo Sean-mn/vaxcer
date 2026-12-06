@@ -4,7 +4,7 @@ description: vaxcer, Ktor, Spring WebFlux 처리량과 서버 CPU 비교
 
 # 벤치마크
 
-`./gradlew :benchmarks:runner:bench` 로 다시 만들 수 있습니다. 측정일 2026-12-04.
+측정일은 2026-12-04입니다. 아래 처리량에는 모든 연결이 열리기 전에 받은 응답도 포함돼 있습니다. 현재 `./gradlew :benchmarks:runner:bench` 는 연결 준비를 마친 뒤 측정 시간 안에 시작하고 끝난 요청만 집계합니다.
 
 - 환경: Apple M4 Pro (14 코어), Mac OS X 27.2.1, JDK 27.0.1.0.2
 - 서버 JVM: `-Xms1g -Xmx1g`, 나머지는 각 프레임워크 기본값. 부하 생성기와 서버가 같은 머신에서 돕니다 (CPU 를 나눠 씁니다)
