@@ -1,0 +1,5 @@
+- Write reports in the style of ASD-STE100. Use short, direct sentences.
+- Describe each action, change, and check in detail. Include results, failures, and unfinished work.
+- Write only unit tests for core logic. Do not write regression or integration tests.
+- Check review findings against actual behavior and established framework practice.
+- Recommend a fix only when its benefit justifies its cost.
