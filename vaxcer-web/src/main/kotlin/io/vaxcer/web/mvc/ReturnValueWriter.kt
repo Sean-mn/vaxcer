@@ -35,9 +35,12 @@ internal class ReturnValueWriter(
 
     /** `Flow<X>` 나 `ResponseEntity<Flow<X>>` 의 X. */
     private val elementType: KClass<*>? = run {
-        var type: KType? = returnType
-        if (type?.classifier == ResponseEntity::class) type = type.arguments.firstOrNull()?.type
-        if (type?.classifier == Flow::class) type?.arguments?.firstOrNull()?.type?.classifier as? KClass<*> else null
+        val bodyType = if (returnType.classifier == ResponseEntity::class) {
+            returnType.arguments.firstOrNull()?.type
+        } else {
+            returnType
+        }
+        if (bodyType?.classifier == Flow::class) bodyType.arguments.firstOrNull()?.type?.classifier as? KClass<*> else null
     }
 
     fun write(value: Any?, request: HttpRequest): HttpResponse = when {
