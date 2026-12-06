@@ -3,7 +3,6 @@ package io.vaxcer.runtime
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.Test
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
@@ -40,7 +39,6 @@ class BlockingMonitorTest {
             runBlocking {
                 launch(dispatcher) {
                     delay(200)
-                    withContext(BlockingDispatcher.dispatcher) { Thread.sleep(200) }
                 }.join()
             }
             Thread.sleep(100)

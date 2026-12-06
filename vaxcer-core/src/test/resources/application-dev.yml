@@ -1,5 +1,0 @@
-app:
-  name: core-test-dev
-  servers:
-    - host: dev.example
-      port: 8080

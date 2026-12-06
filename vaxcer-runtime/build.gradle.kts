@@ -9,6 +9,4 @@ dependencies {
     api(libs.coroutines.core)
     api(libs.coroutines.slf4j)
     api(libs.slf4j.api)
-
-    testImplementation(libs.coroutines.test)
 }

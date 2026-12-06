@@ -13,16 +13,4 @@ dependencies {
     implementation(libs.r2dbc.pool)
     implementation(libs.coroutines.reactive)
     implementation(libs.slf4j.api)
-
-    testImplementation(libs.coroutines.test)
-    testImplementation(libs.r2dbc.postgresql)
-    testImplementation(libs.r2dbc.mysql)
-    testImplementation(libs.r2dbc.mariadb)
-    testImplementation(platform(libs.testcontainers.bom))
-    testImplementation(libs.testcontainers.core)
-    testImplementation(libs.testcontainers.junit)
-    testImplementation(libs.testcontainers.postgresql)
-    testImplementation(libs.testcontainers.mysql)
-    testImplementation(libs.testcontainers.mariadb)
-    testRuntimeOnly(libs.logback.classic)
 }

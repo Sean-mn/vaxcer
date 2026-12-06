@@ -12,10 +12,4 @@ dependencies {
     api(libs.coroutines.core)
     implementation(libs.coroutines.reactive)
     implementation(libs.slf4j.api)
-
-    testImplementation(libs.coroutines.test)
-    testImplementation(platform(libs.testcontainers.bom))
-    testImplementation(libs.testcontainers.core)
-    testImplementation(libs.testcontainers.junit)
-    testRuntimeOnly(libs.logback.classic)
 }

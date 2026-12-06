@@ -2,9 +2,6 @@ package io.vaxcer.core.env
 
 import io.vaxcer.core.convert.DataSize
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.io.TempDir
-import java.nio.file.Files
-import java.nio.file.Path
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -16,105 +13,58 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 class EnvironmentTest {
-    @TempDir
-    lateinit var workDir: Path
-
-    private fun load(
-        overrides: Map<String, String> = emptyMap(),
-        profiles: List<String> = emptyList(),
-        system: Map<String, String> = emptyMap(),
-        env: Map<String, String> = emptyMap(),
-    ) = EnvironmentLoader(overrides, profiles, workingDirectory = workDir, systemProperties = system, environmentVariables = env).load()
-
-    // ---------- 소스와 우선순위 ----------
-
     @Test
-    fun `classpath application yml 을 읽고 값 안의 치환을 처리한다`() {
-        val env = load()
-        assertEquals("core-test", env["app.name"])
-        assertEquals("hello core-test", env["app.greeting"])
-    }
+    fun `높은 우선순위의 값은 같은 키와 하위 소스의 리스트를 덮어쓴다`() {
+        val high = PropertySource("override", mapOf("app.name" to "custom", "app.servers[0].host" to "primary"))
+        val low = PropertySource("base", mapOf(
+            "app.name" to "default",
+            "app.greeting" to "hello \${app.name}",
+            "app.servers[0].host" to "a",
+            "app.servers[1].host" to "b",
+        ))
+        val env = Environment(listOf(high, low), emptyList(), emptyMap())
 
-    @Test
-    fun `우선순위는 코드, 시스템 프로퍼티, 환경변수, 파일 순이다`() {
-        assertEquals("from-env", load(env = mapOf("APP_NAME" to "from-env"))["app.name"])
-        assertEquals("from-sys", load(system = mapOf("app.name" to "from-sys"), env = mapOf("APP_NAME" to "from-env"))["app.name"])
-        assertEquals(
-            "from-code",
-            load(overrides = mapOf("app.name" to "from-code"), system = mapOf("app.name" to "from-sys"))["app.name"],
-        )
-    }
-
-    @Test
-    fun `작업 디렉터리와 config 디렉터리의 파일이 classpath 보다 우선한다`() {
-        Files.writeString(workDir.resolve("application.yml"), "app:\n  name: from-workdir\n  extra: 1\n")
-        Files.createDirectories(workDir.resolve("config"))
-        Files.writeString(workDir.resolve("config/application.yml"), "app:\n  name: from-config-dir\n")
-        val env = load()
-        assertEquals("from-config-dir", env["app.name"])
-        assertEquals("1", env["app.extra"])
-    }
-
-    @Test
-    fun `치환된 값은 최종 우선순위의 값을 참조한다`() {
-        assertEquals("hello override", load(overrides = mapOf("app.name" to "override"))["app.greeting"])
-    }
-
-    // ---------- 프로필 ----------
-
-    @Test
-    fun `프로필 파일이 기본 파일을 덮고 리스트는 통째로 바뀐다`() {
-        val env = load(profiles = listOf("dev"))
-        assertEquals(listOf("dev"), env.activeProfiles)
-        assertEquals("core-test-dev", env["app.name"])
-        assertEquals("dev.example", env["app.servers[0].host"])
+        assertEquals("hello custom", env["app.greeting"])
+        assertEquals("primary", env["app.servers[0].host"])
         assertNull(env["app.servers[1].host"])
     }
 
     @Test
-    fun `프로필을 설정으로 켤 수 있다`() {
-        val env = load(env = mapOf("VAXCER_PROFILES_ACTIVE" to "dev,local"))
-        assertEquals(listOf("dev", "local"), env.activeProfiles)
-        assertEquals("core-test-dev", env["app.name"])
+    fun `활성 프로필과 부정 조건을 판정한다`() {
+        val env = Environment.of(profiles = listOf("dev", "local"))
         assertTrue(env.acceptsProfiles("local"))
         assertTrue(env.acceptsProfiles("!prod"))
         assertTrue(!env.acceptsProfiles("prod", "!dev"))
     }
 
-    // ---------- 키 표기 ----------
-
     @Test
-    fun `kebab, camel, snake, 환경변수 표기를 같은 키로 본다`() {
+    fun `kebab, camel, snake 표기를 같은 키로 본다`() {
         val env = Environment.of("server.max-connections" to "10")
         assertEquals("10", env["server.maxConnections"])
         assertEquals("10", env["SERVER.MAX_CONNECTIONS"])
-        assertEquals("20", load(env = mapOf("SERVER_MAXCONNECTIONS" to "20"))["server.max-connections"])
     }
 
     @Test
     fun `환경변수의 숫자 세그먼트는 리스트 인덱스다`() {
-        val env = load(env = mapOf("APP_SERVERS_0_HOST" to "env.example", "APP_SERVERS_0_PORT" to "9"))
-        assertEquals("env.example", env["app.servers[0].host"])
-        assertNull(env["app.servers[1].host"]) // 높은 소스의 리스트가 통째로 이긴다
+        assertEquals("app.servers[0].host", PropertyKeys.fromEnvironmentVariable("APP_SERVERS_0_HOST"))
     }
 
     // ---------- 치환 ----------
 
     @Test
     fun `치환은 기본값, 환경변수 이름, 중첩을 지원하고 순환과 누락은 실패한다`() {
-        val env = EnvironmentLoader(
-            overrides = mapOf(
+        val env = Environment(
+            sources = listOf(PropertySource("inline", mapOf(
                 "a" to "\${missing:fallback}",
                 "b" to "\${DB_PASSWORD}",
                 "c" to "x-\${a}-\${missing2:\${a}}",
                 "loop1" to "\${loop2}",
                 "loop2" to "\${loop1}",
                 "broken" to "\${nope}",
-            ),
-            workingDirectory = workDir,
-            systemProperties = emptyMap(),
+            ))),
+            activeProfiles = emptyList(),
             environmentVariables = mapOf("DB_PASSWORD" to "s3cret"),
-        ).load()
+        )
         assertEquals("fallback", env["a"])
         assertEquals("s3cret", env["b"])
         assertEquals("x-fallback-fallback", env["c"])

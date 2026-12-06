@@ -10,6 +10,4 @@ dependencies {
     api(project(":vaxcer"))
     api(platform(libs.junit.bom))
     api(libs.junit.jupiter.api)
-
-    testRuntimeOnly(libs.logback.classic)
 }

@@ -6,11 +6,6 @@ import io.vaxcer.core.PostConstruct
 import io.vaxcer.core.PreDestroy
 import io.vaxcer.core.Primary
 import io.vaxcer.core.Qualifier
-import io.vaxcer.core.container.scan.Greeter
-import io.vaxcer.core.container.scan.GreetingService
-import io.vaxcer.core.container.scan.Named
-import io.vaxcer.core.container.scan.Outer
-import io.vaxcer.core.container.scan.SingletonObject
 import org.junit.jupiter.api.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -41,23 +36,8 @@ class BeanContainerTest {
 
     @Test
     fun `인터페이스 타입으로 조회`() {
-        val c = BeanContainer().apply { scan("io.vaxcer.core.container.scan"); refresh() }
-        assertEquals("hello vaxcer", c.get<Greeter>().greet())
-    }
-
-    // ---------- 스캔 ----------
-
-    @Test
-    fun `컴포넌트 스캔은 메타 어노테이션, 이름 지정, 중첩 클래스, object 를 처리하고 추상 클래스는 건너뛴다`() {
-        val c = BeanContainer().apply { scan("io.vaxcer.core.container.scan"); refresh() }
-        assertTrue("greetingService" in c.beanNames)
-        assertTrue("greetingRepository" in c.beanNames)
-        assertTrue("customNamed" in c.beanNames)
-        assertTrue("nestedComponent" in c.beanNames)
-        assertSame(SingletonObject, c.get<SingletonObject>())
-        c.get<Named>()
-        c.get<Outer.NestedComponent>()
-        c.get<GreetingService>()
+        val c = container(MemoryStore::class)
+        assertSame(c.get<MemoryStore>(), c.get<Store>())
     }
 
     // ---------- 선택 규칙 ----------

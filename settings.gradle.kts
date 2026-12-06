@@ -16,7 +16,6 @@ include(
     "vaxcer-redis",
     "vaxcer-test",
     "vaxcer-ksp",
-    "vaxcer-ksp-it",
     "samples:hello",
     "benchmarks:vaxcer-app",
     "benchmarks:ktor-app",

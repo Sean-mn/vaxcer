@@ -20,12 +20,4 @@ dependencies {
     runtimeOnly(variantOf(libs.netty.native.kqueue) { classifier("osx-x86_64") })
 
     compileOnly(libs.jakarta.validation.api)
-
-    testImplementation(libs.coroutines.test)
-    testImplementation(libs.hibernate.validator)
-    testImplementation(project(":vaxcer-data"))
-    testImplementation(project(":vaxcer-redis"))
-    testImplementation(libs.r2dbc.postgresql)
-    testImplementation(platform(libs.testcontainers.bom))
-    testImplementation(libs.testcontainers.core)
 }

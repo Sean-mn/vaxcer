@@ -16,8 +16,6 @@ redis:
   timeout: 5s
 ```
 
-테스트는 Redis 8 에서 돌립니다.
-
 `redis.url` 이 있으면 `Redis`(Lettuce 연결)와 `RedisOperations` 빈이 생깁니다. 시작할 때 연결하고, 실패하면 시작하지 않습니다. 연결 하나를 애플리케이션 전체가 공유합니다(Lettuce 연결은 스레드 안전하고 명령을 다중화합니다).
 
 ## RedisOperations

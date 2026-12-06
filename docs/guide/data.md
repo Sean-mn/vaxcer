@@ -24,8 +24,6 @@ datasource:
     max-size: 20
 ```
 
-테스트는 PostgreSQL 17, MySQL 8.4, MariaDB 11.8 에서 같은 계약 테스트로 돌립니다.
-
 `datasource.url` 이 있으면 `Database`(풀)와 `DatabaseClient` 빈이 생깁니다. 기본으로 시작할 때 연결을 확인합니다(`datasource.fail-fast`). 나머지 키는 [설정 레퍼런스](/reference/configuration#datasource-vaxcer-data).
 
 ## 조회

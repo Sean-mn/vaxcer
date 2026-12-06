@@ -17,12 +17,4 @@ dependencies {
     compileOnly(libs.netty.classes.epoll)
     compileOnly(libs.netty.classes.kqueue)
     compileOnly(libs.netty.classes.io.uring)
-
-    testImplementation(libs.coroutines.test)
-    testRuntimeOnly(libs.logback.classic)
-    testImplementation(platform(libs.netty.bom))
-    testRuntimeOnly(variantOf(libs.netty.native.kqueue) { classifier("osx-aarch_64") })
-    testRuntimeOnly(variantOf(libs.netty.native.kqueue) { classifier("osx-x86_64") })
-    testRuntimeOnly(variantOf(libs.netty.native.epoll) { classifier("linux-x86_64") })
-    testRuntimeOnly(variantOf(libs.netty.native.epoll) { classifier("linux-aarch_64") })
 }
