@@ -67,8 +67,13 @@ public class BeanContainer(
         val mode = environment["vaxcer.di.mode"]?.lowercase() ?: "auto"
         require(mode in setOf("auto", "generated", "reflection")) { "vaxcer.di.mode 는 auto, generated, reflection 중 하나입니다: $mode" }
         if (mode != "reflection") {
-            val components = GeneratedRegistries.load().flatMap { it.components }.filter { GeneratedRegistries.inPackages(it, packages) }
-            if (components.isNotEmpty()) {
+            val registries = GeneratedRegistries.load()
+            val components = registries.flatMap { it.components }.filter { GeneratedRegistries.inPackages(it, packages) }
+            val generatedOnly = mode == "generated" || GeneratedRegistries.inNativeImage
+            val hasGeneratedClients = generatedOnly && registries.any { registry ->
+                registry.interfaces.any { GeneratedRegistries.inPackages(it.substringBeforeLast('.', ""), packages) }
+            }
+            if (components.isNotEmpty() || hasGeneratedClients) {
                 val context = GeneratedBeanContext(environment)
                 components.forEach { component -> component.definitions(context).forEach(::register) }
                 definitionMode = "generated"

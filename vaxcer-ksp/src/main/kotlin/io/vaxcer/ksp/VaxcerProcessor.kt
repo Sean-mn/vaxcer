@@ -55,7 +55,7 @@ internal class VaxcerProcessor(
             .filter { it.classKind == ClassKind.INTERFACE && it.annotation(HTTP_CLIENT) != null }
             .sortedBy { it.qualifiedName!!.asString() }
         generateNativeMetadata(classes, components, clientInterfaces, files)
-        if (components.isEmpty()) return emptyList()
+        if (components.isEmpty() && clientInterfaces.isEmpty()) return emptyList()
 
         val rendered = components.map { component ->
             try {
@@ -460,9 +460,10 @@ internal class VaxcerProcessor(
     // ---------------- 파일 쓰기 ----------------
 
     private fun write(components: List<KSClassDeclaration>, rendered: List<String>, interfaces: List<KSClassDeclaration>, files: List<KSFile>) {
+        val declarations = components.ifEmpty { interfaces }
         val moduleId = options["vaxcer.module"]
-            ?: commonPackage(components.map { it.packageName.asString() }).replace('.', '_').ifEmpty { "root" } +
-            "_" + Integer.toHexString(components.joinToString { it.qualifiedName!!.asString() }.hashCode())
+            ?: commonPackage(declarations.map { it.packageName.asString() }).replace('.', '_').ifEmpty { "root" } +
+            "_" + Integer.toHexString(declarations.joinToString { it.qualifiedName!!.asString() }.hashCode())
         val className = "VaxcerBeans_" + moduleId.filter { it.isLetterOrDigit() || it == '_' }
         val dependencies = Dependencies(aggregating = true, *files.toTypedArray())
 
