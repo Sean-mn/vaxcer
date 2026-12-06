@@ -4,7 +4,7 @@ plugins {
     id("vaxcer.publish")
 }
 
-description = "vaxcer 프레임워크 단일 의존성: 코어, 웹, Netty 서버를 함께 가져온다"
+description = "A coroutine-based web framework for Kotlin with an embedded Netty server"
 
 dependencies {
     api(project(":vaxcer-core"))

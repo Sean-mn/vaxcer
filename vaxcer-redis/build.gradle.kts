@@ -4,7 +4,7 @@ plugins {
     id("vaxcer.publish")
 }
 
-description = "vaxcer Redis: Lettuce 코루틴 API"
+description = "Redis access through the Lettuce coroutine API"
 
 dependencies {
     api(project(":vaxcer-core"))

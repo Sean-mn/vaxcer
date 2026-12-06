@@ -3,7 +3,7 @@ plugins {
     id("vaxcer.publish")
 }
 
-description = "vaxcer 코어: DI 컨테이너, 설정 바인딩, 환경"
+description = "Dependency injection, application profiles, and configuration property binding"
 
 dependencies {
     api(libs.kotlin.reflect)

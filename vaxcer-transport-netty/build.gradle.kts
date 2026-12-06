@@ -3,7 +3,7 @@ plugins {
     id("vaxcer.publish")
 }
 
-description = "vaxcer Netty HTTP 서버"
+description = "Netty-based HTTP/1.1 server for vaxcer"
 
 dependencies {
     api(project(":vaxcer-web"))

@@ -4,7 +4,7 @@ plugins {
     id("vaxcer.publish")
 }
 
-description = "vaxcer 데이터: R2DBC 기반 PostgreSQL / MySQL / MariaDB 접근"
+description = "SQL access to PostgreSQL, MySQL, and MariaDB through R2DBC"
 
 dependencies {
     api(project(":vaxcer-core"))

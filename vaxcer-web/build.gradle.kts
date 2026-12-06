@@ -3,7 +3,7 @@ plugins {
     id("vaxcer.publish")
 }
 
-description = "vaxcer 웹: 라우팅, 컨트롤러, JSON, HTTP 클라이언트"
+description = "Request routing, annotated controllers, JSON binding, and an HTTP client"
 
 dependencies {
     api(project(":vaxcer-core"))

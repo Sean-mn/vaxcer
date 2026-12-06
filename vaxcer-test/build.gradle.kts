@@ -4,7 +4,7 @@ plugins {
     id("vaxcer.publish")
 }
 
-description = "vaxcer 테스트 지원: JUnit 확장과 테스트 클라이언트"
+description = "JUnit Jupiter extension and HTTP client for testing vaxcer applications"
 
 dependencies {
     api(project(":vaxcer"))

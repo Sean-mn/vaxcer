@@ -4,7 +4,7 @@ plugins {
     id("vaxcer.publish")
 }
 
-description = "vaxcer KSP 프로세서: 빈 정의, 핸들러 호출 코드, 네이티브 이미지 메타데이터 생성"
+description = "KSP processor that generates bean definitions, controller method invokers, and GraalVM reachability metadata"
 
 dependencies {
     implementation(libs.ksp.api)

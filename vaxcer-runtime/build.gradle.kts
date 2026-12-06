@@ -3,7 +3,7 @@ plugins {
     id("vaxcer.publish")
 }
 
-description = "vaxcer 런타임: 코루틴 디스패처와 블로킹 워커 풀"
+description = "Request context for Kotlin coroutines and a dispatcher for blocking calls"
 
 dependencies {
     api(libs.coroutines.core)
