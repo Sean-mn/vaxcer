@@ -10,7 +10,7 @@ description: WebFilter, HandlerInterceptor, 실행 순서, CORS
 | 시점 | 라우팅 전 | 라우팅 후, 인자 바인딩 전 |
 | 핸들러 정보 | 없음 | `HandlerInfo` (컨트롤러, 함수, 경로, 어노테이션) |
 
-둘 다 빈으로 만들면 등록됩니다. 여럿이면 `@Order`(작을수록 먼저, 기본 0)나 `Ordered` 구현으로 순서를 정합니다.
+필터와 인터셉터는 각각 빈으로 등록할 수 있습니다. 같은 종류가 여러 개라면 `@Order`나 `Ordered`로 실행 순서를 정합니다. 기본값은 0이며 값이 작을수록 먼저 실행됩니다.
 
 ## WebFilter
 
@@ -27,7 +27,7 @@ class TimingFilter : WebFilter {
 }
 ```
 
-`chain.proceed` 를 부르지 않고 응답을 돌려주면 요청이 거기서 끝납니다. 빈이 아닌 필터는 `runVaxcer<App> { filter(MyFilter()) }` 로 더합니다.
+필터가 `chain.proceed`를 호출하지 않고 응답을 반환하면 이후 필터와 핸들러는 실행되지 않습니다. 필터를 직접 등록하려면 `runVaxcer<App> { filter(MyFilter()) }`를 사용하세요.
 
 ## HandlerInterceptor
 
@@ -47,11 +47,11 @@ class RoleInterceptor(private val auth: AuthService) : HandlerInterceptor {
 }
 ```
 
-`findAnnotation` 은 함수에서 찾고, 없으면 컨트롤러 클래스에서 찾습니다.
+`findAnnotation`은 핸들러 함수에서 어노테이션을 먼저 찾고, 없으면 컨트롤러 클래스에서 찾습니다.
 
 ## CORS
 
-설정으로 켭니다.
+다음은 지정한 출처에서 보낸 요청을 허용하는 CORS 설정입니다.
 
 ```yaml
 server:
@@ -65,4 +65,4 @@ server:
     max-age: 30m
 ```
 
-코드로는 `runVaxcer<App> { cors(CorsConfig(allowedOrigins = setOf("https://app.example.com"))) }`. CORS 필터는 다른 필터보다 먼저 실행되고, preflight(`OPTIONS` 와 `Access-Control-Request-Method`)에는 핸들러를 거치지 않고 응답합니다.
+코드에서 설정하려면 `runVaxcer<App> { cors(CorsConfig(allowedOrigins = setOf("https://app.example.com"))) }`를 사용하세요. CORS 필터는 기본 순서의 필터보다 먼저 실행됩니다. 브라우저가 출처와 `Access-Control-Request-Method` 헤더를 담아 `OPTIONS` 요청을 보내면 CORS 필터가 직접 응답합니다.

@@ -16,11 +16,11 @@ redis:
   timeout: 5s
 ```
 
-`redis.url` 이 있으면 `Redis`(Lettuce 연결)와 `RedisOperations` 빈이 생깁니다. 시작할 때 연결하고, 실패하면 시작하지 않습니다. 연결 하나를 애플리케이션 전체가 공유합니다(Lettuce 연결은 스레드 안전하고 명령을 다중화합니다).
+`redis.url`을 설정하면 `Redis`(Lettuce 연결)와 `RedisOperations`가 빈으로 등록됩니다. 애플리케이션 시작 시 Redis에 연결하며, 연결에 실패하면 시작을 중단합니다. 여러 스레드에서 같은 Lettuce 연결을 안전하게 사용할 수 있어 애플리케이션 전체가 연결 하나로 여러 명령을 주고받습니다.
 
 ## RedisOperations
 
-자주 쓰는 명령을 `suspend` 함수로 감쌌습니다. 값은 모두 `String`.
+자주 사용하는 Redis 명령은 `suspend` 함수로 호출할 수 있습니다. 저장하는 키와 값의 타입은 `String`입니다.
 
 ```kotlin
 @Service
@@ -42,7 +42,7 @@ class SessionStore(private val redis: RedisOperations) {
 
 ## 그 밖의 명령
 
-`Redis.commands` 는 Lettuce 의 `RedisCoroutinesCommands<String, String>` 입니다. Lettuce 가 이 API 를 실험 단계로 두므로 `@OptIn(ExperimentalLettuceCoroutinesApi::class)` 가 필요합니다.
+목록에 없는 명령은 `Redis.commands`로 호출할 수 있습니다. Lettuce의 `RedisCoroutinesCommands<String, String>`은 실험적 API이므로 호출하는 코드에 `@OptIn(ExperimentalLettuceCoroutinesApi::class)`를 붙이세요.
 
 ```kotlin
 @OptIn(ExperimentalLettuceCoroutinesApi::class)

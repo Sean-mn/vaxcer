@@ -12,7 +12,7 @@ dependencies {
 
 ## @VaxcerTest
 
-애플리케이션을 임의 포트(127.0.0.1)로 띄우고, 테스트 클래스 생성자 파라미터에 `TestClient` 와 빈을 넣습니다.
+기본 설정에서는 테스트 애플리케이션이 `127.0.0.1`의 빈 포트에서 시작합니다. 테스트 클래스의 생성자에서 `TestClient`와 애플리케이션 빈을 주입받을 수 있습니다.
 
 ```kotlin
 @VaxcerTest(App::class, properties = ["feature.beta=true"], profiles = ["test"])
@@ -29,20 +29,20 @@ class UserApiTest(private val client: TestClient, private val users: UserReposit
 }
 ```
 
-- 설정(애플리케이션, properties, profiles, configurer)이 같은 테스트 클래스는 애플리케이션 하나를 공유하고, 테스트 실행이 끝날 때 닫습니다.
-- 파라미터는 타입으로 찾고, 후보가 여럿이면 파라미터 이름과 같은 이름의 빈을 씁니다.
-- 공통 부모 클래스에 붙여도 됩니다.
+- `@VaxcerTest`의 `application`, `properties`, `profiles`, `configurer` 값이 모두 같으면 테스트 클래스들이 하나의 애플리케이션을 공유합니다. 전체 테스트 실행이 끝나면 애플리케이션을 종료합니다.
+- 주입할 빈은 파라미터 타입으로 찾습니다. 같은 타입의 후보가 여러 개면 컨테이너의 빈 선택 규칙을 따르며, 파라미터 이름도 빈을 구분하는 데 사용합니다.
+- 여러 테스트 클래스가 같은 설정을 쓰면 공통 부모 클래스에 어노테이션을 붙일 수 있습니다.
 
 ## TestClient
 
-| | |
+| 용도 | API |
 |---|---|
 | 요청 | `get`, `delete`, `head`, `post(path, body)`, `put`, `patch`, `request(method, path, body)` |
 | 요청 설정 | `{ header(name, value); query(name, value); bearer(token); rawBody = "..."; timeout = ... }` |
 | 검증 | `expectStatus(201)`, `expectHeader(name, value)`, `expectJson("/a/0/b", value)`, `expectBody(value)` |
-| 값 | `status`, `body`(문자열), `json`(JsonNode), `body<T>()`, `header(name)` |
+| 값 | `status`, `body`(문자열), `json`(`JsonNode`), `body<T>()`, `header(name)` |
 
-`body` 인자는 JSON 으로 보냅니다. `expectJson` 은 JSON Pointer 를 쓰고 숫자는 타입 상관없이 값으로 비교합니다. 실패하면 `AssertionFailedError` 로 기대값과 실제값을 보여줍니다.
+`body` 인자로 전달한 값은 JSON으로 보냅니다. `expectJson`은 JSON Pointer로 검증할 위치를 지정합니다. 숫자는 타입이 달라도 값이 같으면 일치합니다. 검증에 실패하면 `AssertionFailedError`에서 기대값과 실제값을 확인할 수 있습니다.
 
 ```kotlin
 client.post("/events") {

@@ -4,7 +4,7 @@ description: vaxcer 소개와 문서 목차
 
 # vaxcer
 
-어노테이션 컨트롤러와 생성자 주입으로 쓰는 Kotlin 웹 프레임워크입니다. Netty 이벤트루프와 코루틴 위에서 동작합니다. 핸들러는 `suspend fun` 이고 이벤트루프에서 실행됩니다. 블로킹 코드는 `@Blocking` 으로 표시한 것만 워커 풀로 갑니다.
+vaxcer는 Kotlin 코루틴과 Netty를 사용하는 웹 프레임워크입니다. 컨트롤러에서 어노테이션으로 요청 경로를 지정하고 생성자로 의존성을 주입합니다. 일반 함수와 `suspend fun` 핸들러는 기본적으로 이벤트 루프에서 실행됩니다. `@Blocking`을 붙인 핸들러는 워커 풀에서 실행됩니다.
 
 ```kotlin
 @RestController
@@ -21,10 +21,12 @@ fun main() {
 }
 ```
 
-- 의존성은 `io.github.tmp-it-play:vaxcer` 하나. 데이터베이스, Redis, 테스트, KSP 는 필요할 때 모듈을 더합니다.
-- 경로 충돌, 주입 실패, 잘못된 파라미터 선언은 시작할 때 실패합니다.
-- KSP 를 적용하면 빈 생성과 핸들러 호출에 리플렉션을 쓰지 않고, GraalVM 네이티브 이미지로 바로 빌드됩니다.
+- 웹 애플리케이션을 실행하려면 `io.github.tmp-it-play:vaxcer`를 추가합니다. 데이터베이스, Redis, 테스트, KSP 모듈은 필요에 따라 추가할 수 있습니다.
+- 애플리케이션은 시작할 때 경로 충돌, 누락된 의존성, 잘못 선언한 핸들러 파라미터를 검사합니다.
+- KSP는 컴파일할 때 빈 생성과 핸들러 호출에 필요한 코드를 만듭니다. 이 코드를 쓸 수 있는 곳에서는 리플렉션 호출을 생략합니다. GraalVM 네이티브 이미지 빌드에 필요한 메타데이터도 생성합니다.
 
-JDK 21 이상, Kotlin 2.4 이상에서 씁니다. 자세한 범위는 [지원 범위](/guide/getting-started#지원-범위)를 봅니다.
+JDK 21 이상과 Kotlin 2.4 이상을 지원합니다. KSP와 GraalVM을 쓴다면 [버전별 요구 사항과 테스트 환경](/guide/getting-started#지원-범위)을 확인하세요.
 
-[시작하기](/guide/getting-started)부터 읽습니다. AI 도구에는 [llms.txt](/llms.txt) 나 [llms-full.txt](/llms-full.txt) 를 씁니다.
+[첫 애플리케이션 실행하기](/guide/getting-started)
+
+AI 도구용 문서는 [문서 목록](/llms.txt)과 [전체 본문](/llms-full.txt) 두 가지 형식으로 제공합니다.

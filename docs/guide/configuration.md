@@ -6,29 +6,29 @@ description: 설정 파일 위치, 프로필, 우선순위, @ConfigurationProper
 
 ## 소스와 우선순위
 
-높은 것부터:
+같은 키에 여러 값을 지정하면 다음 순서로 값을 선택합니다.
 
 1. 코드: `runVaxcer<App> { port = 9090 }`, `properties("key" to value)`
 2. 시스템 프로퍼티: `-Dserver.port=9090`
-3. 환경변수: `SERVER_PORT=9090`
-4. 프로필 파일 `application-{profile}.yml`. 프로필이 여럿이면 뒤에 온 것이 우선
+3. 환경 변수: `SERVER_PORT=9090`
+4. 프로필 파일 `application-{profile}.yml`. 여러 프로필을 활성화하면 나중에 지정한 프로필의 값이 우선합니다.
 5. `application.yml`
 
-같은 이름의 파일은 classpath, `./`, `./config/` 순서로 읽고 뒤의 것이 우선합니다. `.yml` 과 `.yaml` 을 모두 찾습니다.
+같은 이름의 파일은 클래스패스, `./`, `./config/` 순서로 읽습니다. 같은 키가 여러 파일에 있으면 마지막으로 읽은 값을 사용합니다. 확장자는 `.yml`과 `.yaml`을 모두 지원합니다.
 
-높은 소스가 리스트를 정의하면 낮은 소스의 리스트와 섞지 않고 통째로 바꿉니다.
+여러 곳에서 같은 리스트를 설정하면 우선순위가 가장 높은 곳의 리스트 전체를 사용합니다.
 
 ## 프로필
 
-`vaxcer.profiles.active: prod,eu` 나 `VAXCER_PROFILES_ACTIVE=prod`, 코드의 `profiles("prod")` 로 켭니다. 모두 합쳐집니다.
+설정 파일의 `vaxcer.profiles.active: prod,eu`나 환경 변수 `VAXCER_PROFILES_ACTIVE=prod`로 프로필을 활성화합니다. 코드에서 `profiles("prod")`로 지정한 프로필과 설정 우선순위에 따라 선택된 프로필을 합쳐 적용합니다.
 
 ## 키 이름
 
-`max-content-length`, `maxContentLength`, `MAX_CONTENT_LENGTH` 는 같은 키입니다. 환경변수는 `.` 을 `_` 로 바꾸고 대문자로 씁니다(`SERVER_MAX_CONTENT_LENGTH`). 리스트 원소는 `servers[0].host`.
+설정 파일에서는 `max-content-length`, `maxContentLength`, `MAX_CONTENT_LENGTH`를 같은 키로 읽습니다. 환경 변수에서는 `.`을 `_`로 바꾸고 하이픈을 뺀 뒤 대문자로 씁니다. 예를 들어 `server.max-content-length`는 `SERVER_MAXCONTENTLENGTH`입니다. `SERVER_MAX_CONTENT_LENGTH`는 `server.max.content.length`로 읽습니다. 리스트 원소는 `servers[0].host`처럼 인덱스로 지정합니다.
 
 ## 치환
 
-값 안에서 `${key}` 나 `${key:기본값}` 으로 다른 키나 환경변수를 참조합니다.
+값 안에서 `${key}`나 `${key:기본값}`으로 다른 키나 환경 변수를 참조합니다.
 
 ```yaml
 datasource:
@@ -39,7 +39,7 @@ app:
 
 ## @ConfigurationProperties
 
-접두사 아래 값을 data class 주 생성자에 바인딩한 빈을 만듭니다.
+지정한 접두사로 시작하는 설정값을 데이터 클래스의 주 생성자에 전달해 빈을 만듭니다.
 
 ```kotlin
 @ConfigurationProperties("payment")
@@ -63,13 +63,13 @@ payment:
   currencies: [KRW, USD]
 ```
 
-- 필수 값이 없거나 변환에 실패하면 시작할 때 전체 키 경로(`payment.retry.max-attempts`)와 함께 실패합니다.
-- nullable 이면 선택, 기본값이 있으면 기본값.
-- 값 형식은 [문자열 변환](./controllers#문자열-변환)과 같습니다. 중첩 data class, `List`, `Set`, `Map` 을 쓸 수 있습니다.
+- 필수 설정값이 없거나 값을 변환할 수 없으면 애플리케이션이 시작할 때 오류가 발생합니다. 오류 메시지에는 전체 키 경로(`payment.retry.max-attempts`)가 표시됩니다.
+- 값을 생략하면 생성자에 선언한 기본값을 사용합니다. 기본값이 없고 파라미터 타입이 `null`을 허용하면 `null`을 전달합니다.
+- 설정값에는 요청 파라미터와 같은 [문자열 변환 규칙](./controllers#문자열-변환)을 적용합니다. 중첩 데이터 클래스와 `List`, `Set`, `Map`도 쓸 수 있습니다.
 
 ## @Value
 
-생성자 파라미터 하나에 값을 넣습니다. 문자열에 섞어 쓸 수 있습니다.
+생성자 파라미터에 설정값을 주입합니다. 문자열의 일부만 설정값으로 치환할 수도 있습니다.
 
 ```kotlin
 @Component
@@ -82,7 +82,7 @@ class Greeter(
 
 ## 코드에서 읽기
 
-`application.environment` 나 주입받은 `Environment`:
+코드에서 값을 읽으려면 `application.environment`나 주입받은 `Environment`에서 키를 조회하세요.
 
 ```kotlin
 val port: String? = environment["server.port"]
@@ -90,6 +90,6 @@ val port: String? = environment["server.port"]
 
 ## 서버 설정은 코드가 우선
 
-`runVaxcer { port = 0 }` 처럼 코드에 쓴 서버 설정은 설정 파일과 환경변수보다 우선합니다. 운영에서 바꿀 값은 코드에 쓰지 않습니다.
+`runVaxcer { port = 0 }`처럼 코드에 쓴 서버 설정은 설정 파일과 환경 변수보다 우선합니다. 운영에서 바꿀 값은 코드에 쓰지 않습니다.
 
-전체 키는 [설정 레퍼런스](/reference/configuration).
+[전체 설정 키와 기본값](/reference/configuration)

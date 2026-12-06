@@ -4,7 +4,7 @@ description: 매핑 어노테이션, 파라미터 바인딩, 타입 변환, 반�
 
 # 컨트롤러
 
-`@RestController` 클래스는 빈으로 등록되고, 매핑 어노테이션이 붙은 함수가 라우트가 됩니다.
+`@RestController`를 붙인 클래스는 빈으로 등록됩니다. 각 함수에 매핑 어노테이션을 붙여 처리할 HTTP 메서드와 경로를 지정합니다.
 
 ```kotlin
 @RestController
@@ -37,47 +37,47 @@ class OrderController(private val orders: OrderService) {
 | `@DeleteMapping(path)` | DELETE |
 | `@RequestMapping(path, method = ["GET", "POST"])` | 지정한 메서드. 클래스에 붙이면 경로 접두사 |
 
-- 경로 변수는 `{name}`. 한 세그먼트에 대응합니다.
-- 끝 슬래시와 빈 세그먼트는 무시합니다. `/a/` 와 `/a` 는 같은 경로입니다.
-- 같은 메서드와 경로가 둘 이상이면 시작할 때 실패합니다.
-- 경로는 맞는데 메서드가 없으면 405 와 `Allow` 헤더, 경로가 없으면 404.
+- 경로 변수 `{name}`은 경로의 한 세그먼트에 해당합니다.
+- 끝 슬래시와 빈 세그먼트는 무시합니다. `/a/`와 `/a`는 같은 경로입니다.
+- 같은 HTTP 메서드와 경로를 두 번 등록하면 애플리케이션이 시작할 때 오류가 발생합니다.
+- 경로는 있지만 요청의 HTTP 메서드를 지원하지 않으면 405로 응답하고 `Allow` 헤더에 허용하는 메서드를 담습니다. 경로가 없으면 404로 응답합니다.
 
 ## 파라미터
 
 | 선언 | 값 |
 |---|---|
 | `@PathVariable id: Long` | 경로 변수. 이름을 바꾸려면 `@PathVariable("orderId")` |
-| `@RequestParam q: String` | 쿼리 파라미터. `List<T>` 면 같은 이름의 값 전부 |
+| `@RequestParam q: String` | 쿼리 파라미터. `List<T>`면 같은 이름의 값 전부 |
 | `@RequestHeader("X-Tenant") tenant: String` | 요청 헤더 |
-| `@RequestBody body: T` | JSON 본문 (Jackson). `@Valid` 를 붙이면 검증 |
+| `@RequestBody body: T` | JSON 본문 (Jackson). `@Valid`를 붙이면 검증 |
 | `request: HttpRequest` | 요청 전체 |
 | `headers: HttpHeaders` | 요청 헤더 |
-| `ctx: RequestContext` | [요청 컨텍스트](./execution-model#요청-컨텍스트) |
+| `ctx: RequestContext` | [요청 컨텍스트](./execution-model#요청-컨텍스트) |
 | 어노테이션 없는 단순 타입 | 같은 이름의 쿼리 파라미터 |
 
-값이 없을 때는 Kotlin 선언을 따릅니다.
+요청에 값이 없으면 파라미터 선언에 따라 처리합니다.
 
-- 기본값이 있으면 기본값
-- nullable 이면 `null`
-- 둘 다 아니면 400
+- 기본값을 선언했으면 그 값을 사용합니다.
+- 기본값이 없고 타입이 `null`을 허용하면 `null`을 전달합니다.
+- 그 밖의 필수 파라미터는 값이 없으면 400으로 응답합니다.
 
-어노테이션 없는 복합 타입은 시작할 때 실패합니다. 스트리밍 본문(`Flow`, `RequestBodyStream`)은 [스트리밍](./streaming#요청-본문) 문서를 봅니다.
+기본 규칙으로 바인딩할 수 없는 복합 타입을 어노테이션 없이 선언하면 시작할 때 오류가 발생합니다. 본문을 한 번에 읽기 어려우면 `Flow`나 `RequestBodyStream`으로 [요청 본문을 나눠 읽을 수 있습니다](./streaming#요청-본문).
 
 ### 문자열 변환
 
-경로 변수, 쿼리 파라미터, 헤더, 설정 값에 같은 변환을 씁니다.
+경로 변수, 쿼리 파라미터, 헤더, 설정값은 다음 규칙에 따라 문자열에서 선언한 타입으로 변환합니다.
 
 | 타입 | 형식 |
 |---|---|
 | `String`, `Char`, 숫자, `BigDecimal`, `BigInteger` | |
 | `Boolean` | `true/false`, `yes/no`, `on/off`, `1/0` |
-| enum | 이름, 대소문자 무시 |
+| `enum` | 이름, 대소문자 무시 |
 | `UUID` | |
-| `LocalDate`, `LocalDateTime`, `Instant` 등 java.time | ISO-8601 |
+| `LocalDate`, `LocalDateTime`, `Instant` 등 `java.time` 타입 | ISO-8601 |
 | `kotlin.time.Duration`, `java.time.Duration` | `500ms`, `30s`, `5m`, `1h`, `2d`, `PT30S` |
 | `DataSize` | `512KB`, `10MB` |
 
-변환에 실패하면 400.
+요청 파라미터 값을 변환할 수 없으면 400으로 응답합니다.
 
 ## 반환값
 
@@ -89,9 +89,9 @@ class OrderController(private val orders: OrderService) {
 | 그 밖의 객체 | JSON |
 | `ResponseEntity<T>` | 상태 코드와 헤더를 지정하고, 본문은 위 규칙 |
 | `HttpResponse` | 그대로 |
-| `Flow<T>` | 스트리밍. [스트리밍](./streaming#응답) 참고 |
+| `Flow<T>` | [스트리밍 응답](./streaming#응답). 각 요소가 준비되는 대로 전송 |
 
-상태 코드 기본값은 200 이고 `@ResponseStatus(201)` 로 바꿉니다. 204, 304 는 본문을 보내지 않습니다.
+기본 응답 상태는 200입니다. `@ResponseStatus(201)`처럼 다른 상태 코드를 지정할 수 있습니다. 204와 304 응답에는 본문이 없습니다.
 
 ```kotlin
 @PostMapping
@@ -101,11 +101,11 @@ suspend fun create(@RequestBody request: CreateOrder): ResponseEntity<Order> {
 }
 ```
 
-`ResponseEntity` 팩토리: `ok(body)`, `created(location, body)`, `noContent()`, `status(status, body)`. `header(name, value)` 로 헤더를 더합니다.
+`ResponseEntity`는 `ok(body)`, `created(location, body)`, `noContent()`, `status(status, body)`로 만듭니다. 헤더는 `header(name, value)`로 추가합니다.
 
 ## JSON
 
-Jackson 3 의 `JsonMapper` 를 씁니다. Kotlin 모듈이 들어 있어 data class, nullable, 기본값을 그대로 다룹니다. 설정을 바꾸려면 `JsonMapper` 빈을 만듭니다. 프레임워크 기본값 대신 쓰입니다.
+기본 JSON 매퍼는 Jackson 3의 `JsonMapper`입니다. Kotlin 모듈이 포함되어 있어 데이터 클래스의 생성자 기본값과 `null`을 허용하는 타입을 처리합니다. 매퍼 설정을 바꾸려면 `JsonMapper` 빈을 직접 등록하세요.
 
 ```kotlin
 @Configuration
@@ -119,7 +119,7 @@ class JsonConfig {
 
 ## 사용자 정의 파라미터
 
-`ArgumentResolver` 빈을 만들면 기본 규칙보다 먼저 적용됩니다. `binderFor` 는 시작할 때 파라미터마다 한 번 호출되고, `null` 을 돌려주면 다음 resolver 로 넘어갑니다.
+`ArgumentResolver` 빈을 등록하면 기본 규칙보다 먼저 파라미터를 검사합니다. `binderFor`는 애플리케이션이 시작할 때 파라미터마다 한 번 호출됩니다. `null`을 반환하면 다음 리졸버가 해당 파라미터를 검사합니다.
 
 ```kotlin
 annotation class CurrentUser

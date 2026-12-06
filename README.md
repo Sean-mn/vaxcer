@@ -1,10 +1,17 @@
 # vaxcer
 
-어노테이션 컨트롤러와 생성자 주입으로 쓰는 Kotlin 코루틴, Netty 기반 논블로킹 웹 프레임워크.
+[![Maven Central 배포 버전](https://img.shields.io/maven-central/v/io.github.tmp-it-play/vaxcer?label=Maven%20Central)](https://central.sonatype.com/artifact/io.github.tmp-it-play/vaxcer)
+[![JDK 21 이상](https://img.shields.io/badge/JDK-21%2B-blue)](docs/guide/getting-started.md#지원-범위)
+[![Kotlin 2.4 이상](https://img.shields.io/badge/Kotlin-2.4%2B-7F52FF)](docs/guide/getting-started.md#지원-범위)
+[![MIT 라이선스](https://img.shields.io/badge/License-MIT-green)](LICENSE)
+
+vaxcer는 Kotlin 코루틴과 Netty를 사용하는 논블로킹 웹 프레임워크입니다. 어노테이션으로 요청을 처리할 함수를 지정하고, 컨트롤러에 필요한 객체는 생성자로 주입합니다.
 
 ```kotlin
 implementation("io.github.tmp-it-play:vaxcer:1.0.0")
 ```
+
+1.0.0에서 KSP 없이 컴포넌트를 스캔하려면 JDK 25 이상이 필요합니다.
 
 ```kotlin
 @RestController
@@ -20,6 +27,4 @@ fun main() {
 }
 ```
 
-문서: https://tmp-it-play.github.io/vaxcer/
-
-JDK 21 이상, Kotlin 2.4 이상. MIT 라이선스.
+[사용 가이드](https://tmp-it-play.github.io/vaxcer/)

@@ -4,14 +4,14 @@ description: vaxcer, Ktor, Spring WebFlux 처리량과 서버 CPU 비교
 
 # 벤치마크
 
-측정일은 2026-12-04입니다. 아래 처리량에는 모든 연결이 열리기 전에 받은 응답도 포함돼 있습니다. 현재 `./gradlew :benchmarks:runner:bench` 는 연결 준비를 마친 뒤 측정 시간 안에 시작하고 끝난 요청만 집계합니다.
+아래 표는 2026-12-04에 측정한 결과입니다. 처리량에는 모든 연결을 열기 전에 받은 응답도 포함되어 있습니다. 현재 `./gradlew :benchmarks:runner:bench`는 모든 연결이 준비되면 측정을 시작합니다. 측정 구간에 보낸 요청 중 같은 구간에 응답을 받은 요청만 집계합니다.
 
 - 환경: Apple M4 Pro (14 코어), Mac OS X 27.2.1, JDK 27.0.1.0.2
-- 서버 JVM: `-Xms1g -Xmx1g`, 나머지는 각 프레임워크 기본값. 부하 생성기와 서버가 같은 머신에서 돕니다 (CPU 를 나눠 씁니다)
-- 부하: 자체 Netty 클라이언트 (6 스레드), keep-alive 연결마다 응답을 받으면 다음 요청 (closed-loop), 워밍업 5s 후 10s 측정
-- 각 앱은 그 프레임워크의 관용적인 방식으로 작성: vaxcer 와 WebFlux 는 어노테이션 컨트롤러, Ktor 는 라우팅 DSL. JSON 은 모두 Jackson
-- Ktor 의 JSON 시나리오는 `ContentNegotiation` + Jackson 조합으로 측정했습니다. Ktor 에서 관용적인 kotlinx.serialization 을 쓰면 결과가 다를 수 있고, 차이의 원인은 조사하지 않았습니다
-- 서버 CPU / 요청: 측정 구간 동안 서버 프로세스가 쓴 CPU 시간(user+sys, GC 포함)을 처리한 요청 수로 나눈 값. 같은 머신에서는 req/s 가 부하 생성기에 막히기 쉬우므로 이 값이 서버 효율을 더 잘 보여줍니다
+- 서버 JVM 옵션은 `-Xms1g -Xmx1g`이며, 나머지는 각 프레임워크의 기본 설정을 사용했습니다. 서버와 부하 생성기는 같은 장비에서 CPU를 공유했습니다.
+- Netty로 작성한 부하 생성기는 스레드 6개를 사용했습니다. 각 keep-alive 연결에서는 응답을 받은 뒤 다음 요청을 보냈습니다(closed-loop). 5초간 워밍업한 뒤 10초간 측정했습니다.
+- vaxcer와 WebFlux에서는 어노테이션 컨트롤러를, Ktor에서는 라우팅 DSL을 사용했습니다. 세 애플리케이션 모두 Jackson으로 JSON을 처리했습니다.
+- Ktor의 JSON 측정에는 `ContentNegotiation`과 Jackson을 사용했습니다. Ktor에서 흔히 사용하는 kotlinx.serialization을 쓰면 결과가 달라질 수 있습니다. 프레임워크 간 측정값 차이의 원인은 조사하지 않았습니다.
+- ‘서버 CPU / 요청’은 서버 프로세스의 CPU 시간(사용자 시간과 시스템 시간의 합계, GC 포함)을 처리한 요청 수로 나눈 값입니다. 서버와 부하 생성기가 CPU를 공유한 환경에서는 부하 생성기 때문에 초당 요청 수가 제한될 수 있습니다. 이때는 요청당 CPU 시간이 서버 효율을 비교하기에 더 적합합니다.
 
 ## plaintext (`GET /plaintext`, 연결 128)
 
@@ -53,4 +53,4 @@ description: vaxcer, Ktor, Spring WebFlux 처리량과 서버 CPU 비교
 | Ktor (Netty) | 477 ms | 871 MB |
 | Spring WebFlux | 1000 ms | 911 MB |
 
-기동 시간은 프로세스 시작부터 첫 200 응답까지(JVM 기동 포함)입니다.
+기동 시간은 프로세스를 시작한 시점부터 첫 HTTP 200 응답을 받을 때까지 측정했습니다. JVM 시작 시간도 포함합니다.

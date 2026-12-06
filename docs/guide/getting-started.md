@@ -10,22 +10,22 @@ description: 의존성 추가, 첫 애플리케이션, 실행
 |---|---|---|
 | JDK | 21 이상 | 21, 25 (CI), 27 |
 | Kotlin (사용하는 프로젝트의 컴파일러) | 2.4 이상 | 2.4.21, 2.5.0. 2.3 이하는 메타데이터 버전이 맞지 않아 컴파일되지 않습니다 |
-| KSP (`vaxcer-ksp` 를 쓸 때) | 2.3.x | 2.3.15 |
+| KSP (`vaxcer-ksp`를 쓸 때) | 2.3.x | 2.3.15 |
 | GraalVM (네이티브 이미지) | GraalVM for JDK 25 | Oracle GraalVM 25.0.4 |
-| 운영체제 | JDK 가 도는 곳 | Linux, macOS |
+| 운영체제 | JDK를 실행할 수 있는 운영체제 | Linux, macOS |
 
-`vaxcer` 가 가져오는 주요 의존성은 아래 버전입니다. 같은 라이브러리를 직접 쓴다면 호환되는 버전을 맞춥니다.
+`vaxcer`를 추가하면 다음 라이브러리도 함께 설치됩니다. 프로젝트에서 이 라이브러리들을 직접 사용한다면 표에 나온 버전과 호환되는지 확인하세요.
 
 | 라이브러리 | 버전 |
 |---|---|
 | kotlinx-coroutines | 1.11.0 |
 | Netty | 4.2.21.Final |
-| Jackson | 3.3.0 (`tools.jackson`, Jackson 2 와 패키지가 다릅니다) |
-| SLF4J | 2.x API. 구현은 앱이 고릅니다 |
+| Jackson | 3.3.0 (`tools.jackson`, Jackson 2와 패키지가 다릅니다) |
+| SLF4J | 2.x API. 로깅 구현은 애플리케이션에서 선택합니다 |
 
-1.0.0 은 KSP 없이 실행하면 컴포넌트 스캔에 JDK 25 이상이 필요합니다(ClassGraph 6 이 Java 25 바이트코드로 배포됩니다). KSP 를 쓰면 JDK 21 에서 동작합니다.
+vaxcer 1.0.0에서 KSP 없이 컴포넌트를 스캔하려면 JDK 25 이상이 필요합니다. 이 버전에 포함된 ClassGraph 6이 Java 25 바이트코드로 배포되기 때문입니다. KSP를 사용하면 JDK 21에서도 실행할 수 있습니다.
 
-전송 계층 네이티브 라이브러리는 Linux epoll(x86_64, aarch64)과 macOS kqueue(x86_64, aarch64)가 들어 있고, 그 밖의 환경은 NIO 를 씁니다. 데이터베이스와 Redis 의 확인한 버전은 [데이터베이스](./data), [Redis](./redis) 문서에 있습니다.
+Linux용 epoll과 macOS용 kqueue 네이티브 라이브러리는 각각 x86_64와 aarch64용으로 제공됩니다. 그 밖의 환경에서는 NIO를 사용합니다.
 
 ## 의존성
 
@@ -43,7 +43,7 @@ dependencies {
 }
 ```
 
-선택 모듈은 [데이터베이스](./data), [Redis](./redis), [KSP](./ksp) 문서를 봅니다.
+[데이터베이스 연결](./data), [Redis 연결](./redis), [KSP 코드 생성](./ksp)에는 각각 별도 모듈이 필요합니다.
 
 ## 첫 애플리케이션
 
@@ -74,23 +74,34 @@ fun main() {
 }
 ```
 
-`runVaxcer<App>()` 은 `App` 의 패키지(`com.example`) 아래를 스캔해서 빈을 만들고, `@RestController` 를 등록한 뒤 서버를 띄웁니다. 돌려받은 `VaxcerApplication` 의 `awaitTermination()` 은 종료 신호를 받을 때까지 기다립니다.
+`runVaxcer<App>()`을 호출하면 `App`이 속한 패키지(`com.example`)와 하위 패키지에서 빈을 찾고 `@RestController`를 등록한 뒤 서버를 시작합니다. 반환된 `VaxcerApplication`의 `awaitTermination()`은 애플리케이션이 종료될 때까지 기다립니다.
+
+서버를 시작합니다.
 
 ```bash
 ./gradlew run
-curl localhost:8080/greet/kim     # {"message":"hello, kim"}
+```
+
+다른 터미널에서 요청을 보냅니다.
+
+```bash
+curl localhost:8080/greet/kim
+```
+
+```json
+{"message":"hello, kim"}
 ```
 
 ## 설정 파일
 
-`src/main/resources/application.yml`:
+`src/main/resources/application.yml`에서 서버 포트를 지정할 수 있습니다.
 
 ```yaml
 server:
   port: 8080
 ```
 
-키 목록은 [설정 레퍼런스](/reference/configuration). 코드에서도 지정할 수 있고, 코드 값이 설정보다 우선합니다.
+코드에서도 포트를 지정할 수 있습니다. 같은 설정을 양쪽에 지정하면 코드의 값이 우선합니다. 포트 외에 설정할 수 있는 항목은 [설정 키와 기본값](/reference/configuration)에 정리했습니다.
 
 ```kotlin
 runVaxcer<App> {
@@ -114,7 +125,7 @@ runVaxcer<App> {
 }
 ```
 
-DI 컨테이너 없이 람다 라우트만 쓰려면 `vaxcer { }` 를 씁니다.
+DI 컨테이너 없이 람다 라우트만 등록하려면 `vaxcer { }`로 서버를 만드세요.
 
 ```kotlin
 fun main() {
@@ -127,4 +138,4 @@ fun main() {
 
 ## 종료
 
-SIGTERM 을 받으면 새 연결을 받지 않고, 처리 중인 요청을 `server.shutdown-grace-period`(기본 10s) 동안 기다린 뒤 컨테이너를 닫습니다. 직접 멈추려면 `application.stop()`.
+서버는 `SIGTERM`을 받으면 새 연결 수락을 중단합니다. 처리 중인 요청이 끝날 때까지 기다린 뒤 컨테이너를 닫습니다. 최대 대기 시간은 `server.shutdown-grace-period`로 지정하며 기본값은 10초입니다. 코드에서 애플리케이션을 종료하려면 `application.stop()`을 호출하세요.

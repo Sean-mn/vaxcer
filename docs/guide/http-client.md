@@ -4,11 +4,11 @@ description: 선언형 @HttpClient 인터페이스와 WebClient
 
 # HTTP 클라이언트
 
-JDK `HttpClient` 위의 논블로킹 클라이언트입니다. 응답은 호출한 코루틴으로 돌아오고, 코루틴이 취소되면 요청도 취소됩니다. 요청 처리 중에 호출하면 현재 요청 ID 를 `X-Request-Id` 로 보냅니다.
+vaxcer의 논블로킹 HTTP 클라이언트는 JDK `HttpClient`를 사용합니다. 응답을 받으면 요청을 보낸 코루틴이 재개됩니다. 코루틴을 취소하면 HTTP 요청도 취소됩니다. 서버가 요청을 처리하는 중에 다른 서비스를 호출하면 현재 요청 ID를 `X-Request-Id` 헤더로 전달합니다.
 
 ## @HttpClient
 
-컨트롤러와 같은 어노테이션으로 인터페이스를 선언하면 스캔 패키지 안의 인터페이스가 빈이 됩니다.
+스캔 대상 패키지에서 인터페이스에 `@HttpClient`를 붙이면 다른 빈의 생성자로 주입받을 수 있습니다. 인터페이스 메서드에는 컨트롤러와 같은 매핑 어노테이션을 사용합니다.
 
 ```kotlin
 @HttpClient(url = "\${services.user.url}")
@@ -30,14 +30,14 @@ interface UserClient {
 class SignupService(private val users: UserClient)
 ```
 
-- 모든 메서드는 `suspend` 여야 합니다. 잘못된 선언은 시작할 때 실패합니다.
-- `url` 은 설정 치환(`${...}`)을 씁니다. 빈 이름은 `name` 으로 지정하고, 비우면 인터페이스 이름의 첫 글자를 소문자로 바꿉니다.
+- 인터페이스의 요청 메서드는 모두 `suspend`로 선언하세요. 선언이 잘못되면 애플리케이션 시작 시 오류가 발생합니다.
+- `url`에는 설정값을 참조하는 `${...}` 표현식을 쓸 수 있습니다. 빈 이름은 `name`으로 지정합니다. 생략하면 인터페이스 이름의 첫 글자를 소문자로 바꾼 이름을 사용합니다.
 
 | 반환 타입 | 동작 |
 |---|---|
-| `T` | 2xx 면 JSON 을 `T` 로, 아니면 `WebClientResponseException` |
-| `T?` | 404 면 `null` |
-| `Unit` | 본문을 버립니다. 2xx 가 아니면 예외 |
+| `T` | 2xx 응답이면 본문을 `T`로 읽습니다. 객체는 JSON으로 역직렬화하며, 2xx 이외의 상태 코드에서는 `WebClientResponseException`이 발생합니다 |
+| `T?` | 404면 `null` |
+| `Unit` | 본문을 버립니다. 2xx가 아니면 예외 |
 | `ClientResponse` | 상태와 상관없이 응답 그대로 |
 
 ## WebClient
@@ -60,12 +60,12 @@ class PaymentGateway(webClient: WebClient) {
 }
 ```
 
-- URI 의 `{name}` 은 순서대로 인자로 채우고 인코딩합니다.
-- `body(value)` 는 JSON, `body(bytes, contentType)`, `textBody(text)`.
-- `retrieve<T>()`: 2xx 아니면 `WebClientResponseException(status, headers, body)`.
-- `exchange()`: 상태와 상관없이 `ClientResponse`. `body<T>()`, `bodyAsString()`, `requireSuccess()`.
-- 연결 실패나 시간 초과는 `WebClientRequestException`.
-- `withBaseUrl`, `withHeader` 는 연결 풀을 공유하는 새 클라이언트를 돌려줍니다.
+- URI의 `{name}`에는 인자를 전달한 순서대로 인코딩해 넣습니다.
+- JSON 본문은 `body(value)`, 바이트 본문은 `body(bytes, contentType)`, 텍스트 본문은 `textBody(text)`로 지정합니다.
+- `retrieve<T>()`는 성공 응답의 본문을 읽습니다. 상태 코드가 2xx 범위를 벗어나면 `WebClientResponseException(status, headers, body)` 예외를 던집니다.
+- `exchange()`는 상태 코드와 관계없이 `ClientResponse`를 반환합니다. 본문은 `body<T>()`나 `bodyAsString()`으로 읽고, 성공 여부는 `requireSuccess()`로 검사합니다.
+- 연결에 실패하거나 제한 시간을 초과하면 `WebClientRequestException`이 발생합니다.
+- `withBaseUrl`, `withHeader`는 연결 풀을 공유하는 새 클라이언트를 돌려줍니다.
 
 ## 설정
 
@@ -78,4 +78,4 @@ http:
     follow-redirects: true
 ```
 
-`@HttpClient` 인터페이스와 기본 `WebClient` 가 같은 설정과 연결 풀을 씁니다. 직접 만들려면 `WebClient.create(baseUrl, codec, WebClientOptions(...))`.
+`@HttpClient` 인터페이스와 기본 `WebClient`는 설정과 연결 풀을 공유합니다. 별도의 클라이언트가 필요하면 `WebClient.create(baseUrl, codec, WebClientOptions(...))`로 생성하세요.

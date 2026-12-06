@@ -4,7 +4,7 @@ description: vaxcer-data 로 PostgreSQL, MySQL, MariaDB 에 R2DBC 로 접근
 
 # 데이터베이스
 
-`vaxcer-data` 는 R2DBC 커넥션 풀과 SQL 클라이언트를 제공합니다. ORM 은 없고 SQL 을 직접 씁니다.
+`vaxcer-data`는 R2DBC 커넥션 풀과 SQL 클라이언트를 제공합니다. ORM 없이 SQL을 직접 작성합니다.
 
 ```kotlin
 dependencies {
@@ -24,7 +24,7 @@ datasource:
     max-size: 20
 ```
 
-`datasource.url` 이 있으면 `Database`(풀)와 `DatabaseClient` 빈이 생깁니다. 기본으로 시작할 때 연결을 확인합니다(`datasource.fail-fast`). 나머지 키는 [설정 레퍼런스](/reference/configuration#datasource-vaxcer-data).
+`datasource.url`을 설정하면 `Database`(커넥션 풀)와 `DatabaseClient`가 빈으로 등록됩니다. 기본 설정에서는 애플리케이션이 시작할 때 DB 연결을 확인합니다. 시작 시 연결 확인을 끄려면 `datasource.fail-fast`를 `false`로 설정하세요. [데이터베이스 설정 목록](/reference/configuration#datasource-vaxcer-data)에는 커넥션 풀의 크기와 대기 시간도 나와 있습니다.
 
 ## 조회
 
@@ -48,12 +48,12 @@ class UserRepository(private val db: DatabaseClient) {
 }
 ```
 
-- 파라미터는 `:name`. 방언에 맞게 `$1` 이나 `?` 로 바꿉니다. 문자열 리터럴, 주석, `::` 캐스트 안의 `:` 는 건드리지 않습니다.
-- 컬렉션을 바인딩하면 `(:ids)` 를 원소 수만큼 펼칩니다. 빈 컬렉션은 예외.
-- `null` 은 `bindNull("email", String::class)` 나 `bindNullable("email", value)`.
-- `mapTo<T>()`: data class 면 주 생성자 파라미터를 컬럼에 맞춥니다. 이름은 대소문자와 `_` 를 무시하고 비교합니다(`user_name` 과 `userName`). 단순 타입(`Long`, `String` 등)이면 첫 컬럼.
-- 직접 매핑하려면 `map { row -> User(row.get("id"), row.get("user_name"), row.getOrNull("email")) }`.
-- `one()` 은 결과가 없으면 `NoSuchElementException`, 둘 이상이면 예외. `oneOrNull()` 은 없으면 `null`.
+- SQL에 `:name`으로 파라미터를 쓰면 데이터베이스 방언에 맞게 `$1`이나 `?`로 변환합니다. 문자열 리터럴, 주석, `::` 캐스트 안의 `:`는 그대로 둡니다.
+- 컬렉션을 바인딩하면 `(:ids)` 자리에 원소 수만큼 파라미터를 넣습니다. 빈 컬렉션을 전달하면 예외가 발생합니다.
+- `null`을 바인딩하려면 `bindNull("email", String::class)`나 `bindNullable("email", value)`를 사용합니다.
+- `mapTo<T>()`는 데이터 클래스의 주 생성자 파라미터와 결과 컬럼을 이름으로 연결합니다. 대소문자와 `_`를 구분하지 않아 `user_name`과 `userName`이 일치합니다. 단순 타입(`Long`, `String` 등)을 지정하면 첫 번째 컬럼 값을 읽습니다.
+- 직접 매핑하려면 `map { row -> User(row.get("id"), row.get("user_name"), row.getOrNull("email")) }`처럼 각 컬럼을 읽습니다.
+- `one()`은 결과가 없으면 `NoSuchElementException`을 일으킵니다. `oneOrNull()`은 이때 `null`을 반환합니다. 두 메서드 모두 결과가 두 행 이상이면 예외를 일으킵니다.
 
 ## 변경
 
@@ -77,9 +77,9 @@ suspend fun transfer(from: Long, to: Long, amount: Long) = db.transactional {
 ```
 
 - 같은 `Database` 풀을 쓰는 클라이언트는 블록 안에서 같은 커넥션을 씁니다. 블록에서 호출한 함수에도 트랜잭션이 이어집니다.
-- 예외가 나면 롤백하고 다시 던집니다.
+- 블록에서 예외가 발생하면 트랜잭션을 롤백하고 예외를 호출한 쪽에 전달합니다.
 - 다른 풀에서 연 트랜잭션은 독립적으로 커밋하거나 롤백합니다.
-- `transactional(isolation = IsolationLevel.SERIALIZABLE, readOnly = true) { }`.
+- 격리 수준과 읽기 전용 여부는 `transactional(isolation = IsolationLevel.SERIALIZABLE, readOnly = true) { }`처럼 지정합니다.
 - 한 트랜잭션 안에서 쿼리를 여러 코루틴으로 동시에 실행하지 않습니다.
 
 `@Transactional` 어노테이션은 없습니다.
