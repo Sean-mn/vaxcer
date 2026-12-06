@@ -104,7 +104,6 @@ public class VaxcerExtension : BeforeAllCallback, ParameterResolver {
         val function = when (val executable = parameterContext.declaringExecutable) {
             is Method -> executable.kotlinFunction
             is Constructor<*> -> executable.kotlinFunction
-            else -> null
         }
         function?.parameters?.filter { it.kind == KParameter.Kind.VALUE }?.getOrNull(parameterContext.index)?.name
     }.getOrNull()
