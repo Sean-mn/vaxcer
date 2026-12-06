@@ -108,9 +108,11 @@ public class RedisOperations(redis: Redis) {
     /** 점수 오름차순. [end] 는 포함. */
     public suspend fun rangeByRank(key: String, start: Long = 0, end: Long = -1): List<String> = commands.zrange(key, start, end).toList()
 
-    /** 점수 내림차순 상위 [count] 개와 점수. 랭킹에 쓴다. */
-    public suspend fun top(key: String, count: Long): List<Pair<String, Double>> =
-        commands.zrangeWithScores(key, ZRange.byIndex(0, count - 1).rev()).toList().map { it.value to it.score }
+    /** 점수 내림차순 상위 [count] 개와 점수. [count] 가 0 이하면 빈 목록을 돌려준다. */
+    public suspend fun top(key: String, count: Long): List<Pair<String, Double>> {
+        if (count <= 0) return emptyList()
+        return commands.zrangeWithScores(key, ZRange.byIndex(0, count - 1).rev()).toList().map { it.value to it.score }
+    }
 
     public suspend fun rangeByScore(key: String, min: Double, max: Double): List<String> =
         commands.zrange(key, ZRange.byScore(min, max)).toList()
