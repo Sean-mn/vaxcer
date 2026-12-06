@@ -2,6 +2,7 @@ package io.vaxcer
 
 import io.vaxcer.core.container.BeanDefinition
 import io.vaxcer.core.container.InjectionPoint
+import io.vaxcer.web.validation.BodyValidator
 import io.vaxcer.web.validation.JakartaBodyValidator
 import jakarta.validation.Validator
 
@@ -15,7 +16,7 @@ internal object ValidationSupport {
 
     /** 사용자가 jakarta Validator 빈을 만들었으면 그것을, 아니면 기본 Validator 를 쓴다. */
     fun defaultDefinition(): BeanDefinition =
-        BeanDefinition("bodyValidator", JakartaBodyValidator::class, fallback = true, source = "vaxcer 기본값") { resolver ->
+        BeanDefinition("bodyValidator", JakartaBodyValidator::class, fallbackFor = BodyValidator::class, source = "vaxcer 기본값") { resolver ->
             val custom = resolver.resolve(InjectionPoint(Validator::class, optional = true))
             if (custom != null) JakartaBodyValidator(custom) else JakartaBodyValidator.createDefault()
         }

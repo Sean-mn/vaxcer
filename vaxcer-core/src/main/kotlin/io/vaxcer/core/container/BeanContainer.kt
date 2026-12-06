@@ -136,7 +136,7 @@ public class BeanContainer(
         val fallbacks = definitions.values.filter { it.fallback }
         for (fallback in fallbacks) {
             val shadowed = definitions.values.any {
-                !it.fallback && fallback.type.java.isAssignableFrom(it.type.java)
+                !it.fallback && fallback.fallbackType.java.isAssignableFrom(it.type.java)
             }
             if (shadowed) definitions.remove(fallback.name)
         }

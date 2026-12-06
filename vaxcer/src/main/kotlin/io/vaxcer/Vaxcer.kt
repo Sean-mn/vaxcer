@@ -235,10 +235,10 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
     /** 사용자가 같은 타입의 빈을 만들면 버려지는 기본 빈들. */
     private fun registerFrameworkDefaults(container: BeanContainer) {
         container.register(BeanDefinition("jsonMapper", JsonMapper::class, fallback = true, source = "vaxcer 기본값") { defaultJsonMapper() })
-        container.register(BeanDefinition("jsonCodec", JacksonJsonCodec::class, fallback = true, source = "vaxcer 기본값") { resolver ->
+        container.register(BeanDefinition("jsonCodec", JacksonJsonCodec::class, fallbackFor = JsonCodec::class, source = "vaxcer 기본값") { resolver ->
             JacksonJsonCodec(resolver.resolve(InjectionPoint(JsonMapper::class))!!)
         })
-        container.register(BeanDefinition("errorHandler", DefaultErrorHandler::class, fallback = true, source = "vaxcer 기본값") { resolver ->
+        container.register(BeanDefinition("errorHandler", DefaultErrorHandler::class, fallbackFor = ErrorHandler::class, source = "vaxcer 기본값") { resolver ->
             DefaultErrorHandler(resolver.resolve(InjectionPoint(JsonCodec::class))!!)
         })
         if (ValidationSupport.isAvailable()) container.register(ValidationSupport.defaultDefinition())

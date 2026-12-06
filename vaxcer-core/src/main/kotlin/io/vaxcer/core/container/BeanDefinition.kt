@@ -15,6 +15,20 @@ public class BeanDefinition(
     public val source: String = type.qualifiedName ?: type.toString(),
     public val factory: (BeanResolver) -> Any,
 ) {
+    internal var fallbackType: KClass<*> = type
+        private set
+
+    /** [fallbackFor] 타입의 사용자 빈이 있으면 이 기본 빈을 생략한다. */
+    public constructor(
+        name: String,
+        type: KClass<*>,
+        fallbackFor: KClass<*>,
+        source: String,
+        factory: (BeanResolver) -> Any,
+    ) : this(name, type, fallback = true, source = source, factory = factory) {
+        fallbackType = fallbackFor
+    }
+
     override fun toString(): String = "'$name' ($source)"
 }
 
