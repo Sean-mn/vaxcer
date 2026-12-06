@@ -1,4 +1,3 @@
-import com.vanniktech.maven.publish.JavadocJar
 import com.vanniktech.maven.publish.KotlinJvm
 
 // Maven Central(Central Portal) 배포 설정. 배포하는 모듈만 이 플러그인을 적용한다.
@@ -11,7 +10,7 @@ plugins {
 }
 
 mavenPublishing {
-    configure(KotlinJvm(javadocJar = JavadocJar.Empty(), sourcesJar = true))
+    configure(KotlinJvm())
     publishToMavenCentral(automaticRelease = false) // 업로드 후 Central Portal 에서 확인하고 공개한다
     if (providers.gradleProperty("signingInMemoryKey").isPresent) {
         signAllPublications()
