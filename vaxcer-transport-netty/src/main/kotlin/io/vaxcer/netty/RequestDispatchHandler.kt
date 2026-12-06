@@ -270,7 +270,9 @@ internal class RequestDispatchHandler(
 
     private fun copyHeaders(msg: io.netty.handler.codec.http.HttpRequest): HttpHeaders {
         val headers = HttpHeaders()
-        for ((name, value) in msg.headers()) headers.add(name, value)
+        for ((name, value) in msg.headers().iteratorCharSequence()) {
+            headers.add(name.toString(), value.toString())
+        }
         return headers
     }
 
