@@ -7,11 +7,14 @@ import io.r2dbc.spi.Statement
 import io.r2dbc.spi.TransactionDefinition
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.fold
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.reactive.asFlow
 import kotlinx.coroutines.reactive.awaitFirstOrNull
@@ -143,10 +146,10 @@ public class Query internal constructor(
 
     public suspend inline fun <reified K : Any> executeReturningKey(column: String = "id"): K = executeReturningKey(column, K::class)
 
-    internal fun <T : Any> rows(mapper: RowMapper<T>): Flow<T> = flow {
+    internal fun <T : Any> rows(mapper: RowMapper<T>, batchSize: Int = Channel.BUFFERED): Flow<T> = flow {
         client.withConnection { connection ->
             statement(connection).execute().asFlow().collect { result ->
-                result.map { row, metadata -> mapper.map(Row(row, metadata)) }.asFlow().collect { emit(it) }
+                result.map { row, metadata -> mapper.map(Row(row, metadata)) }.asFlow().buffer(batchSize).collect { emit(it) }
             }
         }
     }
@@ -180,8 +183,8 @@ public class MappedQuery<T : Any> internal constructor(
     public suspend fun list(): List<T> = flow().toList()
 
     public suspend fun oneOrNull(): T? {
-        val rows = list()
-        check(rows.size <= 1) { "결과가 ${rows.size}행입니다. 0행이나 1행이어야 합니다: $query" }
+        val rows = query.rows(mapper, batchSize = 2).take(2).toList()
+        check(rows.size <= 1) { "결과가 2행 이상입니다. 0행이나 1행이어야 합니다: $query" }
         return rows.firstOrNull()
     }
 
