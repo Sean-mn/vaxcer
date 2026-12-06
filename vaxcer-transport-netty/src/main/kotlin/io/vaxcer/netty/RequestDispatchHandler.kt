@@ -155,7 +155,10 @@ internal class RequestDispatchHandler(
         }
         runtime.track(job)
         inFlight = job
-        job.invokeOnCompletion { if (inFlight === job) inFlight = null }
+        job.invokeOnCompletion { cause ->
+            if (inFlight === job) inFlight = null
+            if (cause != null) ctx.close()
+        }
     }
 
     private inline fun <T> monitored(block: () -> T): T = runtime.monitor?.monitored(block) ?: block()

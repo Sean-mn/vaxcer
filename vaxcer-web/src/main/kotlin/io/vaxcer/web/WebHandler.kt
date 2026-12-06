@@ -12,6 +12,8 @@ import io.vaxcer.web.http.HttpStatus
 import io.vaxcer.web.routing.RouteMatch
 import io.vaxcer.web.routing.Router
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /**
  * 요청 하나를 응답 하나로 바꾸는 진입점. 전송 계층은 바이트와 [HttpRequest]/[HttpResponse] 변환만 하고
@@ -55,9 +57,8 @@ public class WebHandler(
     private suspend inline fun guarded(request: HttpRequest, block: () -> HttpResponse): HttpResponse =
         try {
             block()
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Throwable) {
+            if (e is CancellationException) currentCoroutineContext().ensureActive()
             errorHandler.handle(request, e)
         }
 

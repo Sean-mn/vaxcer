@@ -16,6 +16,8 @@ import io.vaxcer.web.error.ErrorHandler
 import io.vaxcer.web.json.JsonCodec
 import io.vaxcer.web.validation.BodyValidator
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import io.vaxcer.web.routing.PathPattern
 import io.vaxcer.web.routing.Route
 import io.vaxcer.web.routing.RouteHandler
@@ -123,9 +125,8 @@ public class ControllerRegistrar(
         val withLocalHandlers = if (localHandlers.isEmpty) invoke else HandlerChain { request ->
             try {
                 invoke.proceed(request)
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Throwable) {
+                if (e is CancellationException) currentCoroutineContext().ensureActive()
                 val method = localHandlers.find(e) ?: throw e
                 method.handle(request, e)
             }
