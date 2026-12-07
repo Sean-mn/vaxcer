@@ -3,3 +3,5 @@
 - Write only unit tests for core logic. Do not write regression or integration tests.
 - Check review findings against actual behavior and established framework practice.
 - Recommend a fix only when its benefit justifies its cost.
+- Write source code, comments, and KDoc in English. Use English for framework-generated error messages, logs, and compiler diagnostics.
+- Use the same language rules for tests, generated source, samples, build scripts, and documentation code examples.
