@@ -38,15 +38,15 @@ import org.slf4j.LoggerFactory
 import java.io.IOException
 
 /**
- * 커넥션 하나에 하나씩 붙는 핸들러. Netty 요청을 [HttpRequest] 로 옮기고 [WebHandler] 를 코루틴으로 실행한다.
+ * Converts Netty messages to [HttpRequest] and runs [WebHandler] in a coroutine for each request on this connection.
  *
- * - 코루틴은 이 커넥션의 이벤트루프 디스패처에서 즉시(UNDISPATCHED) 시작한다.
- *   suspend 없이 끝나는 핸들러는 스레드 전환 비용이 없다.
- * - HTTP/1.1 파이프라이닝에서도 응답 순서를 지키기 위해 커넥션당 요청을 하나씩 처리하고, 나머지는 큐에 쌓는다.
- *   큐가 [MAX_PENDING] 에 닿으면 읽기를 멈춘다(백프레셔). 평소에는 계속 읽어야 연결 끊김(EOF)을 감지할 수 있다.
- * - 클라이언트가 연결을 끊으면 진행 중인 핸들러 코루틴을 취소한다.
+ * - The coroutine starts immediately on the connection's event loop with UNDISPATCHED.
+ *     A handler that never suspends avoids a thread switch.
+ * - Handles one request at a time and queues the rest to preserve HTTP/1.1 pipelined response order.
+ *     Pauses reads when the queue reaches [MAX_PENDING]. Otherwise reads stay enabled so the handler can detect EOF.
+ * - Cancels the active handler coroutine if the client disconnects.
  *
- * 이 클래스의 상태는 전부 커넥션의 이벤트루프 스레드에서만 접근한다.
+ * Only the connection's event-loop thread accesses this handler's state.
  */
 internal class RequestDispatchHandler(
     private val webHandler: WebHandler,
@@ -57,7 +57,7 @@ internal class RequestDispatchHandler(
     private var inFlight: Job? = null
     private var exchange: HttpExchangeObservation? = null
     private var busy = false
-    /** [FullHttpRequest] 또는 [StreamingRequest]. */
+    /** A [FullHttpRequest] or [StreamingRequest]. */
     private val pending = ArrayDeque<Any>()
 
     override fun channelRead(ctx: ChannelHandlerContext, msg: Any) {
@@ -85,7 +85,7 @@ internal class RequestDispatchHandler(
         }
     }
 
-    /** 응답을 다 쓴 뒤 이벤트루프에서 호출된다. 큐에 쌓인 다음 요청을 처리한다. */
+    /** Processes the next queued request on the event loop after the response has been written. */
     private fun onResponseWritten(ctx: ChannelHandlerContext) {
         busy = false
         val next = pending.removeFirstOrNull()
@@ -108,7 +108,7 @@ internal class RequestDispatchHandler(
             return
         }
         val query = QueryStringDecoder(msg.uri())
-        // msg 는 이 메서드가 끝나면 해제되므로 필요한 값은 지금 전부 복사한다.
+        // Copy the required data before Netty releases the message on return.
         val request = NettyHttpRequest(
             method = method,
             path = query.rawPath(),
@@ -120,7 +120,7 @@ internal class RequestDispatchHandler(
         dispatch(ctx, request, keepAlive, head = method == HttpMethod.HEAD, body = null)
     }
 
-    /** 본문은 [StreamingRequest.body] 로 계속 들어온다. 헤더만 가지고 핸들러를 시작한다. */
+    /** Starts the handler with the headers while chunks continue arriving through [StreamingRequest.body]. */
     private fun processStreaming(ctx: ChannelHandlerContext, msg: StreamingRequest) {
         val head = msg.request
         val query = QueryStringDecoder(head.uri())
@@ -143,7 +143,7 @@ internal class RequestDispatchHandler(
         exchange = observation
         val context = if (observation == null) baseContext else baseContext + observation
 
-        // UNDISPATCHED: 첫 suspend 지점까지는 지금 이 호출 안에서 실행된다. 이 구간도 블로킹 감지 대상이다.
+        // UNDISPATCHED runs up to the first suspension in this call. Monitor that segment for blocking as well.
         val job = monitored {
             runtime.scope.launch(context, start = CoroutineStart.UNDISPATCHED) {
                 val response = try {
@@ -151,8 +151,8 @@ internal class RequestDispatchHandler(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
-                    // WebHandler 가 예외를 응답으로 바꾸므로 여기 오는 것은 ErrorHandler 자체의 실패다.
-                    log.error("요청 처리 실패: {}", request, e)
+                    // WebHandler converts exceptions to responses. A failure here came from error handling itself.
+                    log.error("Failed to handle request {}", request, e)
                     HttpResponse.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 }
                 observation?.status = response.status.code
@@ -171,17 +171,17 @@ internal class RequestDispatchHandler(
 
     private inline fun <T> monitored(block: () -> T): T = runtime.monitor?.monitored(block) ?: block()
 
-    /** 로그와 응답 헤더에 그대로 쓰이므로 길이와 문자를 제한한다. */
+    /** Limits the length and characters of the request ID before including it in logs or response headers. */
     private fun String.isValidRequestId(): Boolean =
         length in 1..128 && all { it.isLetterOrDigit() || it == '-' || it == '_' || it == '.' || it == ':' }
 
     /**
-     * 요청 본문을 다 받지 못한 채 응답할 때: 남은 본문을 2MB 까지 받아서 버리고 연결을 유지한다.
-     * Content-Length 로 남은 양이 그보다 크다고 알면 바로, chunked 면 버리다가 한도를 넘으면 연결을 닫는다.
+     * When responding before the request ends, drain up to 2 MB of the remaining body to keep the connection open.
+     * Close immediately if the known remainder exceeds the limit. For a chunked body, close if draining exceeds the limit.
      */
     private fun keepAliveAfter(keepAlive: Boolean, body: NettyBodyStream?): Boolean {
         if (body == null || body.completed) return keepAlive
-        if (body.swallowRemaining()) return keepAlive // 남은 본문이 작으면 버리고 연결은 유지한다
+        if (body.swallowRemaining()) return keepAlive // Keep the connection open while draining the remaining body.
         body.discard()
         return false
     }
@@ -197,7 +197,7 @@ internal class RequestDispatchHandler(
         )
         val headers = nettyResponse.headers()
         response.headers.forEach { name, value -> headers.add(name, value) }
-        // HEAD 응답은 본문이 없어도 GET 과 같은 Content-Length 를 보낸다.
+        // Send the same Content-Length as GET on a HEAD response, even though HEAD has no body.
         headers.set(HttpHeaderNames.CONTENT_LENGTH, response.body.size)
         HttpUtil.setKeepAlive(nettyResponse, keep)
 
@@ -210,7 +210,7 @@ internal class RequestDispatchHandler(
         try {
             observer?.finished(current.method, current.route, current.status, completed, System.nanoTime() - current.startedAt)
         } catch (e: Exception) {
-            log.warn("HTTP 관측 콜백 실패", e)
+            log.warn("HTTP observer callback failed", e)
         }
     }
 
@@ -219,15 +219,15 @@ internal class RequestDispatchHandler(
         if (future.isSuccess) {
             if (keep) onResponseWritten(ctx) else ctx.close()
         } else {
-            log.debug("응답 쓰기 실패", future.cause())
+            log.debug("Failed to write response", future.cause())
             future.channel().close()
         }
     }
 
     /**
-     * 청크 응답. 헤더를 먼저 보내고 스트림의 요소를 받는 대로 보낸다.
-     * 소켓 버퍼가 차면(isWritable=false) 쓰기가 끝날 때까지 수집을 멈춘다(백프레셔).
-     * 중간에 실패하면 상태 코드를 바꿀 수 없으므로 연결을 닫아 클라이언트가 불완전한 응답임을 알게 한다.
+     * Sends headers first, then writes each element of the response stream as it arrives.
+     * Suspends collection while the socket is not writable.
+     * After headers are sent, close the connection on failure so the client can detect an incomplete response.
      */
     private suspend fun respondStreaming(
         ctx: ChannelHandlerContext,
@@ -239,8 +239,8 @@ internal class RequestDispatchHandler(
     ) {
         val channel = ctx.channel()
         if (!channel.isActive) return
-        // 응답 스트림이 요청 본문을 읽으면서 만들어질 수 있으므로(업로드를 받으며 결과를 흘려보내는 경우)
-        // 본문 처리 여부는 응답을 다 보낸 뒤에 판단한다.
+        // The response stream can consume the request body, for example while processing an upload.
+        // Check for unread request data after the response stream finishes.
         val start = DefaultHttpResponse(HttpVersion.HTTP_1_1, HttpResponseStatus.valueOf(response.status.code, response.status.reason))
         response.headers.forEach { name, value -> start.headers().add(name, value) }
         start.headers().remove(HttpHeaderNames.CONTENT_LENGTH)
@@ -261,14 +261,14 @@ internal class RequestDispatchHandler(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            log.warn("스트리밍 응답 중 오류가 나서 연결을 닫습니다", e)
+            log.warn("Closing connection after a streaming response failed", e)
             ctx.close()
             return
         }
         finish(ctx, keepAlive, body)
     }
 
-    /** 청크 응답을 끝낸다. 요청 본문이 덜 들어왔으면 남은 본문을 버리고 연결을 닫는다. */
+    /** Finishes the chunked response and checks whether the connection can be reused. */
     private fun finish(ctx: ChannelHandlerContext, keepAlive: Boolean, body: NettyBodyStream?) {
         val keep = keepAliveAfter(keepAlive, body)
         val future = ctx.writeAndFlush(LastHttpContent.EMPTY_LAST_CONTENT)
@@ -277,12 +277,12 @@ internal class RequestDispatchHandler(
 
     private suspend fun ChannelFuture.awaitWritten() {
         if (isDone) {
-            if (!isSuccess) throw IOException("응답 쓰기 실패", cause())
+            if (!isSuccess) throw IOException("Failed to write response", cause())
             return
         }
         suspendCancellableCoroutine { continuation ->
             addListener(ChannelFutureListener { future ->
-                if (future.isSuccess) continuation.resume(Unit) else continuation.resumeWithException(IOException("응답 쓰기 실패", future.cause()))
+                if (future.isSuccess) continuation.resume(Unit) else continuation.resumeWithException(IOException("Failed to write response", future.cause()))
             })
         }
     }
@@ -297,7 +297,7 @@ internal class RequestDispatchHandler(
 
     override fun channelInactive(ctx: ChannelHandlerContext) {
         reportExchange(false)
-        inFlight?.cancel(CancellationException("클라이언트 연결 종료"))
+        inFlight?.cancel(CancellationException("Client disconnected"))
         while (pending.isNotEmpty()) ReferenceCountUtil.release(pending.removeFirst())
         super.channelInactive(ctx)
     }
@@ -305,9 +305,9 @@ internal class RequestDispatchHandler(
     @Suppress("OVERRIDE_DEPRECATION")
     override fun exceptionCaught(ctx: ChannelHandlerContext, cause: Throwable) {
         when (cause) {
-            is IOException -> log.debug("커넥션 I/O 오류: {}", cause.message)
-            is TooLongFrameException -> log.debug("요청이 너무 큼: {}", cause.message)
-            else -> log.warn("채널 파이프라인 예외", cause)
+            is IOException -> log.debug("Connection I/O error: {}", cause.message)
+            is TooLongFrameException -> log.debug("Request too large: {}", cause.message)
+            else -> log.warn("Channel pipeline failed", cause)
         }
         ctx.close()
     }

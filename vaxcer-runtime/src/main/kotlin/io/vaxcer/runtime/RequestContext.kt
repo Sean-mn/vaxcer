@@ -6,10 +6,10 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.coroutineContext
 
 /**
- * 요청 하나의 수명 동안 유지되는 컨텍스트.
+ * Context for the lifetime of one request.
  *
- * 코루틴은 suspend 될 때마다 스레드를 옮겨 다닐 수 있으므로 ThreadLocal 대신
- * [CoroutineContext] 원소로 전파한다.
+ * Coroutines can resume on a different thread after suspension.
+ * A [CoroutineContext] element carries the request context across those thread switches.
  */
 public class RequestContext(
     public val requestId: String,
@@ -30,10 +30,10 @@ public class RequestContext(
     public companion object Key : CoroutineContext.Key<RequestContext>
 }
 
-/** 현재 코루틴의 [RequestContext]. 요청 처리 중이 아니면 null. */
+/** The current coroutine's [RequestContext], or null outside request handling. */
 @Suppress("DEPRECATION")
 public suspend fun currentRequestContextOrNull(): RequestContext? = coroutineContext[RequestContext]
 
-/** 현재 코루틴의 [RequestContext]. 요청 처리 중이 아니면 예외. */
+/** The current coroutine's [RequestContext]. Throws if the coroutine is not handling a request. */
 public suspend fun currentRequestContext(): RequestContext =
-    currentRequestContextOrNull() ?: error("요청 처리 중인 코루틴이 아닙니다")
+    currentRequestContextOrNull() ?: error("The current coroutine is not handling a request")

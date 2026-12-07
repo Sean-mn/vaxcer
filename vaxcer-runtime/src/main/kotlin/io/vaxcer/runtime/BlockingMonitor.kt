@@ -10,20 +10,20 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
- * 이벤트루프 스레드에서 오래 실행되는 코드를 찾는다.
+ * Detects code that runs too long on an event-loop thread.
  *
- * 이벤트루프에서 실행되는 코드 조각(코루틴이 suspend 없이 이어서 도는 구간)마다 시작 시각을 기록하고,
- * 감시 스레드가 [threshold] 를 넘긴 조각을 발견하면 그 순간의 스택트레이스와 함께 [onBlocked] 를 부른다.
- * 루프 큐의 대기 시간은 재지 않으므로, 부하가 높을 뿐인 상황에서는 경고가 나지 않는다.
+ * Records when a coroutine starts or resumes on the event loop.
+ * If it runs longer than [threshold] without suspending, the monitor thread calls [onBlocked] with its current stack trace.
+ * Time spent waiting in the event-loop queue does not count toward the threshold.
  *
- * 조각 하나에 한 번만 보고한다.
+ * Reports at most once per execution segment.
  */
 public class BlockingMonitor(
     public val threshold: Duration = DEFAULT_THRESHOLD,
     private val onBlocked: (BlockedThreadEvent) -> Unit = ::logBlocked,
 ) : AutoCloseable {
     init {
-        require(threshold.isPositive()) { "threshold 는 양수여야 합니다: $threshold" }
+        require(threshold.isPositive()) { "threshold must be positive: $threshold" }
     }
 
     private class ThreadState(val thread: Thread) {
@@ -46,7 +46,7 @@ public class BlockingMonitor(
         start()
     }
 
-    /** [block] 을 감시 대상 구간으로 실행한다. 중첩되면 가장 바깥 구간만 잰다. */
+    /** Monitors [block]. For nested calls, measures only the outermost block. */
     public inline fun <T> monitored(block: () -> T): T {
         val token = enter()
         try {
@@ -56,7 +56,7 @@ public class BlockingMonitor(
         }
     }
 
-    /** @suppress [monitored] 전용. */
+    /** @suppress Used by [monitored]. */
     @PublishedApi
     internal fun enter(): Boolean {
         val state = local.get()
@@ -65,13 +65,13 @@ public class BlockingMonitor(
         return true
     }
 
-    /** @suppress [monitored] 전용. */
+    /** @suppress Used by [monitored]. */
     @PublishedApi
     internal fun exit(outermost: Boolean) {
         if (outermost) local.get().startedAt = 0L
     }
 
-    /** [delegate] 가 실행하는 모든 코루틴 조각을 감시하는 디스패처. */
+    /** Monitors each coroutine execution segment dispatched by [delegate]. */
     public fun wrap(delegate: CoroutineDispatcher): CoroutineDispatcher = MonitoredDispatcher(delegate, this)
 
     private fun watch() {
@@ -93,7 +93,7 @@ public class BlockingMonitor(
                 try {
                     onBlocked(event)
                 } catch (e: Throwable) {
-                    log.warn("블로킹 감지 콜백 실패", e)
+                    log.warn("Blocking monitor callback failed", e)
                 }
             }
         }
@@ -123,10 +123,10 @@ public class BlockingMonitor(
 
         private fun Long.toDuration(): Duration = (this / 1_000_000).milliseconds
 
-        /** 기본 동작: 스택트레이스를 담아 WARN 로그를 남긴다. */
+        /** Logs a warning with the blocked thread's stack trace. */
         public fun logBlocked(event: BlockedThreadEvent) {
             log.warn(
-                "이벤트루프 스레드 '{}' 가 {} 이상 막혀 있습니다. 블로킹 코드라면 @Blocking 이나 blocking { } 으로 옮기세요",
+                "Event-loop thread '{}' has been blocked for at least {}. Move blocking code to @Blocking or blocking { }",
                 event.thread.name,
                 event.blockedFor,
                 event.asException(),
@@ -140,9 +140,9 @@ public class BlockedThreadEvent(
     public val blockedFor: Duration,
     public val stackTrace: Array<StackTraceElement>,
 ) {
-    /** 로그에 스택트레이스를 찍기 위한 예외. 던지지 않는다. */
+    /** Carries the sampled stack trace for logging. */
     public fun asException(): Throwable =
-        BlockedThreadException("'${thread.name}' 가 $blockedFor 동안 실행 중인 위치").also { it.stackTrace = stackTrace }
+        BlockedThreadException("Thread '${thread.name}' has been running here for $blockedFor").also { it.stackTrace = stackTrace }
 }
 
 public class BlockedThreadException internal constructor(message: String) : RuntimeException(message)

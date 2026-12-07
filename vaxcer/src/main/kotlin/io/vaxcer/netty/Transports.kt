@@ -7,7 +7,7 @@ import io.netty.channel.socket.nio.NioServerSocketChannel
 import io.vaxcer.web.server.Transport
 import org.slf4j.LoggerFactory
 
-/** 고른 전송 방식. native 클래스는 해당 방식을 고른 경우에만 로드된다. */
+/** The selected transport. Loads native classes only when their transport is selected. */
 internal class SelectedTransport(
     val transport: Transport,
     val ioHandlerFactory: () -> IoHandlerFactory,
@@ -21,14 +21,14 @@ internal object Transports {
 
     fun select(requested: Transport): SelectedTransport = when (requested) {
         Transport.NIO -> nio()
-        // 네이티브 이미지에서는 native 라이브러리를 실행할 때마다 임시 파일로 꺼내야 해서 시작이 수백 ms 느려진다.
-        // auto 는 NIO 를 쓰고, epoll/kqueue 는 명시했을 때만 쓴다.
+        // Native images extract native libraries to temporary files on each launch, adding to startup time.
+        // Use NIO for AUTO in native images. Load epoll or kqueue only when explicitly selected.
         Transport.AUTO -> if (inNativeImage) nio() else (probe(Transport.EPOLL) ?: probe(Transport.KQUEUE))?.let { load(it) } ?: nio()
         else -> {
             val reason = unavailableReason(requested)
             if (reason != null) {
                 throw IllegalStateException(
-                    "vaxcer.server.transport=${requested.name.lowercase()} 을 쓸 수 없습니다: $reason. ${hint(requested)}",
+                    "Transport vaxcer.server.transport=${requested.name.lowercase()} is unavailable: $reason. ${hint(requested)}",
                 )
             }
             load(requested)
@@ -37,10 +37,10 @@ internal object Transports {
 
     private fun nio() = SelectedTransport(Transport.NIO, { NioIoHandler.newFactory() }, NioServerSocketChannel::class.java)
 
-    /** 쓸 수 있으면 [transport], 아니면 null. */
+    /** Returns [transport] if available, or null otherwise. */
     private fun probe(transport: Transport): Transport? {
         val reason = unavailableReason(transport) ?: return transport
-        log.debug("{} transport 를 쓰지 않습니다: {}", transport, reason)
+        log.debug("Skipping {} transport: {}", transport, reason)
         return null
     }
 
@@ -51,11 +51,11 @@ internal object Transports {
             Transport.IO_URING -> "io.netty.channel.uring.IoUring" to { Native.ioUring() }
             Transport.NIO, Transport.AUTO -> return null
         }
-        if (!isPresent(marker)) return "Netty native 클래스가 클래스패스에 없습니다"
+        if (!isPresent(marker)) return "Netty native transport classes are missing from the classpath"
         return try {
             check()
         } catch (e: LinkageError) {
-            "native 라이브러리를 로드할 수 없습니다 (${e.message})"
+            "Failed to load the native library (${e.message})"
         }
     }
 
@@ -67,9 +67,9 @@ internal object Transports {
     }
 
     private fun hint(transport: Transport): String = when (transport) {
-        Transport.EPOLL -> "Linux 에서 io.netty:netty-transport-native-epoll:<버전>:linux-x86_64 (또는 linux-aarch_64) 를 추가하세요"
-        Transport.KQUEUE -> "macOS 에서 io.netty:netty-transport-native-kqueue:<버전>:osx-aarch_64 (또는 osx-x86_64) 를 추가하세요"
-        Transport.IO_URING -> "Linux 5.x 이상에서 io.netty:netty-transport-native-io_uring:<버전>:linux-x86_64 를 추가하세요"
+        Transport.EPOLL -> "On Linux, add io.netty:netty-transport-native-epoll:<version>:linux-x86_64 (or linux-aarch_64)"
+        Transport.KQUEUE -> "On macOS, add io.netty:netty-transport-native-kqueue:<version>:osx-aarch_64 (or osx-x86_64)"
+        Transport.IO_URING -> "On Linux 5.x or later, add io.netty:netty-transport-native-io_uring:<version>:linux-x86_64"
         else -> ""
     }
 
@@ -82,7 +82,7 @@ internal object Transports {
         false
     }
 
-    /** native 클래스를 직접 참조하는 코드. 클래스가 있는지 확인한 뒤에만 호출한다. */
+    /** Access native classes only after checking that they are present. */
     private object Native {
         fun epoll(): String? = if (io.netty.channel.epoll.Epoll.isAvailable()) null else causeOf(io.netty.channel.epoll.Epoll.unavailabilityCause())
         fun kqueue(): String? = if (io.netty.channel.kqueue.KQueue.isAvailable()) null else causeOf(io.netty.channel.kqueue.KQueue.unavailabilityCause())
@@ -100,6 +100,6 @@ internal object Transports {
             Transport.IO_URING, { io.netty.channel.uring.IoUringIoHandler.newFactory() }, io.netty.channel.uring.IoUringServerSocketChannel::class.java,
         )
 
-        private fun causeOf(e: Throwable?): String = e?.let { "${it.javaClass.simpleName}: ${it.message}" } ?: "알 수 없는 이유"
+        private fun causeOf(e: Throwable?): String = e?.let { "${it.javaClass.simpleName}: ${it.message}" } ?: "unknown reason"
     }
 }

@@ -46,7 +46,7 @@ import org.slf4j.LoggerFactory
 import tools.jackson.databind.json.JsonMapper
 
 /**
- * 애플리케이션을 띄운다. [T] 의 패키지 아래를 스캔해서 Vaxel을 만들고, `@RestController` 를 라우터에 등록한 뒤 서버를 시작한다.
+ * Scans the package of [T] for Vaxels, registers `@RestController` routes, and starts the server.
  *
  * ```
  * class App
@@ -66,7 +66,7 @@ public fun runVaxcer(application: KClass<*>, configure: VaxcerBuilder.() -> Unit
 }
 
 /**
- * 컨테이너 없이 람다 라우트만으로 서버를 구성한다. 작은 서비스나 테스트용.
+ * Configures a server with lambda routes and no container, for small services and tests.
  *
  * ```
  * vaxcer {
@@ -88,36 +88,36 @@ public fun vaxcer(block: VaxcerBuilder.() -> Unit): HttpServer {
 }
 
 /**
- * 애플리케이션 구성. 서버 설정 값은 코드에서 지정하면 코드가 우선하고, 지정하지 않으면 설정 파일/환경변수
- * (`vaxcer.server.port`, `VAXCER_SERVER_PORT` 등), 그것도 없으면 기본값을 쓴다.
+ * Configures the application. Values set in code take precedence over configuration files and environment variables
+ * (such as `vaxcer.server.port` and `VAXCER_SERVER_PORT`). Unset values use the framework defaults.
  */
 @VaxcerDsl
 public class VaxcerBuilder @PublishedApi internal constructor() {
-    /** `vaxcer.server.host`, 기본 0.0.0.0 */
+    /** `vaxcer.server.host` defaults to 0.0.0.0. */
     public var host: String? = null
-    /** `vaxcer.server.port`, 기본 8080. 0 이면 빈 포트를 고른다. */
+    /** `vaxcer.server.port` defaults to 8080. Use 0 for an ephemeral port. */
     public var port: Int? = null
-    /** `vaxcer.server.io-threads`, 기본 0 (CPU 코어 수의 2배) */
+    /** `vaxcer.server.io-threads` defaults to 0, which selects twice the number of available processors. */
     public var ioThreads: Int? = null
-    /** `vaxcer.server.max-content-length`, 기본 10MB */
+    /** `vaxcer.server.max-content-length` defaults to 10 MB. */
     public var maxContentLength: Int? = null
-    /** `vaxcer.server.shutdown-grace-period`, 기본 10s */
+    /** `vaxcer.server.shutdown-grace-period` defaults to 10 seconds. */
     public var shutdownGracePeriod: Duration? = null
-    /** `vaxcer.server.transport`, 기본 AUTO (Linux 는 epoll, macOS 는 kqueue, native 의존성이 없으면 nio) */
+    /** `vaxcer.server.transport` defaults to AUTO. On the JVM this selects epoll on Linux or kqueue on macOS when available, then falls back to NIO. */
     public var transport: Transport? = null
-    /** `vaxcer.blocking.threads`, 기본 64 */
+    /** `vaxcer.blocking.threads` defaults to 64. */
     public var blockingThreads: Int? = null
-    /** `vaxcer.blocking.detection`, 기본 true */
+    /** `vaxcer.blocking.detection` defaults to true. */
     public var blockingDetection: Boolean? = null
-    /** `vaxcer.blocking.warn-threshold`, 기본 200ms */
+    /** `vaxcer.blocking.warn-threshold` defaults to 200 ms. */
     public var blockedThreadThreshold: Duration? = null
 
-    /** 라우팅 후 적용할 접근 정책. runVaxcer에서는 등록된 RouteAccess Vaxel도 사용할 수 있다. */
+    /** Access policy to apply after routing. runVaxcer can also use a registered RouteAccess Vaxel. */
     public var routeAccess: RouteAccess? = null
 
     public var installShutdownHook: Boolean = true
 
-    /** 비우면 애플리케이션 클래스의 패키지를 스캔한다. */
+    /** If no packages are specified, scan the application class's package. */
     public val scanPackages: MutableList<String> = mutableListOf()
 
     internal val routeBlocks = mutableListOf<RoutesBuilder.() -> Unit>()
@@ -126,37 +126,37 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
     private val overrides = LinkedHashMap<String, String>()
     private val activeProfiles = mutableListOf<String>()
 
-    /** 가장 높은 우선순위의 설정 값. 테스트에서 설정을 바꿀 때 쓴다. */
+    /** Overrides all other property sources. Use in tests to replace configuration values. */
     public fun properties(vararg entries: Pair<String, Any>) {
         entries.forEach { (key, value) -> overrides[key] = value.toString() }
     }
 
-    /** 활성 프로필을 더한다. 설정 `vaxcer.profiles.active` 의 프로필과 합쳐진다. */
+    /** Adds profiles to those selected by `vaxcer.profiles.active`. */
     public fun profiles(vararg names: String) {
         activeProfiles += names
     }
 
-    /** 컨트롤러와 함께 람다 라우트도 등록할 수 있다. */
+    /** Registers lambda routes alongside controllers. */
     public fun routes(block: RoutesBuilder.() -> Unit) {
         routeBlocks += block
     }
 
-    /** Vaxel로 등록하지 않고 필터를 추가한다. Vaxel로 등록한 필터와 함께 `@Order` 순서로 정렬된다. */
+    /** Adds a filter directly. Its `@Order` determines its position among filters registered as Vaxels. */
     public fun filter(filter: WebFilter) {
         filters += filter
     }
 
-    /** CORS 를 켠다. `filter(CorsFilter(config))` 와 같다. */
+    /** Enables CORS. Equivalent to `filter(CorsFilter(config))`. */
     public fun cors(config: CorsConfig = CorsConfig()) {
         filters += CorsFilter(config)
     }
 
-    /** 스캔 외에 Vaxel을 직접 등록한다. 테스트에서 대체 구현을 넣을 때 쓴다. */
+    /** Registers Vaxels in addition to those found by scanning. Use in tests to supply alternative implementations. */
     public fun vaxels(block: VaxelContainer.() -> Unit) {
         vaxelRegistrations += block
     }
 
-    /** 코드 > 설정 > 기본값 순서로 정한 최종 값. */
+    /** Settings after applying programmatic overrides, external configuration, and defaults. */
     internal class Settings(
         val environment: Environment,
         private val server: ServerProperties,
@@ -171,7 +171,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
 
         fun routeAccess(access: RouteAccess?): RouteAccess? {
             check(access != null || environment.property<Boolean>("vaxcer.security.enabled") != true) {
-                "vaxcer.security.enabled=true 에는 vaxcer-security와 runVaxcer 또는 명시적인 routeAccess가 필요합니다"
+                "vaxcer.security.enabled=true requires vaxcer-security with runVaxcer or an explicit routeAccess policy"
             }
             return access
         }
@@ -222,7 +222,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
                 customResolvers = container.getAll<ArgumentResolver>().sortedByOrder(),
                 interceptors = container.getAll<HandlerInterceptor>().sortedByOrder(),
                 validator = container.getOrNull<BodyValidator>(),
-                // vaxcer.di.mode=reflection 이면 생성 코드를 쓰지 않는다 (비교, 문제 확인용)
+                // Reflection mode bypasses generated code for comparison and troubleshooting.
                 invokers = if (settings.environment["vaxcer.di.mode"].equals("reflection", ignoreCase = true)) GeneratedInvokers.EMPTY else GeneratedInvokers.load(),
             )
             container.vaxelsAnnotatedWith(RestController::class).forEach { registrar.register(it) }
@@ -230,7 +230,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
             routeBlocks.forEach { router.routes(it) }
             container.getAll<RouteContributor>().forEach { router.routes(it::register) }
             if (registrar.generatedHandlerCount > 0) {
-                log.info("핸들러 {}개 중 {}개를 생성된 호출 코드로 부릅니다", registrar.handlerCount, registrar.generatedHandlerCount)
+                log.info("Registered {} handlers, {} with generated invokers", registrar.handlerCount, registrar.generatedHandlerCount)
             }
 
             val webHandler = WebHandler(
@@ -239,7 +239,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
                 filters = (container.getAll<WebFilter>() + filters + settings.corsFilters).sortedByOrder(),
                 access = settings.routeAccess(routeAccess ?: container.getOrNull<RouteAccess>()),
             )
-            // 워커, 서버와 컨테이너의 종료 순서는 애플리케이션이 관리한다.
+            // The application manages the shutdown order for workers, server, and container.
             workers = container.getAll<ApplicationWorker>().sortedByOrder()
             val observer = container.getOrNull<HttpExchangeObserver>()
             server = NettyHttpServer(settings.serverConfig(installHook = false), webHandler, observer).start()
@@ -263,30 +263,30 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
         return app
     }
 
-    /** 사용자가 같은 타입의 Vaxel을 만들면 버려지는 기본 Vaxel들. */
+    /** Fallback Vaxels used unless the application registers a matching type. */
     private fun registerFrameworkDefaults(container: VaxelContainer) {
-        container.register(VaxelDefinition("jsonMapper", JsonMapper::class, fallback = true, source = "vaxcer 기본값") { defaultJsonMapper() })
-        container.register(VaxelDefinition("jsonCodec", JacksonJsonCodec::class, fallbackFor = JsonCodec::class, source = "vaxcer 기본값") { resolver ->
+        container.register(VaxelDefinition("jsonMapper", JsonMapper::class, fallback = true, source = "Vaxcer default") { defaultJsonMapper() })
+        container.register(VaxelDefinition("jsonCodec", JacksonJsonCodec::class, fallbackFor = JsonCodec::class, source = "Vaxcer default") { resolver ->
             JacksonJsonCodec(resolver.resolve(InjectionPoint(JsonMapper::class))!!)
         })
-        container.register(VaxelDefinition("errorHandler", DefaultErrorHandler::class, fallbackFor = ErrorHandler::class, source = "vaxcer 기본값") { resolver ->
+        container.register(VaxelDefinition("errorHandler", DefaultErrorHandler::class, fallbackFor = ErrorHandler::class, source = "Vaxcer default") { resolver ->
             DefaultErrorHandler(resolver.resolve(InjectionPoint(JsonCodec::class))!!)
         })
         if (ValidationSupport.isAvailable()) container.register(ValidationSupport.defaultDefinition())
-        container.register(VaxelDefinition("webClient", WebClient::class, fallback = true, source = "vaxcer 기본값") { resolver ->
+        container.register(VaxelDefinition("webClient", WebClient::class, fallback = true, source = "Vaxcer default") { resolver ->
             WebClient.create(
                 codec = resolver.resolve(InjectionPoint(JsonCodec::class))!!,
                 options = container.environment.bind<HttpClientProperties>("vaxcer.http.client").toOptions(),
             )
         })
 
-        // vaxcer-data, vaxcer-data-redis처럼 클래스패스에 있는 확장 모듈
+        // Discover extension modules on the classpath, such as vaxcer-data and vaxcer-data-redis.
         val modules = VaxcerModule.discover()
         modules.forEach { it.configure(container) }
         if (modules.isNotEmpty()) log.info("Vaxcer modules: {}", modules.joinToString { it.name })
     }
 
-    /** 스캔 패키지 안의 `@HttpClient` 인터페이스를 프록시 Vaxel로 등록한다. 기본 [WebClient] 의 연결 풀을 함께 쓴다. */
+    /** Registers proxy Vaxels for `@HttpClient` interfaces in the scanned packages. They share the default [WebClient] connection pool. */
     private fun registerHttpClients(container: VaxelContainer) {
         val environment = container.environment
         for (type in container.findInterfaces(HttpClient::class, *scanPackages.toTypedArray())) {

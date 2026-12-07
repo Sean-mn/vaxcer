@@ -51,16 +51,16 @@ public class NettyHttpServer private constructor(
 
     override val port: Int
         get() = (serverChannel?.localAddress() as? InetSocketAddress)?.port
-            ?: error("서버가 시작되지 않았습니다")
+            ?: error("The server has not started")
 
     override val isRunning: Boolean get() = started.get() && !stopped.get()
 
-    /** 실제로 쓰는 전송 방식. [ServerConfig.transport] 가 AUTO 면 시작할 때 정해진다. */
+    /** The active transport. If [ServerConfig.transport] is AUTO, startup selects the transport. */
     public var transport: Transport = config.transport
         private set
 
     override fun start(): HttpServer {
-        check(started.compareAndSet(false, true)) { "이미 시작된 서버입니다" }
+        check(started.compareAndSet(false, true)) { "The server has already started" }
         val selected = Transports.select(config.transport)
         transport = selected.transport
         val boss = MultiThreadIoEventLoopGroup(1, selected.ioHandlerFactory())
@@ -107,17 +107,17 @@ public class NettyHttpServer private constructor(
         if (!started.get() || !stopped.compareAndSet(false, true)) return
         log.info("Vaxcer stopping (grace period {})", gracePeriod)
 
-        // 1. 새 연결을 받지 않는다.
+        // Stop accepting new connections.
         serverChannel?.close()?.syncUninterruptibly()
 
-        // 2. 진행 중인 요청이 끝나기를 기다린다.
+        // Wait for active requests to finish.
         val deadline = System.nanoTime() + gracePeriod.inWholeNanoseconds
         while (runtime.active > 0 && System.nanoTime() < deadline) {
             Thread.sleep(10)
         }
-        if (runtime.active > 0) log.warn("유예 시간 안에 끝나지 않은 요청 {}건을 취소합니다", runtime.active)
+        if (runtime.active > 0) log.warn("Cancelling {} requests that exceeded the shutdown grace period", runtime.active)
 
-        // 3. 남은 코루틴을 취소하고 이벤트루프를 닫는다.
+        // Cancel remaining coroutines and shut down the event loops.
         runtime.scope.cancel()
         runtime.monitor?.close()
         workerGroup?.shutdownGracefully(0, 2, TimeUnit.SECONDS)?.syncUninterruptibly()

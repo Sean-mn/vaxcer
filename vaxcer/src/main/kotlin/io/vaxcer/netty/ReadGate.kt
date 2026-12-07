@@ -4,9 +4,9 @@ import io.netty.channel.Channel
 import io.netty.util.AttributeKey
 
 /**
- * 커넥션의 소켓 읽기(autoRead)를 여러 이유가 함께 멈출 수 있게 한다. 이유가 하나라도 남아 있으면 멈춘 상태다.
- * 파이프라이닝 큐가 가득 찬 경우와 스트리밍 본문 버퍼가 가득 찬 경우가 서로의 설정을 덮어쓰지 않도록 한다.
- * 이벤트루프 스레드에서만 호출한다.
+ * Allows several components to pause socket reads. Reads resume only after every component releases its hold.
+ * The pipelining queue and streaming body buffer can apply backpressure independently.
+ * Call only on the connection's event-loop thread.
  */
 internal class ReadGate private constructor(private val channel: Channel) {
     enum class Reason { PIPELINE, BODY }

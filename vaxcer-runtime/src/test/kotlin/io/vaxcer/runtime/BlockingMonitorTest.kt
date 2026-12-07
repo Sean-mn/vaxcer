@@ -14,11 +14,11 @@ import kotlin.time.Duration.Companion.milliseconds
 class BlockingMonitorTest {
 
     @Test
-    fun `임계값을 넘긴 구간을 스택트레이스와 함께 한 번만 보고한다`() {
+    fun `reports a segment over the threshold once with its stack trace`() {
         val events = CopyOnWriteArrayList<BlockedThreadEvent>()
         BlockingMonitor(50.milliseconds) { events += it }.use { monitor ->
             monitor.monitored { sleepingCode() }
-            monitor.monitored { /* 빠른 구간 */ }
+            monitor.monitored { /* Fast segment. */ }
             Thread.sleep(100)
         }
         assertEquals(1, events.size)
@@ -31,7 +31,7 @@ class BlockingMonitorTest {
     private fun sleepingCode() = Thread.sleep(250)
 
     @Test
-    fun `suspend 로 기다리는 시간은 블로킹이 아니다`() {
+    fun `time spent suspended is excluded`() {
         val events = CopyOnWriteArrayList<BlockedThreadEvent>()
         val executor = Executors.newSingleThreadExecutor()
         BlockingMonitor(50.milliseconds) { events += it }.use { monitor ->
@@ -48,7 +48,7 @@ class BlockingMonitorTest {
     }
 
     @Test
-    fun `감시 디스패처에서 블로킹하면 보고한다`() {
+    fun `reports blocking on the monitored dispatcher`() {
         val events = CopyOnWriteArrayList<BlockedThreadEvent>()
         val executor = Executors.newSingleThreadExecutor { Thread(it, "loop-1") }
         BlockingMonitor(50.milliseconds) { events += it }.use { monitor ->

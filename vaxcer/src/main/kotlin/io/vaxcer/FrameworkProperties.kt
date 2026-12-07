@@ -10,7 +10,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * `vaxcer.server.*` 설정.
+ * Settings under `vaxcer.server.*`.
  * ```toml
  * [vaxcer.server]
  * port = 8080
@@ -31,7 +31,7 @@ internal data class ServerProperties(
     val cors: CorsProperties = CorsProperties(),
     /** auto, nio, epoll, kqueue, io_uring */
     val transport: io.vaxcer.web.server.Transport = io.vaxcer.web.server.Transport.AUTO,
-    /** 스트리밍 본문(`@RequestBody body: Flow<...>`)의 최대 크기. 비우면 제한 없음. */
+    /** Maximum streaming request body size (`@RequestBody body: Flow<...>`). Leave unset for no limit. */
     val maxStreamingContentLength: DataSize? = null,
 )
 
@@ -55,14 +55,14 @@ internal data class CorsProperties(
 }
 
 /**
- * `vaxcer.*` 설정.
+ * Settings under `vaxcer.*`.
  * ```toml
  * [vaxcer.profiles]
  * active = "prod"
  *
  * [vaxcer.blocking]
- * threads = 64             # @Blocking 워커 풀 크기
- * detection = true         # 이벤트루프 블로킹 감지
+ * threads = 64             # Number of @Blocking workers
+ * detection = true         # Detect event-loop blocking
  * warn-threshold = "200ms"
  * ```
  */
@@ -76,7 +76,7 @@ internal data class BlockingProperties(
     val warnThreshold: Duration = BlockingMonitor.DEFAULT_THRESHOLD,
 )
 
-/** `vaxcer.http.client.*`: 기본 [io.vaxcer.web.client.WebClient] 와 `@HttpClient` 인터페이스가 쓰는 설정. */
+/** Settings under `vaxcer.http.client.*` for the default [io.vaxcer.web.client.WebClient] and `@HttpClient` interfaces. */
 internal data class HttpClientProperties(
     val connectTimeout: Duration = 5.seconds,
     val readTimeout: Duration = 30.seconds,

@@ -43,7 +43,7 @@ class VaxcerApplicationTest {
     }
 
     @Test
-    fun `워커는 등록 순서로 시작하고 역순으로 한 번만 종료한다`() {
+    fun `starts workers in registration order and stops them once in reverse order`() {
         app.startWorkers(listOf(worker("first"), worker("second")))
         app.stop()
         app.stop()
@@ -56,7 +56,7 @@ class VaxcerApplicationTest {
     }
 
     @Test
-    fun `시작 실패 시 해당 워커까지 정리하고 나머지 워커는 시작하지 않는다`() {
+    fun `cleans up through the failing worker and does not start subsequent workers`() {
         val failure = IllegalStateException("failed to start")
         val thrown = assertFailsWith<IllegalStateException> {
             app.startWorkers(listOf(worker("ready"), worker("failed", failure), worker("pending")))

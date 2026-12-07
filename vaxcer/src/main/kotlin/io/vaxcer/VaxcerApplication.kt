@@ -8,7 +8,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
 
-/** 실행 중인 애플리케이션. 워커와 서버가 멈춘 뒤 컨테이너의 자원을 닫는다. */
+/** A running application. Closes container resources after stopping the workers and server. */
 public class VaxcerApplication internal constructor(
     public val container: VaxelContainer,
     public val server: HttpServer,
@@ -55,7 +55,7 @@ public class VaxcerApplication internal constructor(
         try {
             action()
         } catch (e: Throwable) {
-            LoggerFactory.getLogger(VaxcerApplication::class.java).warn("워커 종료 실패: {}", worker.javaClass.name, e)
+            LoggerFactory.getLogger(VaxcerApplication::class.java).warn("Failed to stop worker {}", worker.javaClass.name, e)
         }
     }
 

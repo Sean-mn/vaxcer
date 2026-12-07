@@ -19,8 +19,8 @@ import io.vaxcer.web.http.HttpMethod
 import java.io.IOException
 
 /**
- * aggregator 앞에 놓인다. 요청 헤더가 스트리밍 본문 라우트에 해당하면 본문을 모으지 않고 [NettyBodyStream] 으로 넘긴다.
- * 그 밖의 요청은 그대로 aggregator 로 보낸다. 이벤트루프 스레드에서만 동작한다.
+ * Runs before the aggregator and sends matching request bodies to [NettyBodyStream] as chunks arrive.
+ * Forwards other requests to the aggregator. Runs only on the event-loop thread.
  */
 internal class StreamingBodyHandler(
     private val webHandler: WebHandler,
@@ -53,7 +53,7 @@ internal class StreamingBodyHandler(
         try {
             stream.offer(content.content())
             if (content is LastHttpContent) {
-                if (!content.decoderResult().isSuccess) stream.fail(IOException("요청 본문을 해석할 수 없습니다", content.decoderResult().cause()))
+                if (!content.decoderResult().isSuccess) stream.fail(IOException("Failed to decode the request body", content.decoderResult().cause()))
                 else stream.complete()
                 current = null
             }
@@ -69,7 +69,7 @@ internal class StreamingBodyHandler(
     }
 
     override fun channelInactive(ctx: ChannelHandlerContext) {
-        current?.fail(IOException("본문을 받는 중에 클라이언트 연결이 끊겼습니다"))
+        current?.fail(IOException("Client disconnected while sending the request body"))
         current = null
         super.channelInactive(ctx)
     }
