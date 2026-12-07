@@ -16,6 +16,12 @@ public class RedisScanPage<T>(public val values: T, public val nextCursor: Strin
 internal fun <T> ScanCursor.toScanPage(values: T): RedisScanPage<T> =
     RedisScanPage(values, cursor.takeUnless { isFinished })
 
+internal fun Duration.toRedisTtlMillis(): Long {
+    require(isPositive() && isFinite()) { "Redis TTL must be positive and finite" }
+    val millis = inWholeMilliseconds
+    return if (this == millis.milliseconds) millis else millis + 1
+}
+
 /**
  * Suspending functions for common Redis commands. Values are strings. Serialize objects before storing them.
  *
@@ -33,14 +39,14 @@ public class RedisOperations(redis: Redis) {
 
     public suspend fun get(key: String): String? = commands.get(key)
 
-    /** Sets the expiration time when [ttl] is supplied. */
+    /** Sets the expiration when [ttl] is supplied. Rounds a positive, finite TTL up to a whole millisecond. */
     public suspend fun set(key: String, value: String, ttl: Duration? = null) {
-        if (ttl == null) commands.set(key, value) else commands.set(key, value, SetArgs().px(ttl.inWholeMilliseconds))
+        if (ttl == null) commands.set(key, value) else commands.set(key, value, SetArgs().px(ttl.toRedisTtlMillis()))
     }
 
-    /** Sets the key only if it is absent (SET NX). Returns true when set. Useful for locking or deduplication. */
+    /** Sets the key only if it is absent. Applies the same TTL rules as [set]. Returns true when set. */
     public suspend fun setIfAbsent(key: String, value: String, ttl: Duration? = null): Boolean {
-        val args = SetArgs().nx().apply { ttl?.let { px(it.inWholeMilliseconds) } }
+        val args = SetArgs().nx().apply { ttl?.let { px(it.toRedisTtlMillis()) } }
         return commands.set(key, value, args) == "OK"
     }
 
@@ -61,8 +67,9 @@ public class RedisOperations(redis: Redis) {
         return page.toScanPage(page.keys)
     }
 
-    /** Returns true if Redis set the expiration on an existing key. */
-    public suspend fun expire(key: String, ttl: Duration): Boolean = commands.pexpire(key, ttl.inWholeMilliseconds) == true
+    /** Expires an existing key. A nonpositive [ttl] deletes the key immediately. Returns false if the key is missing. */
+    public suspend fun expire(key: String, ttl: Duration): Boolean =
+        commands.pexpire(key, if (ttl <= Duration.ZERO) 0L else ttl.toRedisTtlMillis()) == true
 
     /** Remaining time to live, or null if the key is missing or has no expiration. */
     public suspend fun ttl(key: String): Duration? {

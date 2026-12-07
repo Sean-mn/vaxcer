@@ -28,13 +28,11 @@ timeout = "5s"
 import io.vaxcer.core.Service
 import io.vaxcer.data.redis.RedisOperations
 import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
 
 @Service
 class SessionStore(private val redis: RedisOperations) {
     suspend fun save(id: String, json: String) = redis.set("session:$id", json, ttl = 30.minutes)
     suspend fun load(id: String): String? = redis.get("session:$id")
-    suspend fun lock(key: String): Boolean = redis.setIfAbsent("lock:$key", "1", ttl = 10.seconds)
 }
 ```
 
@@ -46,6 +44,8 @@ class SessionStore(private val redis: RedisOperations) {
 | 리스트 | `pushLeft`, `pushRight`, `popLeft`, `popRight`, `listLength`, `range` |
 | 셋 | `addToSet`, `removeFromSet`, `members`, `isMember`, `setSize`, `scanSet` |
 | 정렬 셋 | `addScored`, `removeScored`, `score`, `rangeByRank`, `top(key, count)`, `rangeByScore`, `scanScored` |
+
+`set`과 `setIfAbsent`에 TTL을 지정할 때는 유한한 양수를 사용하세요. 양수 TTL은 밀리초 단위로 올림합니다. `expire`에 0이나 음수를 주면 키를 즉시 삭제합니다.
 
 ### 커서 조회
 
