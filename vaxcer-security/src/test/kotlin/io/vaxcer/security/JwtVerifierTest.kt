@@ -21,13 +21,13 @@ class JwtVerifierTest {
     private val settings = SecurityProperties("https://issuer.example", "orders", "https://issuer.example/keys")
 
     @Test
-    fun `검증한 액세스 토큰에서 사용자와 권한을 읽는다`() = runBlocking {
+    fun `a verified access token supplies the user identity and permissions`() = runBlocking {
         val verifier = JwtVerifier(settings, ImmutableJWKSet(JWKSet(key.toPublicJWK())))
         assertEquals(SecurityPrincipal("user", setOf("read", "write"), setOf("operator")), verifier.verify(token()))
     }
 
     @Test
-    fun `서명 키와 토큰 종류 및 필수 클레임을 검증한다`() = runBlocking {
+    fun `verification checks the signing key token type and required claims`() = runBlocking {
         val verifier = JwtVerifier(settings, ImmutableJWKSet(JWKSet(key.toPublicJWK())))
         assertNull(verifier.verify(token(type = "JWT")))
         assertNull(verifier.verify(token(algorithm = JWSAlgorithm.PS256)))

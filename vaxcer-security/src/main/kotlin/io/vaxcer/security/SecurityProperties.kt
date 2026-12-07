@@ -3,7 +3,7 @@ package io.vaxcer.security
 import io.vaxcer.web.http.HttpMethod
 import io.vaxcer.web.routing.PathPattern
 
-/** 외부 발급자의 RS256 JWT 검증 설정 및 등록된 라우트별 접근 정책. */
+/** RS256 JWT verification settings for an external issuer and access policies for registered routes. */
 public data class SecurityProperties(
     val issuer: String,
     val audience: String,
@@ -13,7 +13,7 @@ public data class SecurityProperties(
 ) {
     init {
         require(issuer.isNotBlank() && audience.isNotBlank() && rolesClaim.isNotBlank()) {
-            "vaxcer.security의 issuer, audience, roles-claim은 비어 있을 수 없습니다"
+            "issuer, audience, and roles-claim must be nonblank under vaxcer.security"
         }
     }
 }
@@ -30,10 +30,10 @@ public data class SecurityRule(
     init {
         PathPattern.parse(path)
         require((access == AccessMode.REQUIRE) == (scopes.isNotEmpty() || roles.isNotEmpty())) {
-            "REQUIRE 정책에만 필수 scope 또는 role을 지정하세요: $method $path"
+            "REQUIRE rules must specify at least one scope or role. Other access modes must leave both empty: $method $path"
         }
         require(scopes.none { it.isBlank() || it.any(Char::isWhitespace) } && roles.none { it.isBlank() }) {
-            "빈 권한이나 공백이 포함된 scope를 지정할 수 없습니다: $method $path"
+            "Scopes and roles must be nonblank and scopes cannot contain whitespace: $method $path"
         }
     }
 }

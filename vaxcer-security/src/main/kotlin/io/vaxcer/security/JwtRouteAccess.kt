@@ -9,16 +9,16 @@ import io.vaxcer.web.http.HttpStatus
 import io.vaxcer.web.routing.Route
 import io.vaxcer.web.routing.RouteAccess
 
-/** 서명과 클레임을 검증한 사용자의 정보. */
+/** User identity from a token whose signature and claims have been verified. */
 public data class SecurityPrincipal(val subject: String, val scopes: Set<String>, val roles: Set<String>)
 
 private const val PRINCIPAL_KEY = "io.vaxcer.security.principal"
 
-/** 현재 요청의 인증 정보. 공개 경로나 HTTP 요청 밖에서는 null. */
+/** Authentication details for the current request, or null on public routes and outside an HTTP request. */
 public suspend fun currentPrincipalOrNull(): SecurityPrincipal? =
     currentRequestContextOrNull()?.get(PRINCIPAL_KEY) as? SecurityPrincipal
 
-/** 실제로 선택된 라우트의 등록 메서드와 경로로 정책을 찾는다. 정책이 없는 라우트는 거부한다. */
+/** Looks up the access policy by the matched route's registered method and path. Routes without a policy deny access. */
 public class JwtRouteAccess internal constructor(
     rules: List<SecurityRule>,
     private val verify: suspend (String) -> SecurityPrincipal?,
@@ -26,7 +26,7 @@ public class JwtRouteAccess internal constructor(
     public constructor(properties: SecurityProperties) : this(properties.routes, JwtVerifier(properties)::verify)
 
     private val rules = rules.associateBy { it.method to it.path }.also {
-        require(it.size == rules.size) { "같은 메서드와 경로에 접근 정책을 두 번 등록했습니다" }
+        require(it.size == rules.size) { "Multiple access policies specify the same HTTP method and route path" }
     }
 
     override suspend fun authorize(request: HttpRequest, route: Route): HttpResponse? {
