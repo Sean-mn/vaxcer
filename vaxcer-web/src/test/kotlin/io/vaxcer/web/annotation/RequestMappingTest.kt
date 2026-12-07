@@ -2,10 +2,23 @@ package io.vaxcer.web.annotation
 
 import io.vaxcer.web.http.HttpMethod
 import org.junit.jupiter.api.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 class RequestMappingTest {
+    @GetMapping("/items")
+    @PostMapping("/items")
+    private fun ambiguous() = Unit
+
+    @Test
+    fun `rejects multiple mapping annotations on the same function`() {
+        val error = assertFailsWith<IllegalArgumentException> {
+            ::ambiguous.resolveMapping { throw IllegalArgumentException(it) }
+        }
+        assertContains(error.message.orEmpty(), "only one mapping annotation")
+    }
+
     @Test
     fun `combines methods declared as strings and enum values`() {
         val mapping = RequestMapping(method = arrayOf("get"), methods = arrayOf(HttpMethod.HEAD, HttpMethod.OPTIONS))

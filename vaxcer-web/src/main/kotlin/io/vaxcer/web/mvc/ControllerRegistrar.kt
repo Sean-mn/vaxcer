@@ -1,18 +1,12 @@
 package io.vaxcer.web.mvc
 
 import io.vaxcer.web.annotation.Blocking
-import io.vaxcer.web.annotation.DeleteMapping
-import io.vaxcer.web.annotation.GetMapping
-import io.vaxcer.web.annotation.PatchMapping
 import io.vaxcer.web.annotation.PathVariable
-import io.vaxcer.web.annotation.PostMapping
-import io.vaxcer.web.annotation.PutMapping
 import io.vaxcer.web.annotation.RequestBody
 import io.vaxcer.web.annotation.RequestMapping
-import io.vaxcer.web.annotation.resolveMethods
 import io.vaxcer.web.annotation.ResponseStatus
+import io.vaxcer.web.annotation.resolveMapping
 import io.vaxcer.web.annotation.resolveStatus
-import io.vaxcer.web.http.HttpMethod
 import io.vaxcer.web.http.HttpStatus
 import io.vaxcer.web.error.ErrorHandler
 import io.vaxcer.web.json.JsonCodec
@@ -82,9 +76,10 @@ public class ControllerRegistrar(
 
         val routes = ArrayList<Route>()
         for (function in type.memberFunctions.sortedBy { it.name }) {
-            val mapping = mappingOf(function, type.simpleName) ?: continue
-            val path = join(prefix, mapping.path)
             val description = "${type.simpleName}.${function.name}()"
+            val mapping = function.resolveMapping { error("$description: $it") } ?: continue
+            check(mapping.methods.isNotEmpty()) { "$description: specify an HTTP method in @RequestMapping" }
+            val path = join(prefix, mapping.path)
             val handler = createHandler(controller, function, path, description, classBlocking, localHandlers)
             for (method in mapping.methods) {
                 routes += router.add(method, path, handler)
@@ -150,25 +145,6 @@ public class ControllerRegistrar(
             val name = annotation.name.ifBlank { parameter.name }
             check(name in declared) { "$description: path '$path' has no variable {$name}" }
         }
-    }
-
-    private class Mapping(val methods: List<HttpMethod>, val path: String)
-
-    private fun mappingOf(function: KFunction<*>, owner: String?): Mapping? {
-        val found = buildList {
-            function.findAnnotation<GetMapping>()?.let { add(Mapping(listOf(HttpMethod.GET), it.path)) }
-            function.findAnnotation<PostMapping>()?.let { add(Mapping(listOf(HttpMethod.POST), it.path)) }
-            function.findAnnotation<PutMapping>()?.let { add(Mapping(listOf(HttpMethod.PUT), it.path)) }
-            function.findAnnotation<PatchMapping>()?.let { add(Mapping(listOf(HttpMethod.PATCH), it.path)) }
-            function.findAnnotation<DeleteMapping>()?.let { add(Mapping(listOf(HttpMethod.DELETE), it.path)) }
-            function.findAnnotation<RequestMapping>()?.let { annotation ->
-                val methods = annotation.resolveMethods { error("$owner.${function.name}(): $it") }
-                check(methods.isNotEmpty()) { "$owner.${function.name}(): specify an HTTP method in @RequestMapping" }
-                add(Mapping(methods, annotation.path))
-            }
-        }
-        check(found.size <= 1) { "$owner.${function.name}(): only one mapping annotation is allowed" }
-        return found.firstOrNull()
     }
 
     private fun join(prefix: String, path: String): String {

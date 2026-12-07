@@ -4,6 +4,7 @@ import io.vaxcer.core.Component
 import io.vaxcer.web.http.HttpMethod
 import io.vaxcer.web.http.HttpStatus
 import io.vaxcer.web.http.StandardHttpStatus
+import kotlin.reflect.KFunction
 
 /** Marks a controller whose handler return values supply response bodies. */
 @Target(AnnotationTarget.CLASS)
@@ -52,6 +53,26 @@ public annotation class PatchMapping(val path: String = "")
 @Retention(AnnotationRetention.RUNTIME)
 @MustBeDocumented
 public annotation class DeleteMapping(val path: String = "")
+
+internal class ResolvedMapping(val methods: List<HttpMethod>, val path: String)
+
+internal fun KFunction<*>.resolveMapping(invalid: (String) -> Nothing): ResolvedMapping? {
+    var mapping: ResolvedMapping? = null
+    for (annotation in annotations) {
+        val next = when (annotation) {
+            is GetMapping -> ResolvedMapping(listOf(HttpMethod.GET), annotation.path)
+            is PostMapping -> ResolvedMapping(listOf(HttpMethod.POST), annotation.path)
+            is PutMapping -> ResolvedMapping(listOf(HttpMethod.PUT), annotation.path)
+            is PatchMapping -> ResolvedMapping(listOf(HttpMethod.PATCH), annotation.path)
+            is DeleteMapping -> ResolvedMapping(listOf(HttpMethod.DELETE), annotation.path)
+            is RequestMapping -> ResolvedMapping(annotation.resolveMethods(invalid), annotation.path)
+            else -> continue
+        }
+        if (mapping != null) invalid("only one mapping annotation is allowed")
+        mapping = next
+    }
+    return mapping
+}
 
 private const val NO_STATUS_CODE = Int.MIN_VALUE
 

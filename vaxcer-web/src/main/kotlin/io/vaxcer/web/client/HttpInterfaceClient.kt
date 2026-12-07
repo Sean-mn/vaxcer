@@ -1,17 +1,12 @@
 package io.vaxcer.web.client
 
-import io.vaxcer.web.annotation.DeleteMapping
-import io.vaxcer.web.annotation.GetMapping
-import io.vaxcer.web.annotation.PatchMapping
 import io.vaxcer.web.annotation.PathVariable
-import io.vaxcer.web.annotation.PostMapping
-import io.vaxcer.web.annotation.PutMapping
 import io.vaxcer.web.annotation.RequestBody
 import io.vaxcer.web.annotation.RequestHeader
-import io.vaxcer.web.annotation.resolveName
 import io.vaxcer.web.annotation.RequestMapping
 import io.vaxcer.web.annotation.RequestParam
-import io.vaxcer.web.annotation.resolveMethods
+import io.vaxcer.web.annotation.resolveMapping
+import io.vaxcer.web.annotation.resolveName
 import io.vaxcer.web.http.HttpMethod
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.Method
@@ -141,10 +136,11 @@ public object HttpInterfaceClients {
                 require(function.isSuspend) {
                     "$where: @HttpClient methods must be suspend functions to avoid blocking a thread while waiting for the response"
                 }
-                val (method, path) = mapping(function) ?: throw IllegalArgumentException(
-                    "$where: missing a mapping annotation such as @GetMapping or @PostMapping",
-                )
-                val fullPath = joinPath(prefix, path)
+                val mapping = function.resolveMapping { throw IllegalArgumentException("$where: $it") }
+                    ?: throw IllegalArgumentException("$where: missing a mapping annotation such as @GetMapping or @PostMapping")
+                val method = mapping.methods.singleOrNull()
+                    ?: throw IllegalArgumentException("$where: specify exactly one HTTP method in @RequestMapping")
+                val fullPath = joinPath(prefix, mapping.path)
                 val args = function.parameters.filter { it.kind == KParameter.Kind.VALUE }.map { argument(where, it) }
                 require(args.count { it == Arg.Body } <= 1) { "$where: only one @RequestBody parameter is allowed" }
                 val declared = Regex("\\{([^}]+)}").findAll(fullPath).map { it.groupValues[1] }.toSet()
@@ -160,20 +156,6 @@ public object HttpInterfaceClients {
                     else -> Kind.BODY
                 }
                 return MethodCall(method, fullPath, args, returns.javaType, kind)
-            }
-
-            private fun mapping(function: KFunction<*>): Pair<HttpMethod, String>? {
-                function.findAnnotation<GetMapping>()?.let { return HttpMethod.GET to it.path }
-                function.findAnnotation<PostMapping>()?.let { return HttpMethod.POST to it.path }
-                function.findAnnotation<PutMapping>()?.let { return HttpMethod.PUT to it.path }
-                function.findAnnotation<PatchMapping>()?.let { return HttpMethod.PATCH to it.path }
-                function.findAnnotation<DeleteMapping>()?.let { return HttpMethod.DELETE to it.path }
-                function.findAnnotation<RequestMapping>()?.let { mapping ->
-                    val method = mapping.resolveMethods { throw IllegalArgumentException("${function.name}: $it") }.singleOrNull()
-                        ?: throw IllegalArgumentException("${function.name}: specify exactly one HTTP method in @RequestMapping")
-                    return method to mapping.path
-                }
-                return null
             }
 
             private fun argument(where: String, parameter: KParameter): Arg {
