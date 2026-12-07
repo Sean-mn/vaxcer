@@ -1,9 +1,9 @@
 package io.vaxcer.core.container
 
+import io.vaxcer.core.Component
 import io.vaxcer.core.env.Environment
 import org.slf4j.LoggerFactory
 import kotlin.reflect.KClass
-import kotlin.reflect.full.findAnnotation
 
 /**
  * 싱글톤 빈 컨테이너.
@@ -100,7 +100,7 @@ public class BeanContainer(
     public fun replace(type: KClass<*>, instance: Any, name: String? = null) {
         check(state == State.REGISTERING) { "refresh 이후에는 빈을 바꿀 수 없습니다" }
         require(type.isInstance(instance)) { "${instance::class.simpleName} 은 ${type.simpleName} 타입이 아닙니다" }
-        val removed = definitions.values.filter { type.java.isAssignableFrom(it.type.java) && it.name != "beanContainer" && it.name != "environment" }
+        val removed = definitions.values.filter { type.javaObjectType.isAssignableFrom(it.type.javaObjectType) && it.name != "beanContainer" && it.name != "environment" }
         removed.forEach { definitions.remove(it.name) }
         val beanName = name ?: removed.firstOrNull()?.name ?: (type.simpleName ?: "bean").replaceFirstChar { it.lowercase() }
         register(BeanDefinition(beanName, instance::class, source = "replace(${type.simpleName})") { instance })
@@ -141,7 +141,7 @@ public class BeanContainer(
         val fallbacks = definitions.values.filter { it.fallback }
         for (fallback in fallbacks) {
             val shadowed = definitions.values.any {
-                !it.fallback && fallback.fallbackType.java.isAssignableFrom(it.type.java)
+                !it.fallback && fallback.fallbackType.javaObjectType.isAssignableFrom(it.type.javaObjectType)
             }
             if (shadowed) definitions.remove(fallback.name)
         }
@@ -177,12 +177,13 @@ public class BeanContainer(
 
     override fun <T : Any> resolve(point: InjectionPoint<T>): T? {
         check(state == State.REFRESHING || state == State.READY) { "refresh 전에는 빈을 조회할 수 없습니다" }
-        val candidates = definitions.values.filter { point.type.java.isAssignableFrom(it.type.java) }
+        val target = point.type.javaObjectType
+        val candidates = definitions.values.filter { target.isAssignableFrom(it.type.javaObjectType) }
             .let { all -> if (point.qualifier != null) all.filter { it.name == point.qualifier } else all }
 
         if (point.multiple) {
             @Suppress("UNCHECKED_CAST")
-            return candidates.map { point.type.java.cast(instanceOf(it)) } as T
+            return candidates.map { target.cast(instanceOf(it)) } as T
         }
 
         val chosen = when (candidates.size) {
@@ -190,7 +191,7 @@ public class BeanContainer(
             1 -> candidates.single()
             else -> choose(point, candidates)
         }
-        return point.type.java.cast(instanceOf(chosen))
+        return target.cast(instanceOf(chosen))
     }
 
     private fun choose(point: InjectionPoint<*>, candidates: List<BeanDefinition>): BeanDefinition {
@@ -264,11 +265,20 @@ internal fun unwrap(e: Throwable): Throwable =
 
 internal fun KClass<*>.componentName(): String? {
     for (annotation in annotations) {
-        val isComponent = annotation is io.vaxcer.core.Component ||
-            annotation.annotationClass.findAnnotation<io.vaxcer.core.Component>() != null
-        if (!isComponent) continue
-        val name = runCatching { annotation.annotationClass.java.getMethod("name").invoke(annotation) as? String }.getOrNull()
+        val type = annotation.annotationClass.java
+        if (!type.isComponentAnnotation(HashSet())) continue
+        val name = runCatching {
+            val method = type.getMethod("name")
+            method.trySetAccessible()
+            method.invoke(annotation) as? String
+        }.getOrNull()
         if (!name.isNullOrBlank()) return name
     }
     return null
+}
+
+private fun Class<out Annotation>.isComponentAnnotation(seen: MutableSet<Class<out Annotation>>): Boolean {
+    if (this == Component::class.java) return true
+    if (name.startsWith("kotlin.") || name.startsWith("java.") || !seen.add(this)) return false
+    return declaredAnnotations.any { it.annotationClass.java.isComponentAnnotation(seen) }
 }

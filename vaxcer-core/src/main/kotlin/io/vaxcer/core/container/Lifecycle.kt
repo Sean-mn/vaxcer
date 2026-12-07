@@ -10,8 +10,8 @@ import kotlin.reflect.jvm.isAccessible
 internal object Lifecycle {
     /** @PostConstruct 를 호출하고, 종료 시 실행할 콜백 목록을 돌려준다. */
     fun invokePostConstructAndCollectDestroy(definition: BeanDefinition, instance: Any): List<() -> Unit> {
-        // 다른 빈이 등록한 인스턴스(컨테이너 자신 등)는 생명주기를 관리하지 않는다.
-        if (instance is BeanContainer || instance is io.vaxcer.core.env.Environment) return emptyList()
+        // 컨테이너와 환경은 스스로 관리한다. JVM 기본형 값에는 생명주기 메서드가 없다.
+        if (instance is BeanContainer || instance is io.vaxcer.core.env.Environment || instance::class.javaPrimitiveType != null) return emptyList()
 
         val functions = runCatching { instance::class.memberFunctions }.getOrDefault(emptyList())
         functions.filter { it.hasAnnotation<PostConstruct>() }.forEach { function ->

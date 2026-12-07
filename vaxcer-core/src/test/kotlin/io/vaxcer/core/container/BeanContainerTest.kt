@@ -1,6 +1,7 @@
 package io.vaxcer.core.container
 
 import io.vaxcer.core.Bean
+import io.vaxcer.core.Component
 import io.vaxcer.core.Configuration
 import io.vaxcer.core.PostConstruct
 import io.vaxcer.core.PreDestroy
@@ -59,6 +60,22 @@ class BeanContainerTest {
     class UsesQualified(@Qualifier("cache2") val store: Store)
     class UsesByName(val cache1: Store)
     class Ambiguous(val store: Store)
+
+    @Component
+    @Target(AnnotationTarget.ANNOTATION_CLASS)
+    private annotation class Managed
+
+    @Managed
+    private annotation class Adapter(val name: String)
+
+    @Adapter("localStore")
+    class LocalStore : Store
+
+    @Test
+    fun `조합한 컴포넌트의 이름으로 조회한다`() {
+        val c = container(LocalStore::class)
+        assertSame(c.get<LocalStore>(), c.get<Store>("localStore"))
+    }
 
     @Test
     fun `Qualifier 와 파라미터 이름으로 고른다`() {
@@ -131,6 +148,28 @@ class BeanContainerTest {
         val c = container(ClientConfig::class)
         assertEquals("http://example", c.get<Api>().client.url)
         assertTrue("api" in c.beanNames)
+    }
+
+    @Configuration
+    class CountConfig {
+        @Bean("count")
+        fun countValue(): Int = 3
+    }
+
+    class Counts(val count: Int, val counts: List<Int>)
+
+    @Test
+    fun `기본형 팩토리 값을 이름과 상위 타입과 목록으로 주입한다`() {
+        val c = BeanContainer().apply {
+            registerInstance("defaultCount", 10, fallback = true)
+            registerClass(CountConfig::class)
+            registerClass(Counts::class)
+            refresh()
+        }
+        assertEquals(3, c.get<Counts>().count)
+        assertEquals(listOf(3), c.get<Counts>().counts)
+        assertEquals(3, c.get<Number>("count"))
+        assertNull(c.getOrNull<Int>("defaultCount"))
     }
 
     // ---------- 기본 빈 ----------
