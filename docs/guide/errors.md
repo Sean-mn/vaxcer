@@ -1,5 +1,5 @@
 ---
-description: 기본 에러 응답, @ExceptionHandler, @ControllerAdvice, Bean Validation
+description: 기본 에러 응답, @ExceptionHandler, @ControllerAdvice, Jakarta Validation
 ---
 
 # 예외 처리와 검증
@@ -25,7 +25,7 @@ suspend fun find(id: Long): User =
     repository.findById(id) ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "user $id 가 없습니다")
 ```
 
-오류 응답 형식을 바꾸려면 `ErrorHandler` 빈을 등록하세요. 이 빈이 기본 `DefaultErrorHandler`를 대체합니다.
+오류 응답 형식을 바꾸려면 `ErrorHandler` Vaxel을 등록하세요. 이 Vaxel이 기본 `DefaultErrorHandler`를 대체합니다.
 
 ## @ExceptionHandler
 
@@ -53,7 +53,7 @@ class ApiErrors {
 
 ## 검증
 
-`org.hibernate.validator:hibernate-validator`를 추가하면 `@Valid`를 붙인 `@RequestBody`를 Jakarta Bean Validation으로 검증합니다. 검증기를 설정하지 않고 `@Valid`를 사용하면 애플리케이션 시작 시 오류가 발생합니다.
+`org.hibernate.validator:hibernate-validator`를 추가하면 `@Valid`를 붙인 `@RequestBody`를 Jakarta Validation으로 검증합니다. 검증기를 설정하지 않고 `@Valid`를 사용하면 애플리케이션 시작 시 오류가 발생합니다.
 
 ```kotlin
 data class CreateUser(

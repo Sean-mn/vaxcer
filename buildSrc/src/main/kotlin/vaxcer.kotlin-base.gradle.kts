@@ -5,8 +5,8 @@ plugins {
 }
 
 group = "io.github.tmp-it-play"
-// 릴리스는 -PreleaseVersion=0.1.0 처럼 넘긴다 (태그 워크플로가 태그에서 읽는다)
-version = providers.gradleProperty("releaseVersion").getOrElse("0.1.0-SNAPSHOT")
+// 태그 배포 시 워크플로가 -PreleaseVersion으로 버전을 지정한다.
+version = providers.gradleProperty("releaseVersion").get()
 
 val libs = versionCatalogs.named("libs")
 

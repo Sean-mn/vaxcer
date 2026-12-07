@@ -39,7 +39,7 @@ app:
 
 ## @ConfigurationProperties
 
-지정한 접두사로 시작하는 설정값을 데이터 클래스의 주 생성자에 전달해 빈을 만듭니다.
+지정한 접두사로 시작하는 설정값을 데이터 클래스의 주 생성자에 전달해 Vaxel을 만듭니다.
 
 ```kotlin
 @ConfigurationProperties("payment")

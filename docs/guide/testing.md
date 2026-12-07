@@ -1,18 +1,18 @@
 ---
-description: vaxcer-test 의 @VaxcerTest, TestClient, 빈 교체
+description: vaxcer-test 의 @VaxcerTest, TestClient, Vaxel 교체
 ---
 
 # 테스트
 
 ```kotlin
 dependencies {
-    testImplementation("io.github.tmp-it-play:vaxcer-test:1.0.0")
+    testImplementation("io.github.tmp-it-play:vaxcer-test:1.1.0")
 }
 ```
 
 ## @VaxcerTest
 
-기본 설정에서는 테스트 애플리케이션이 `127.0.0.1`의 빈 포트에서 시작합니다. 테스트 클래스의 생성자에서 `TestClient`와 애플리케이션 빈을 주입받을 수 있습니다.
+기본 설정에서는 테스트 애플리케이션이 `127.0.0.1`의 빈 포트에서 시작합니다. 테스트 클래스의 생성자에서 `TestClient`와 애플리케이션 Vaxel을 주입받을 수 있습니다.
 
 ```kotlin
 @VaxcerTest(App::class, properties = ["feature.beta=true"], profiles = ["test"])
@@ -29,8 +29,9 @@ class UserApiTest(private val client: TestClient, private val users: UserReposit
 }
 ```
 
-- `@VaxcerTest`의 `application`, `properties`, `profiles`, `configurer` 값이 모두 같으면 테스트 클래스들이 하나의 애플리케이션을 공유합니다. 전체 테스트 실행이 끝나면 애플리케이션을 종료합니다.
-- 주입할 빈은 파라미터 타입으로 찾습니다. 같은 타입의 후보가 여러 개면 컨테이너의 빈 선택 규칙을 따르며, 파라미터 이름도 빈을 구분하는 데 사용합니다.
+- `@VaxcerTest`는 프로필을 선언한 순서로 적용합니다. `profiles = ["staging", "local"]`이면 두 프로필에 있는 같은 키는 `local`의 값을 사용합니다.
+- `application`, `properties`, `profiles`, `configurer` 설정이 같은 테스트 클래스들은 하나의 애플리케이션을 공유합니다. 프로필 순서가 다르면 별도 애플리케이션을 사용합니다. 전체 테스트 실행이 끝나면 애플리케이션을 종료합니다.
+- 주입할 Vaxel은 파라미터 타입으로 찾습니다. 같은 타입의 후보가 여러 개면 컨테이너의 Vaxel 선택 규칙을 따르며, 파라미터 이름도 Vaxel을 구분하는 데 사용합니다.
 - 여러 테스트 클래스가 같은 설정을 쓰면 공통 부모 클래스에 어노테이션을 붙일 수 있습니다.
 
 ## TestClient
@@ -51,12 +52,12 @@ client.post("/events") {
 }.expectStatus(200)
 ```
 
-## 빈 교체
+## Vaxel 교체
 
 ```kotlin
 class FakePayments : VaxcerTestConfigurer {
     override fun configure(builder: VaxcerBuilder) {
-        builder.beans { replace(PaymentGateway::class, FakePaymentGateway()) }
+        builder.vaxels { replace(PaymentGateway::class, FakePaymentGateway()) }
     }
 }
 
@@ -69,6 +70,6 @@ class CheckoutTest(private val client: TestClient)
 ```kotlin
 val app = startTestApplication<App> { properties("feature.beta" to true) }
 app.client.get("/health").expectStatus(200)
-val repo = app.bean<UserRepository>()
+val repo = app.vaxel<UserRepository>()
 app.close()
 ```

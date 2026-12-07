@@ -14,8 +14,8 @@ plugins {
 }
 
 dependencies {
-    implementation("io.github.tmp-it-play:vaxcer:1.0.0")
-    ksp("io.github.tmp-it-play:vaxcer-ksp:1.0.0")
+    implementation("io.github.tmp-it-play:vaxcer:1.1.0")
+    ksp("io.github.tmp-it-play:vaxcer-ksp:1.1.0")
     runtimeOnly("ch.qos.logback:logback-classic:1.6.8")
 }
 
@@ -40,7 +40,7 @@ export GRAALVM_HOME=/path/to/graalvm-jdk-25
 
 KSP는 다음 타입을 애플리케이션 메타데이터에 포함합니다.
 
-- 컴포넌트, 컨트롤러, `@ConfigurationProperties` 클래스와 `@Bean` 반환 타입
+- 컴포넌트, 컨트롤러, `@ConfigurationProperties` 클래스와 `@Vaxel` 반환 타입
 - 핸들러와 `@HttpClient` 메서드의 파라미터 및 반환 타입, 이 타입들의 프로퍼티를 재귀적으로 따라가며 찾은 타입, 봉인 클래스의 하위 타입
 - `@HttpClient` 인터페이스 프록시
 

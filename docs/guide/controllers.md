@@ -4,7 +4,7 @@ description: 매핑 어노테이션, 파라미터 바인딩, 타입 변환, 반�
 
 # 컨트롤러
 
-`@RestController`를 붙인 클래스는 빈으로 등록됩니다. 각 함수에 매핑 어노테이션을 붙여 처리할 HTTP 메서드와 경로를 지정합니다.
+`@RestController`를 붙인 클래스는 Vaxel로 등록됩니다. 각 함수에 매핑 어노테이션을 붙여 처리할 HTTP 메서드와 경로를 지정합니다.
 
 ```kotlin
 @RestController
@@ -105,12 +105,12 @@ suspend fun create(@RequestBody request: CreateOrder): ResponseEntity<Order> {
 
 ## JSON
 
-기본 JSON 매퍼는 Jackson 3의 `JsonMapper`입니다. Kotlin 모듈이 포함되어 있어 데이터 클래스의 생성자 기본값과 `null`을 허용하는 타입을 처리합니다. 매퍼 설정을 바꾸려면 `JsonMapper` 빈을 직접 등록하세요.
+기본 JSON 매퍼는 Jackson 3의 `JsonMapper`입니다. Kotlin 모듈이 포함되어 있어 데이터 클래스의 생성자 기본값과 `null`을 허용하는 타입을 처리합니다. 매퍼 설정을 바꾸려면 `JsonMapper` Vaxel을 직접 등록하세요.
 
 ```kotlin
 @Configuration
 class JsonConfig {
-    @Bean
+    @Vaxel
     fun jsonMapper(): JsonMapper = defaultJsonMapper().rebuild()
         .enable(SerializationFeature.INDENT_OUTPUT)
         .build()
@@ -119,7 +119,7 @@ class JsonConfig {
 
 ## 사용자 정의 파라미터
 
-`ArgumentResolver` 빈을 등록하면 기본 규칙보다 먼저 파라미터를 검사합니다. `binderFor`는 애플리케이션이 시작할 때 파라미터마다 한 번 호출됩니다. `null`을 반환하면 다음 리졸버가 해당 파라미터를 검사합니다.
+`ArgumentResolver` Vaxel을 등록하면 기본 규칙보다 먼저 파라미터를 검사합니다. `binderFor`는 애플리케이션이 시작할 때 파라미터마다 한 번 호출됩니다. `null`을 반환하면 다음 리졸버가 해당 파라미터를 검사합니다.
 
 ```kotlin
 annotation class CurrentUser

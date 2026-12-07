@@ -23,7 +23,7 @@ description: 의존성 추가, 첫 애플리케이션, 실행
 | Jackson | 3.3.0 (`tools.jackson`, Jackson 2와 패키지가 다릅니다) |
 | SLF4J | 2.x API. 로깅 구현은 애플리케이션에서 선택합니다 |
 
-vaxcer 1.0.0에서 KSP 없이 컴포넌트를 스캔하려면 JDK 25 이상이 필요합니다. 이 버전에 포함된 ClassGraph 6이 Java 25 바이트코드로 배포되기 때문입니다. KSP를 사용하면 JDK 21에서도 실행할 수 있습니다.
+JDK 21 이상에서 컴포넌트 스캔과 KSP 코드 생성을 모두 사용할 수 있습니다.
 
 Linux용 epoll과 macOS용 kqueue 네이티브 라이브러리는 각각 x86_64와 aarch64용으로 제공됩니다. 그 밖의 환경에서는 NIO를 사용합니다.
 
@@ -37,9 +37,9 @@ plugins {
 }
 
 dependencies {
-    implementation("io.github.tmp-it-play:vaxcer:1.0.0")
+    implementation("io.github.tmp-it-play:vaxcer:1.1.0")
     runtimeOnly("ch.qos.logback:logback-classic:1.6.8") // SLF4J 구현. 다른 구현을 써도 된다
-    testImplementation("io.github.tmp-it-play:vaxcer-test:1.0.0")
+    testImplementation("io.github.tmp-it-play:vaxcer-test:1.1.0")
 }
 ```
 
@@ -74,7 +74,7 @@ fun main() {
 }
 ```
 
-`runVaxcer<App>()`을 호출하면 `App`이 속한 패키지(`com.example`)와 하위 패키지에서 빈을 찾고 `@RestController`를 등록한 뒤 서버를 시작합니다. 반환된 `VaxcerApplication`의 `awaitTermination()`은 애플리케이션이 종료될 때까지 기다립니다.
+`runVaxcer<App>()`을 호출하면 `App`이 속한 패키지(`com.example`)와 하위 패키지에서 Vaxel을 찾고 `@RestController`를 등록한 뒤 서버를 시작합니다. 반환된 `VaxcerApplication`의 `awaitTermination()`은 애플리케이션이 종료될 때까지 기다립니다.
 
 서버를 시작합니다.
 

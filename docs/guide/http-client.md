@@ -8,7 +8,7 @@ vaxcer의 논블로킹 HTTP 클라이언트는 JDK `HttpClient`를 사용합니�
 
 ## @HttpClient
 
-스캔 대상 패키지에서 인터페이스에 `@HttpClient`를 붙이면 다른 빈의 생성자로 주입받을 수 있습니다. 인터페이스 메서드에는 컨트롤러와 같은 매핑 어노테이션을 사용합니다.
+스캔 대상 패키지에서 인터페이스에 `@HttpClient`를 붙이면 다른 Vaxel의 생성자로 주입받을 수 있습니다. 인터페이스 메서드에는 컨트롤러와 같은 매핑 어노테이션을 사용합니다.
 
 ```kotlin
 @HttpClient(url = "\${services.user.url}")
@@ -31,7 +31,7 @@ class SignupService(private val users: UserClient)
 ```
 
 - 인터페이스의 요청 메서드는 모두 `suspend`로 선언하세요. 선언이 잘못되면 애플리케이션 시작 시 오류가 발생합니다.
-- `url`에는 설정값을 참조하는 `${...}` 표현식을 쓸 수 있습니다. 빈 이름은 `name`으로 지정합니다. 생략하면 인터페이스 이름의 첫 글자를 소문자로 바꾼 이름을 사용합니다.
+- `url`에는 설정값을 참조하는 `${...}` 표현식을 쓸 수 있습니다. Vaxel 이름은 `name`으로 지정합니다. 생략하면 인터페이스 이름의 첫 글자를 소문자로 바꾼 이름을 사용합니다.
 
 | 반환 타입 | 동작 |
 |---|---|
@@ -42,7 +42,7 @@ class SignupService(private val users: UserClient)
 
 ## WebClient
 
-기본 `WebClient` 빈을 주입받습니다.
+기본 `WebClient` Vaxel을 주입받습니다.
 
 ```kotlin
 @Service

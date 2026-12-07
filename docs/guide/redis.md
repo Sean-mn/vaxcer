@@ -6,7 +6,7 @@ description: vaxcer-redis 의 RedisOperations 와 Lettuce 코루틴 API
 
 ```kotlin
 dependencies {
-    implementation("io.github.tmp-it-play:vaxcer-redis:1.0.0")
+    implementation("io.github.tmp-it-play:vaxcer-redis:1.1.0")
 }
 ```
 
@@ -16,7 +16,7 @@ redis:
   timeout: 5s
 ```
 
-`redis.url`을 설정하면 `Redis`(Lettuce 연결)와 `RedisOperations`가 빈으로 등록됩니다. 애플리케이션 시작 시 Redis에 연결하며, 연결에 실패하면 시작을 중단합니다. 여러 스레드에서 같은 Lettuce 연결을 안전하게 사용할 수 있어 애플리케이션 전체가 연결 하나로 여러 명령을 주고받습니다.
+`redis.url`을 설정하면 `Redis`(Lettuce 연결)와 `RedisOperations`가 Vaxel로 등록됩니다. 애플리케이션 시작 시 Redis에 연결하며, 연결에 실패하면 시작을 중단합니다. 여러 스레드에서 같은 Lettuce 연결을 안전하게 사용할 수 있어 애플리케이션 전체가 연결 하나로 여러 명령을 주고받습니다.
 
 ## RedisOperations
 

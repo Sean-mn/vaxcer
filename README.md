@@ -7,11 +7,11 @@
 
 vaxcer는 Kotlin 코루틴과 Netty를 사용하는 논블로킹 웹 프레임워크입니다. 어노테이션으로 요청을 처리할 함수를 지정하고, 컨트롤러에 필요한 객체는 생성자로 주입합니다.
 
-```kotlin
-implementation("io.github.tmp-it-play:vaxcer:1.0.0")
-```
+컨테이너가 관리하는 객체를 Vaxel(백셀)이라고 합니다. 클래스 스캔과 팩토리 메서드 등록은 [의존성 주입 가이드](docs/guide/di.md)에서 설명합니다.
 
-1.0.0에서 KSP 없이 컴포넌트를 스캔하려면 JDK 25 이상이 필요합니다.
+```kotlin
+implementation("io.github.tmp-it-play:vaxcer:1.1.0")
+```
 
 ```kotlin
 @RestController

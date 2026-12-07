@@ -8,7 +8,7 @@ description: vaxcer-data 로 PostgreSQL, MySQL, MariaDB 에 R2DBC 로 접근
 
 ```kotlin
 dependencies {
-    implementation("io.github.tmp-it-play:vaxcer-data:1.0.0")
+    implementation("io.github.tmp-it-play:vaxcer-data:1.1.0")
     runtimeOnly("org.postgresql:r2dbc-postgresql:1.1.3.RELEASE")   // 또는 아래 중 하나
     // runtimeOnly("io.asyncer:r2dbc-mysql:1.4.3")
     // runtimeOnly("org.mariadb:r2dbc-mariadb:1.4.2")
@@ -24,7 +24,7 @@ datasource:
     max-size: 20
 ```
 
-`datasource.url`을 설정하면 `Database`(커넥션 풀)와 `DatabaseClient`가 빈으로 등록됩니다. 기본 설정에서는 애플리케이션이 시작할 때 DB 연결을 확인합니다. 시작 시 연결 확인을 끄려면 `datasource.fail-fast`를 `false`로 설정하세요. [데이터베이스 설정 목록](/reference/configuration#datasource-vaxcer-data)에는 커넥션 풀의 크기와 대기 시간도 나와 있습니다.
+`datasource.url`을 설정하면 `Database`(커넥션 풀)와 `DatabaseClient`가 Vaxel로 등록됩니다. 기본 설정에서는 애플리케이션이 시작할 때 DB 연결을 확인합니다. 시작 시 연결 확인을 끄려면 `datasource.fail-fast`를 `false`로 설정하세요. [데이터베이스 설정 목록](/reference/configuration#datasource-vaxcer-data)에는 커넥션 풀의 크기와 대기 시간도 나와 있습니다.
 
 ## 조회
 

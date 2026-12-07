@@ -1,67 +1,71 @@
 ---
-description: 컴포넌트 스캔, 생성자 주입, @Bean, 조건부 빈, 생명주기
+description: 컴포넌트 스캔, 생성자 주입, @Vaxel, 조건부 Vaxel, 생명주기
 ---
 
 # 의존성 주입
+
+**Vaxel(백셀)**은 Vaxcer 컨테이너가 관리하는 객체입니다. 클래스를 스캔하거나, 팩토리 메서드로 만들거나, 인스턴스를 직접 등록할 수 있습니다.
 
 ## 컴포넌트
 
 | 어노테이션 | 용도 |
 |---|---|
-| `@Component` | 일반 빈 |
+| `@Component` | 일반 Vaxel |
 | `@Service`, `@Repository` | `@Component`와 같습니다. 계층 표시용 |
 | `@RestController` | 컨트롤러 |
 | `@ControllerAdvice` | 전역 `@ExceptionHandler` |
-| `@Configuration` | `@Bean` 팩토리 메서드를 담는 클래스 |
+| `@Configuration` | `@Vaxel` 팩토리 메서드를 담는 클래스 |
 | `@ConfigurationProperties(prefix)` | [접두사가 같은 설정값을 데이터 클래스에 바인딩](./configuration#configurationproperties) |
 
-`runVaxcer<App>()`은 `App`이 속한 패키지와 하위 패키지를 스캔합니다. `scanPackages += "..."`로 패키지를 지정하면 그 목록만 스캔합니다. 이때 애플리케이션 패키지도 스캔하려면 목록에 포함하세요. `@Component`를 메타 어노테이션으로 선언한 사용자 정의 어노테이션도 인식합니다. 기본 빈 이름은 클래스 이름의 첫 글자를 소문자로 바꾼 이름입니다. 이름을 직접 지정하려면 `@Component("name")`을 사용하세요.
+`runVaxcer<App>()`은 `App`이 속한 패키지와 하위 패키지를 스캔합니다. `scanPackages += "..."`로 패키지를 지정하면 그 목록만 스캔합니다. 이때 애플리케이션 패키지도 스캔하려면 목록에 포함하세요. `@Component`를 메타 어노테이션으로 선언한 사용자 정의 어노테이션도 인식합니다. 기본 Vaxel 이름은 클래스 이름의 첫 글자를 소문자로 바꾼 이름입니다. 이름을 직접 지정하려면 `@Component("name")`을 사용하세요.
 
-컨테이너는 시작할 때 모든 빈을 싱글턴으로 생성합니다. 필요한 의존성을 주입할 수 없으면 이 단계에서 오류가 발생합니다.
+컨테이너는 시작할 때 모든 Vaxel을 싱글턴으로 생성합니다. 필요한 의존성을 주입할 수 없으면 이 단계에서 오류가 발생합니다.
 
 ## 생성자 주입
 
-빈에 필요한 의존성은 주 생성자의 파라미터로 선언합니다. 필드 주입과 세터 주입은 지원하지 않습니다.
+Vaxel에 필요한 의존성은 주 생성자의 파라미터로 선언합니다. 필드 주입과 세터 주입은 지원하지 않습니다.
 
 ```kotlin
 @Service
 class OrderService(
     private val repository: OrderRepository,
-    private val notifiers: List<Notifier>,           // Notifier 빈 전부
+    private val notifiers: List<Notifier>,           // Notifier Vaxel 전부
     @Qualifier("sms") private val sms: Notifier,      // 이름으로
     private val audit: AuditLog?,                     // 없으면 null
     @Value("\${order.max-items:100}") private val maxItems: Int,
 )
 ```
 
-같은 타입의 빈이 여러 개라면 다음 순서로 주입할 빈을 찾습니다.
+같은 타입의 Vaxel이 여러 개라면 다음 순서로 주입할 Vaxel을 찾습니다.
 
-1. `@Qualifier("name")`이 있으면 지정한 이름의 빈을 찾습니다.
-2. 이름을 지정하지 않았고 `@Primary`가 붙은 빈이 하나면 그 빈을 선택합니다.
-3. 그다음에는 파라미터 이름과 같은 이름의 빈을 찾습니다.
-4. 빈을 하나로 정할 수 없으면 애플리케이션 시작 시 오류가 발생합니다.
+1. `@Qualifier("name")`이 있으면 지정한 이름의 Vaxel을 찾습니다.
+2. 이름을 지정하지 않았고 `@Primary`가 붙은 Vaxel이 하나면 그 Vaxel을 선택합니다.
+3. 그다음에는 파라미터 이름과 같은 이름의 Vaxel을 찾습니다.
+4. Vaxel을 하나로 정할 수 없으면 애플리케이션 시작 시 오류가 발생합니다.
 
 순환 의존성이 있으면 시작할 때 오류 메시지에 순환 경로가 표시됩니다.
 
-## @Bean
+## @Vaxel
 
-직접 만들어야 하는 객체는 `@Configuration`의 `@Bean` 메서드로 등록합니다. 메서드 파라미터도 주입됩니다.
+직접 만들어야 하는 객체는 `@Configuration`의 `@Vaxel` 메서드로 등록합니다. 메서드 파라미터도 주입됩니다.
 
 ```kotlin
+import io.vaxcer.core.Vaxel
+
 @Configuration
 class ClockConfig {
-    @Bean
+    @Vaxel
     fun clock(): Clock = Clock.systemUTC()
 
-    @Bean("auditDataSource")
+    @Vaxel("auditDataSource")
     @Primary
     fun auditStore(props: AuditProperties): AuditStore = AuditStore(props.url)
 }
 ```
 
-## 조건부 빈
+## 조건부 Vaxel
 
-`@Profile`과 `@ConditionalOnProperty`는 클래스와 `@Bean` 메서드에 붙입니다.
+`@Profile`과 `@ConditionalOnProperty`는 클래스와 `@Vaxel` 메서드에 붙입니다.
 
 ```kotlin
 @Component
@@ -85,11 +89,11 @@ class Cache {
 }
 ```
 
-`AutoCloseable` 빈은 `@PreDestroy` 없이도 종료 시 `close()`가 호출됩니다.
+`AutoCloseable` Vaxel은 `@PreDestroy` 없이도 종료 시 `close()`가 호출됩니다.
 
-## 프레임워크 기본 빈
+## 프레임워크 기본 Vaxel
 
-아래 타입의 빈을 직접 등록하면 프레임워크가 제공하는 기본 빈을 대체할 수 있습니다.
+아래 타입의 Vaxel을 직접 등록하면 프레임워크가 제공하는 기본 Vaxel을 대체할 수 있습니다.
 
 | 타입 | 기본값 |
 |---|---|
@@ -104,11 +108,13 @@ class Cache {
 
 ```kotlin
 runVaxcer<App> {
-    beans {
+    vaxels {
         registerInstance("clock", Clock.fixed(Instant.EPOCH, ZoneOffset.UTC))
         registerClass(ExtraService::class)
     }
 }
 ```
 
-`VaxcerApplication.container`에서 빈을 조회할 수 있습니다. 빈 하나를 찾을 때는 `container.get<T>()`, 빈이 없을 수 있으면 `getOrNull<T>()`, 해당 타입의 빈을 모두 찾을 때는 `getAll<T>()`를 사용하세요.
+`VaxcerApplication.container`에서 Vaxel을 조회할 수 있습니다. Vaxel 하나를 찾을 때는 `container.get<T>()`, Vaxel이 없을 수 있으면 `getOrNull<T>()`, 해당 타입의 Vaxel을 모두 찾을 때는 `getAll<T>()`를 사용하세요.
+
+등록된 이름은 `container.vaxelNames`로 확인합니다. 특정 어노테이션이 붙은 객체는 `container.vaxelsAnnotatedWith(...)`로 조회합니다.
