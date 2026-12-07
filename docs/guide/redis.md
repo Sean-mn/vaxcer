@@ -14,7 +14,7 @@ dependencies {
 
 ```toml
 [vaxcer.data.redis]
-url = "redis://localhost:6379/0"      # rediss:// 는 TLS, redis://:password@host
+url = "redis://localhost:6379/0"      # Use rediss:// for TLS or redis://:password@host for password authentication.
 timeout = "5s"
 ```
 

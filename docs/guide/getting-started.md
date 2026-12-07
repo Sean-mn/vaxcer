@@ -40,7 +40,7 @@ kotlin { jvmToolchain(25) }
 
 dependencies {
     implementation("io.github.tmp-it-play:vaxcer:1.2.0")
-    runtimeOnly("ch.qos.logback:logback-classic:1.6.8") // SLF4J 구현. 다른 구현을 써도 된다
+    runtimeOnly("ch.qos.logback:logback-classic:1.6.8") // SLF4J implementation. Other providers also work.
     testImplementation("io.github.tmp-it-play:vaxcer-test:1.2.0")
 }
 ```
@@ -108,7 +108,7 @@ port = 8080
 ```kotlin
 runVaxcer<App> {
     port = 9090
-    scanPackages += "com.example.shared"   // 스캔 패키지 추가
+    scanPackages += "com.example.shared"   // Include this package in the scan.
 }
 ```
 

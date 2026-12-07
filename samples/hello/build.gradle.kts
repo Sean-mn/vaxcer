@@ -6,7 +6,7 @@ plugins {
 
 dependencies {
     implementation(project(":vaxcer"))
-    ksp(project(":vaxcer-ksp")) // Vaxel 정의를 컴파일 시점에 만든다 (선택)
+    ksp(project(":vaxcer-ksp")) // Generate Vaxel definitions at compile time (optional).
     runtimeOnly(libs.logback.classic)
 }
 
@@ -14,7 +14,7 @@ application {
     mainClass.set("io.vaxcer.samples.hello.HelloApplicationKt")
 }
 
-// 네이티브 이미지: GRAALVM_HOME 이 GraalVM 을 가리키게 하고 ./gradlew :samples:hello:nativeCompile
+// Set GRAALVM_HOME to the GraalVM installation and run ./gradlew :samples:hello:nativeCompile.
 graalvmNative {
     toolchainDetection.set(false)
     binaries.named("main") {

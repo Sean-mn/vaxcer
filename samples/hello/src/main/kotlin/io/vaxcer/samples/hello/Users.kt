@@ -36,7 +36,7 @@ class UserRepository {
 @Service
 class UserService(private val repository: UserRepository) {
     suspend fun find(id: Long): User =
-        repository.findById(id) ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "user $id 가 없습니다")
+        repository.findById(id) ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "User $id was not found")
     suspend fun list(limit: Int): List<User> = repository.findAll(limit)
     suspend fun create(req: CreateUserRequest): User = repository.save(req.name)
     suspend fun delete(id: Long) {
@@ -62,11 +62,11 @@ class UserController(private val userService: UserService) {
     @ResponseStatus(204)
     suspend fun delete(@PathVariable id: Long) = userService.delete(id)
 
-    /** 블로킹 호출이 있는 핸들러는 @Blocking 을 붙이면 워커 풀에서 실행된다. 없으면 이벤트루프에서 실행된다. */
+    /** Use @Blocking to run a blocking handler on the worker pool. Other handlers run on the event loop. */
     @GetMapping("/report")
     @Blocking
     fun report(): String {
-        Thread.sleep(100) // JDBC 같은 블로킹 호출 자리
+        Thread.sleep(100) // Simulate a blocking call such as JDBC.
         return "report"
     }
 }

@@ -9,7 +9,7 @@ description: 기본 에러 응답, @ExceptionHandler, @ControllerAdvice, Jakarta
 예외를 별도로 처리하지 않으면 서버는 다음 형식의 JSON 응답을 보냅니다.
 
 ```json
-{"status":404,"error":"Not Found","message":"user 99 가 없습니다","path":"/users/99"}
+{"status":404,"error":"Not Found","message":"User 99 was not found","path":"/users/99"}
 ```
 
 | 예외 | 상태 |
@@ -22,7 +22,7 @@ description: 기본 에러 응답, @ExceptionHandler, @ControllerAdvice, Jakarta
 
 ```kotlin
 suspend fun find(id: Long): User =
-    repository.findById(id) ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "user $id 가 없습니다")
+    repository.findById(id) ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "User $id was not found")
 ```
 
 오류 응답 형식을 바꾸려면 `ErrorHandler` Vaxel을 등록하세요. 이 Vaxel이 기본 `DefaultErrorHandler`를 대체합니다.
@@ -69,6 +69,6 @@ suspend fun create(@RequestBody @Valid request: CreateUser): User = users.create
 Kotlin 프로퍼티를 검증하려면 제약 어노테이션에 `@field:`를 붙이세요. 검증에 실패하면 응답 본문에 필드별 오류가 표시됩니다.
 
 ```json
-{"status":400,"error":"Bad Request","message":"요청 값 검증에 실패했습니다","path":"/users",
- "errors":[{"field":"email","message":"올바른 형식의 이메일 주소여야 합니다"}]}
+{"status":400,"error":"Bad Request","message":"Request validation failed","path":"/users",
+ "errors":[{"field":"email","message":"must be a well-formed email address"}]}
 ```

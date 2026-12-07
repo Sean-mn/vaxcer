@@ -40,9 +40,9 @@ suspend fun file(@PathVariable name: String): ByteArray =
 
 ```kotlin
 suspend fun audit() {
-    val ctx = currentRequestContext()     // 요청 밖이면 예외. currentRequestContextOrNull() 은 null
+    val ctx = currentRequestContext()     // Throws outside a request. Use currentRequestContextOrNull() to get null.
     log.info("request {}", ctx.requestId)
-    ctx["userId"] = 42                    // 요청 범위 속성
+    ctx["userId"] = 42                    // Request-scoped attribute
 }
 ```
 

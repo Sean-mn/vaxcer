@@ -29,8 +29,8 @@ dependencies {
 Gradle 설정을 추가하면 기존 애플리케이션 코드를 그대로 사용할 수 있습니다. 시작 로그에서 생성된 Vaxel 정의 수와 생성 코드를 사용하는 핸들러 수를 확인할 수 있습니다.
 
 ```text
-컴파일 시점에 생성된 Vaxel 정의 12개를 씁니다 (클래스패스 스캔 생략)
-핸들러 8개 중 8개를 생성된 호출 코드로 부릅니다
+Using 12 generated Vaxel definitions; skipping classpath scanning
+Registered 8 handlers, 8 with generated invokers
 ```
 
 ## 규칙

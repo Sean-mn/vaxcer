@@ -51,8 +51,8 @@ base-url = "https://${APP_HOST:localhost}:8080"
 ```kotlin
 @ConfigurationProperties("payment")
 data class PaymentProperties(
-    val apiUrl: String,                         // payment.api-url, 필수
-    val timeout: Duration = 3.seconds,          // 선택
+    val apiUrl: String,                         // payment.api-url, required
+    val timeout: Duration = 3.seconds,          // Optional
     val retry: Retry = Retry(),                 // payment.retry.*
     val currencies: List<String> = listOf("KRW"),
     val fees: Map<String, BigDecimal> = emptyMap(),
@@ -83,7 +83,7 @@ max-attempts = 5
 @Component
 class Greeter(
     @Value("\${app.greeting:hello}") private val greeting: String,
-    @Value("\${app.hosts:a,b}") private val hosts: List<String>,     // 쉼표 구분
+    @Value("\${app.hosts:a,b}") private val hosts: List<String>,     // Comma-separated values
     @Value("v\${app.version}") private val label: String,
 )
 ```

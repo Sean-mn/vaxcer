@@ -29,9 +29,9 @@ Vaxel에 필요한 의존성은 주 생성자의 파라미터로 선언합니다
 @Service
 class OrderService(
     private val repository: OrderRepository,
-    private val notifiers: List<Notifier>,           // Notifier Vaxel 전부
-    @Qualifier("sms") private val sms: Notifier,      // 이름으로
-    private val audit: AuditLog?,                     // 없으면 null
+    private val notifiers: List<Notifier>,           // All Notifier Vaxels
+    @Qualifier("sms") private val sms: Notifier,      // By Vaxel name
+    private val audit: AuditLog?,                     // Null if absent
     @Value("\${order.max-items:100}") private val maxItems: Int,
 )
 ```
@@ -69,7 +69,7 @@ class ClockConfig {
 
 ```kotlin
 @Component
-@Profile("prod", "staging")              // 하나라도 활성이면. "!prod" 는 prod 가 아닐 때
+@Profile("prod", "staging")              // Either profile can be active. "!prod" matches when prod is inactive.
 class S3Storage : Storage
 
 @Component
@@ -84,8 +84,8 @@ class LocalStorage : Storage
 ```kotlin
 @Component
 class Cache {
-    @PostConstruct fun warmUp() { ... }      // 주입 직후
-    @PreDestroy fun flush() { ... }          // 종료 시, 생성 역순
+    @PostConstruct fun warmUp() { ... }      // After injection
+    @PreDestroy fun flush() { ... }          // On shutdown, in reverse creation order
 }
 ```
 

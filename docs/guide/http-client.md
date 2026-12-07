@@ -14,7 +14,7 @@ vaxcer의 논블로킹 HTTP 클라이언트는 JDK `HttpClient`를 사용합니�
 @HttpClient(url = "\${services.user.url}")
 interface UserClient {
     @GetMapping("/users/{id}")
-    suspend fun find(@PathVariable id: Long): User?               // 404 면 null
+    suspend fun find(@PathVariable id: Long): User?               // Returns null for a 404 response.
 
     @GetMapping("/users")
     suspend fun search(@RequestParam q: String, @RequestHeader("X-Tenant") tenant: String): List<User>
@@ -54,7 +54,7 @@ class PaymentGateway(webClient: WebClient) {
         client.post("/charges").body(request).timeout(10.seconds).retrieve()
 
     suspend fun receipt(id: String): Receipt? =
-        client.get("/receipts/{id}", id).retrieveOrNull()           // 404 면 null
+        client.get("/receipts/{id}", id).retrieveOrNull()           // Returns null for a 404 response.
 
     suspend fun status(id: String): HttpStatus =
         client.get("/charges/{id}", id).query("expand", "all").exchange().status
@@ -73,7 +73,7 @@ class PaymentGateway(webClient: WebClient) {
 ```toml
 [vaxcer.http.client]
 connect-timeout = "5s"
-read-timeout = "30s"          # 요청별로는 timeout(...)
+read-timeout = "30s"          # Override per request with timeout(...).
 propagate-request-id = true
 follow-redirects = true
 ```

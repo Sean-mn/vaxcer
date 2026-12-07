@@ -36,7 +36,7 @@ annotation class RequiresRole(val value: String)
 
 @Component
 class RoleInterceptor(private val auth: AuthService) : HandlerInterceptor {
-    // 시작할 때 핸들러마다 한 번 평가한다. false 인 핸들러에는 비용이 없다
+    // Evaluated once per handler at startup. Only matching handlers run this interceptor.
     override fun appliesTo(handler: HandlerInfo) = handler.findAnnotation<RequiresRole>() != null
 
     override suspend fun intercept(request: HttpRequest, handler: HandlerInfo, chain: HandlerChain): HttpResponse {

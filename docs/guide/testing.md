@@ -18,7 +18,7 @@ dependencies {
 @VaxcerTest(App::class, properties = ["feature.beta=true"], profiles = ["test"])
 class UserApiTest(private val client: TestClient, private val users: UserRepository) {
     @Test
-    fun `사용자 생성과 조회`() {
+    fun `create and retrieve a user`() {
         val id = client.post("/users", CreateUser("kim"))
             .expectStatus(201)
             .expectJson("/name", "kim")

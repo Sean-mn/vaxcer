@@ -18,7 +18,7 @@ description: Flow 응답 (JSON 배열, NDJSON, SSE), 요청 본문 스트리밍,
 
 ```kotlin
 @GetMapping("/orders/export")
-fun export(): Flow<Order> = orderRepository.streamAll()      // 클라이언트가 Accept 로 JSON 배열 / NDJSON 선택
+fun export(): Flow<Order> = orderRepository.streamAll()      // The client's Accept header selects a JSON array or NDJSON.
 
 @GetMapping("/prices")
 fun prices(): Flow<ServerSentEvent<Price>> =

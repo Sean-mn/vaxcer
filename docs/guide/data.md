@@ -15,7 +15,7 @@ Kafka 발행·구독에는 `vaxcer-data-kafka`를 사용합니다. Kafka 이벤�
 ```kotlin
 dependencies {
     implementation(project(":vaxcer-data"))
-    runtimeOnly("org.postgresql:r2dbc-postgresql:1.1.3.RELEASE")   // 또는 아래 중 하나
+    runtimeOnly("org.postgresql:r2dbc-postgresql:1.1.3.RELEASE")   // Or use one of the following drivers.
     // runtimeOnly("io.asyncer:r2dbc-mysql:1.4.3")
     // runtimeOnly("org.mariadb:r2dbc-mariadb:1.4.2")
 }
@@ -23,7 +23,7 @@ dependencies {
 
 ```toml
 [vaxcer.data.datasource]
-url = "r2dbc:postgresql://localhost:5432/app"    # jdbc:postgresql://... 도 된다
+url = "r2dbc:postgresql://localhost:5432/app"    # A jdbc:postgresql://... URL also works.
 username = "app"
 password = "${DB_PASSWORD}"
 
@@ -67,11 +67,11 @@ class UserRepository(private val db: DatabaseClient) {
 ```kotlin
 val updated: Long = db.sql("update users set email = :email where id = :id")
     .bind("id", id).bindNullable("email", email)
-    .execute()                                       // 영향받은 행 수
+    .execute()                                       // Number of affected rows
 
 val id: Long = db.sql("insert into users(user_name) values (:name)")
     .bind("name", name)
-    .executeReturningKey("id", Long::class)          // 생성된 키
+    .executeReturningKey("id", Long::class)          // Generated key
 ```
 
 ## 트랜잭션
