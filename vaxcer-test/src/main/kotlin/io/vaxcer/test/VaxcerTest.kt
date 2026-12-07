@@ -114,7 +114,7 @@ public class VaxcerExtension : BeforeAllCallback, ParameterResolver {
         val key = Key(
             annotation.application,
             annotation.properties.sorted(),
-            annotation.profiles.sorted(),
+            annotation.profiles.toList(),
             annotation.configurer,
         )
         val store = context.root.getStore(NAMESPACE)
