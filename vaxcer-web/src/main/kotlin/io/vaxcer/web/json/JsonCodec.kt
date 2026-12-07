@@ -8,9 +8,9 @@ import tools.jackson.module.kotlin.KotlinModule
 import java.lang.reflect.Type
 import java.util.concurrent.ConcurrentHashMap
 
-/** 요청/응답 본문의 JSON 변환. 같은 타입의 Vaxel을 등록하면 기본 구현(Jackson)을 대체한다. */
+/** Encodes and decodes JSON request and response bodies. Register a [JsonCodec] Vaxel to replace the default Jackson codec. */
 public interface JsonCodec {
-    /** 형식이 잘못된 입력이면 [BindingException]. */
+    /** Throws [BindingException] for malformed input. */
     public fun read(bytes: ByteArray, type: Type): Any?
 
     public fun write(value: Any?): ByteArray
@@ -35,7 +35,7 @@ public class JacksonJsonCodec(private val mapper: JsonMapper) : JsonCodec {
             mapper.readValue(bytes, javaType)
         } catch (e: JacksonException) {
             val path = e.path.joinToString(".") { it.propertyName ?: "[${it.index}]" }.replace(".[", "[")
-            val reason = if (path.isEmpty()) "요청 본문 JSON 형식이 잘못되었습니다" else "요청 본문의 '$path' 값이 없거나 잘못되었습니다"
+            val reason = if (path.isEmpty()) "Invalid JSON in request body" else "Missing or invalid value at '$path' in request body"
             throw BindingException(reason, e)
         }
     }
@@ -43,7 +43,7 @@ public class JacksonJsonCodec(private val mapper: JsonMapper) : JsonCodec {
     override fun write(value: Any?): ByteArray = mapper.writeValueAsBytes(value)
 }
 
-/** 프레임워크 기본 JsonMapper. Kotlin 모듈이 등록되어 있다. java.time 은 Jackson 3 에 내장되어 있다. */
+/** Default JsonMapper with the Kotlin module. Jackson 3 includes java.time support. */
 public fun defaultJsonMapper(): JsonMapper =
     JsonMapper.builder()
         .addModule(KotlinModule.Builder().build())

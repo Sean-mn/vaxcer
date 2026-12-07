@@ -9,7 +9,7 @@ import kotlin.test.assertFalse
 
 class HttpHeaderTest {
     @Test
-    fun `enum과 문자열로 같은 헤더 값을 읽고 쓴다`() {
+    fun `reads and writes the same header using enum and string names`() {
         val headers = HttpHeaders()
         headers[HttpHeader.SET_COOKIE] = "first=1"
         headers.add("set-cookie", "second=2")
@@ -21,7 +21,7 @@ class HttpHeaderTest {
     }
 
     @Test
-    fun `헤더 바인딩은 enum과 사용자 이름 및 추론한 이름을 구분한다`() {
+    fun `distinguishes enum header names from explicit and inferred strings`() {
         assertEquals("Authorization", RequestHeader(header = HttpHeader.AUTHORIZATION).resolveName { error("unused") })
         assertEquals("X-Tenant", RequestHeader("X-Tenant").resolveName { error("unused") })
         assertEquals("x-request-id", RequestHeader().resolveName { "x-request-id" })

@@ -9,17 +9,17 @@ import io.vaxcer.web.routing.InvalidPathException
 import io.vaxcer.web.validation.ValidationException
 import org.slf4j.LoggerFactory
 
-/** 처리되지 않은 예외를 응답으로 바꾼다. 같은 타입의 Vaxel을 등록하면 기본 구현을 대체한다. */
+/** Converts unhandled exceptions into responses. Register an [ErrorHandler] Vaxel to replace the default. */
 public fun interface ErrorHandler {
     public suspend fun handle(request: HttpRequest, error: Throwable): HttpResponse
 }
 
 /**
- * 기본 에러 응답:
+ * Default error response:
  * `{"status":404,"error":"Not Found","message":"...","path":"/users/1"}`
- * 검증 실패면 `"errors":[{"field":"name","message":"..."}]` 가 추가된다.
+ * Validation failures also include `"errors":[{"field":"name","message":"..."}]`.
  *
- * 5xx 의 원인 메시지는 응답에 넣지 않고 로그로만 남긴다.
+ * The cause of a 5xx error is recorded only in the log.
  */
 public class DefaultErrorHandler(private val codec: JsonCodec) : ErrorHandler {
 
@@ -30,9 +30,9 @@ public class DefaultErrorHandler(private val codec: JsonCodec) : ErrorHandler {
             else -> HttpStatus.INTERNAL_SERVER_ERROR to null
         }
         if (status.code >= 500) {
-            log.error("요청 처리 실패: {} {}", request.method, request.path, error)
+            log.error("Request failed: {} {}", request.method, request.path, error)
         } else {
-            log.debug("요청 처리 실패 ({}): {} {}: {}", status.code, request.method, request.path, error.message)
+            log.debug("Request failed ({}): {} {}: {}", status.code, request.method, request.path, error.message)
         }
 
         val body = LinkedHashMap<String, Any>()

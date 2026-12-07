@@ -4,7 +4,7 @@ import io.vaxcer.web.http.HttpMethod
 import io.vaxcer.web.http.HttpStatus
 
 /**
- * 던지면 [status] 로 응답한다. [reason] 은 응답 본문의 message 로 클라이언트에 그대로 노출된다.
+ * Returns [status] when thrown. The response exposes [reason] to the client in the message field.
  */
 public open class ResponseStatusException(
     public val status: HttpStatus,
@@ -12,7 +12,7 @@ public open class ResponseStatusException(
     cause: Throwable? = null,
 ) : RuntimeException(reason ?: status.toString(), cause)
 
-/** 요청 값을 핸들러 파라미터로 바꿀 수 없을 때 (400). */
+/** A request value could not be bound to a handler parameter (400). */
 public class BindingException(reason: String, cause: Throwable? = null) :
     ResponseStatusException(HttpStatus.BAD_REQUEST, reason, cause)
 

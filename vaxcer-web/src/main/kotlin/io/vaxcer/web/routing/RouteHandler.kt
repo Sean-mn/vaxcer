@@ -3,15 +3,15 @@ package io.vaxcer.web.routing
 import io.vaxcer.web.http.HttpRequest
 import io.vaxcer.web.http.HttpResponse
 
-/** 라우터에 등록되는 가장 낮은 수준의 핸들러. 어노테이션 컨트롤러도 결국 이것으로 변환된다. */
+/** A handler registered with the router. Annotated controller methods are converted into this form. */
 public fun interface RouteHandler {
     public suspend fun handle(request: HttpRequest): HttpResponse
 
-    /** true 면 전송 계층이 본문을 모으지 않고 [HttpRequest.bodyStream] 으로 흘려준다. */
+    /** When true, the transport exposes the body through [HttpRequest.bodyStream] as chunks arrive. */
     public val streamingBody: Boolean get() = false
 
     public companion object {
-        /** 본문을 스트리밍으로 받는 핸들러. */
+        /** A handler that accepts a streaming request body. */
         public fun streaming(handler: suspend (HttpRequest) -> HttpResponse): RouteHandler = object : RouteHandler {
             override val streamingBody: Boolean get() = true
             override suspend fun handle(request: HttpRequest): HttpResponse = handler(request)

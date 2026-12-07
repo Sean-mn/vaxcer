@@ -1,7 +1,7 @@
 package io.vaxcer.web.http
 
 /**
- * 상태 코드와 헤더를 직접 정하고 싶을 때 핸들러가 반환한다. 본문은 일반 반환값과 같은 규칙으로 직렬화된다.
+ * A handler can return this type to set the status and headers. The body follows the usual serialization rules.
  */
 public class ResponseEntity<out T>(
     public val body: T?,

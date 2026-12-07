@@ -15,7 +15,7 @@ public class MatricModule : VaxcerModule {
         val env = container.environment
         if (env.property<Boolean>("vaxcer.metrics.enabled") != true) return
 
-        // 앱마다 하나를 소유한다. 앱을 재시작해도 JVM 수집기나 사용자 지표가 겹치지 않는다.
+        // Give each application its own registry so restarts do not register JVM collectors or custom metrics twice.
         val registry = PrometheusRegistry()
         container.registerInstance("prometheusRegistry", registry)
         container.register(VaxelDefinition("vaxcerMetrics", VaxcerMetrics::class) {

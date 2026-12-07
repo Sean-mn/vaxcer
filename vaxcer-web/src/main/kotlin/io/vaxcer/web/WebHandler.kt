@@ -17,10 +17,10 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
 /**
- * 요청 하나를 응답 하나로 바꾸는 진입점. 전송 계층은 바이트와 [HttpRequest]/[HttpResponse] 변환만 하고
- * 필터, 라우팅, 핸들러 실행, 에러 처리는 모두 여기서 한다. 네트워크 없이 테스트할 때도 이것을 직접 부른다.
+ * Converts a request into a response. The transport converts between bytes and [HttpRequest]/[HttpResponse].
+ * This handler runs filters, matches routes, invokes handlers, and handles errors. Tests can call it without a network connection.
  *
- * 처리 순서: 필터 체인 → 라우팅 → 핸들러. 핸들러 쪽 예외는 필터에 돌아가기 전에 응답으로 바뀐다.
+ * Filters run before routing and handler invocation. Handler exceptions become responses before control returns to the filters.
  */
 public class WebHandler(
     public val router: Router,
@@ -34,13 +34,13 @@ public class WebHandler(
     private val filters: Array<WebFilter> = filters.toTypedArray()
 
     /**
-     * 이 요청의 본문을 모으지 않고 흘려보내야 하는지. 전송 계층이 요청 헤더를 받은 시점에 부른다.
-     * 필터는 이 판단에 관여하지 않는다.
+     * Returns whether the transport should stream the body. The transport calls this when it receives the request headers.
+     * Filters do not participate in this decision.
      */
     public fun acceptsStreamingBody(method: HttpMethod, path: String): Boolean = try {
         (router.match(method, path) as? RouteMatch.Found)?.route?.handler?.streamingBody == true
     } catch (_: RuntimeException) {
-        false // 잘못된 경로는 일반 요청처럼 처리해서 400 을 돌려준다
+        false // Use the buffered request path to return 400 for a malformed path.
     }
 
     public suspend fun handle(request: HttpRequest): HttpResponse =
@@ -75,9 +75,9 @@ public class WebHandler(
         private val delegate: HttpRequest,
         override val pathVariables: Map<String, String>,
     ) : HttpRequest by delegate {
-        // 위임은 기본 구현이 있는 멤버도 delegate 로 보내므로, pathVariables 를 읽는 멤버는 직접 구현한다.
+        // Delegation also forwards default implementations, so override members that read pathVariables.
         override fun pathVariable(name: String): String =
-            pathVariables[name] ?: throw IllegalArgumentException("경로 변수가 없습니다: $name")
+            pathVariables[name] ?: throw IllegalArgumentException("Missing path variable: $name")
 
         override fun toString(): String = delegate.toString()
     }

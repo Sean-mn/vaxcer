@@ -6,10 +6,10 @@ import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
 
 /**
- * 경로 세그먼트용 퍼센트 디코더.
+ * Decodes percent-encoded path segments.
  *
- * URLDecoder 와 달리 '+' 를 공백으로 바꾸지 않는다. 경로는 세그먼트로 나눈 뒤 디코딩하므로
- * `%2F` 가 경로 구분자로 해석되지 않는다.
+ * A plus sign stays literal. Decoding each segment after splitting the path
+ * preserves an encoded slash (`%2F`) inside a segment.
  */
 internal object PathDecoder {
     fun decode(segment: String): String {
@@ -19,10 +19,10 @@ internal object PathDecoder {
         while (i < segment.length) {
             val c = segment[i]
             if (c == '%') {
-                if (i + 2 >= segment.length) throw InvalidPathException("잘못된 퍼센트 인코딩: '$segment'")
+                if (i + 2 >= segment.length) throw InvalidPathException("Invalid percent encoding in path segment '$segment'")
                 val hi = Character.digit(segment[i + 1], 16)
                 val lo = Character.digit(segment[i + 2], 16)
-                if (hi < 0 || lo < 0) throw InvalidPathException("잘못된 퍼센트 인코딩: '$segment'")
+                if (hi < 0 || lo < 0) throw InvalidPathException("Invalid percent encoding in path segment '$segment'")
                 out.write((hi shl 4) or lo)
                 i += 3
             } else {
@@ -36,10 +36,10 @@ internal object PathDecoder {
         return try {
             decoder.decode(ByteBuffer.wrap(out.toByteArray())).toString()
         } catch (e: CharacterCodingException) {
-            throw InvalidPathException("UTF-8 이 아닌 경로: '$segment'")
+            throw InvalidPathException("Invalid UTF-8 in path segment '$segment'")
         }
     }
 }
 
-/** 요청 경로를 해석할 수 없을 때. 전송 계층은 400 으로 응답한다. */
+/** A malformed request path. The transport returns 400. */
 public class InvalidPathException(message: String) : IllegalArgumentException(message)

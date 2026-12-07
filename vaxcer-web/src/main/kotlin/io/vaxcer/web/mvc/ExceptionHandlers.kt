@@ -24,7 +24,7 @@ import kotlin.reflect.full.isSubclassOf
 import kotlin.reflect.full.memberFunctions
 import kotlin.reflect.jvm.isAccessible
 
-/** `@ExceptionHandler` 메서드 하나. */
+/** A single `@ExceptionHandler` method. */
 internal class ExceptionHandlerMethod(target: Any, function: KFunction<*>, codec: JsonCodec, invokers: GeneratedInvokers = GeneratedInvokers.EMPTY) {
     private val description = "${target::class.simpleName}.${function.name}()"
     val exceptionTypes: List<Class<out Throwable>>
@@ -43,13 +43,13 @@ internal class ExceptionHandlerMethod(target: Any, function: KFunction<*>, codec
             @Suppress("UNCHECKED_CAST")
             listOfNotNull((exceptionParameter?.type?.classifier as? KClass<out Throwable>)?.java)
         }
-        check(exceptionTypes.isNotEmpty()) { "$description: 처리할 예외 타입을 @ExceptionHandler(...) 나 예외 파라미터로 지정하세요" }
+        check(exceptionTypes.isNotEmpty()) { "$description: declare an exception type in @ExceptionHandler or as a method parameter" }
 
         exceptionParameter?.let { parameter ->
             val parameterType = (parameter.type.classifier as KClass<*>).java
             val incompatible = exceptionTypes.filterNot { parameterType.isAssignableFrom(it) }
             check(incompatible.isEmpty()) {
-                "$description: 파라미터 타입 ${parameterType.simpleName} 으로 ${incompatible.joinToString { it.simpleName }} 를 받을 수 없습니다"
+                "$description: parameter type ${parameterType.simpleName} cannot accept ${incompatible.joinToString { it.simpleName }}"
             }
         }
 
@@ -61,7 +61,7 @@ internal class ExceptionHandlerMethod(target: Any, function: KFunction<*>, codec
                 type == HttpHeaders::class -> { request, _ -> request.headers }
                 type == RequestContext::class -> { _, _ -> currentRequestContext() }
                 else -> throw IllegalStateException(
-                    "$description: 파라미터 '${parameter.name}' 에 넣을 값을 알 수 없습니다. 예외, HttpRequest, HttpHeaders, RequestContext 만 받을 수 있습니다",
+                    "$description: cannot bind parameter '${parameter.name}'. Expected an exception, HttpRequest, HttpHeaders, or RequestContext",
                 )
             }
         }.toTypedArray()
@@ -90,10 +90,10 @@ internal class ExceptionHandlerMethod(target: Any, function: KFunction<*>, codec
 }
 
 /**
- * 예외 타입에 가장 가까운 핸들러를 고른다. 결과는 예외 클래스별로 캐시한다.
+ * Selects the closest matching exception handler and caches the result per exception class.
  *
- * [ResponseStatusException] (404, 405, 400 바인딩/검증 실패 등) 은 그 계열 타입을 직접 선언한 핸들러만 처리한다.
- * `RuntimeException` 이나 `Exception` 같은 넓은 핸들러가 프레임워크의 4xx 응답을 500 으로 덮어쓰지 않게 하기 위해서다.
+ * Only handlers that declare [ResponseStatusException] or one of its subtypes handle framework HTTP errors such as 404, 405, and binding or validation failures.
+ * This prevents broad `RuntimeException` or `Exception` handlers from turning framework 4xx responses into 500 responses.
  */
 internal class ExceptionHandlerResolver(private val methods: List<ExceptionHandlerMethod>, scope: String) {
     private val cache = ConcurrentHashMap<Class<*>, Any>()
@@ -103,7 +103,7 @@ internal class ExceptionHandlerResolver(private val methods: List<ExceptionHandl
         for (method in methods) {
             for (type in method.exceptionTypes) {
                 val previous = seen.put(type, method)
-                check(previous == null) { "$scope: ${type.simpleName} 의 @ExceptionHandler 가 둘입니다 ($previous, $method)" }
+                check(previous == null) { "$scope: duplicate @ExceptionHandler for ${type.simpleName} ($previous, $method)" }
             }
         }
     }
@@ -133,7 +133,7 @@ internal class ExceptionHandlerResolver(private val methods: List<ExceptionHandl
         return best
     }
 
-    /** 클래스 계층에서 몇 단계 위인지. 인터페이스는 클래스보다 멀게 친다. */
+    /** Counts superclass hops. Interfaces rank below classes. */
     private fun distance(type: Class<*>, declared: Class<*>): Int {
         if (declared.isInterface) return 10_000
         var current: Class<*>? = type
@@ -150,7 +150,7 @@ internal class ExceptionHandlerResolver(private val methods: List<ExceptionHandl
     }
 }
 
-/** `@ControllerAdvice` 핸들러를 먼저 찾고, 없으면 [fallback] 에 넘긴다. */
+/** Tries the `@ControllerAdvice` handlers, then passes unmatched exceptions to [fallback]. */
 internal class AdviceErrorHandler(
     private val resolver: ExceptionHandlerResolver,
     private val fallback: ErrorHandler,

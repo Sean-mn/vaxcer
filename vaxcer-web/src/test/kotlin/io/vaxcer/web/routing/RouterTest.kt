@@ -16,7 +16,7 @@ class RouterTest {
     private val ok = RouteHandler { HttpResponse.ok("") }
 
     @Test
-    fun `정적 경로와 경로 변수를 매칭한다`() {
+    fun `matches literal paths and path variables`() {
         val router = Router()
         val users = router.add(GET, "/users", ok)
         val user = router.add(GET, "/users/{id}", ok)
@@ -28,7 +28,7 @@ class RouterTest {
     }
 
     @Test
-    fun `정적 세그먼트가 경로 변수보다 우선한다`() {
+    fun `prefers literal segments over path variables`() {
         val router = Router()
         val me = router.add(GET, "/users/me", ok)
         router.add(GET, "/users/{id}", ok)
@@ -37,7 +37,7 @@ class RouterTest {
     }
 
     @Test
-    fun `정적 경로가 막다른 길이면 경로 변수로 되돌아간다`() {
+    fun `backtracks to a variable when the literal branch has no match`() {
         val router = Router()
         router.add(GET, "/files/static/meta", ok)
         val byName = router.add(GET, "/files/{name}/raw", ok)
@@ -48,7 +48,7 @@ class RouterTest {
     }
 
     @Test
-    fun `여러 경로 변수를 순서대로 채운다`() {
+    fun `binds multiple path variables in order`() {
         val router = Router()
         router.add(GET, "/users/{userId}/posts/{postId}", ok)
 
@@ -57,7 +57,7 @@ class RouterTest {
     }
 
     @Test
-    fun `경로가 있지만 메서드가 없으면 405 와 허용 메서드를 돌려준다`() {
+    fun `returns 405 and the allowed methods when the path matches`() {
         val router = Router()
         router.add(GET, "/users/me", ok)
         router.add(PUT, "/users/me", ok)
@@ -68,7 +68,7 @@ class RouterTest {
     }
 
     @Test
-    fun `경로가 없으면 404`() {
+    fun `returns 404 for an unknown path`() {
         val router = Router()
         router.add(GET, "/users/{id}", ok)
 
@@ -77,7 +77,7 @@ class RouterTest {
     }
 
     @Test
-    fun `HEAD 는 GET 핸들러로 처리한다`() {
+    fun `falls back to GET for HEAD requests`() {
         val router = Router()
         val get = router.add(GET, "/users", ok)
 
@@ -85,17 +85,17 @@ class RouterTest {
     }
 
     @Test
-    fun `경로 변수는 디코딩하고 인코딩된 슬래시를 구분자로 보지 않는다`() {
+    fun `decodes path variables and keeps encoded slashes in a segment`() {
         val router = Router()
         router.add(GET, "/files/{name}", ok)
 
         val found = assertIs<RouteMatch.Found>(router.match(GET, "/files/a%2Fb%20c+d"))
         assertEquals("a/b c+d", found.pathVariables["name"])
-        assertEquals(mapOf("name" to "한글"), assertIs<RouteMatch.Found>(router.match(GET, "/files/%ED%95%9C%EA%B8%80")).pathVariables)
+        assertEquals(mapOf("name" to "\uD55C\uAE00"), assertIs<RouteMatch.Found>(router.match(GET, "/files/%ED%95%9C%EA%B8%80")).pathVariables)
     }
 
     @Test
-    fun `잘못된 퍼센트 인코딩은 InvalidPathException`() {
+    fun `rejects invalid percent encoding with InvalidPathException`() {
         val router = Router()
         router.add(GET, "/files/{name}", ok)
 
@@ -104,7 +104,7 @@ class RouterTest {
     }
 
     @Test
-    fun `끝 슬래시와 빈 세그먼트는 무시한다`() {
+    fun `ignores trailing slashes and empty segments`() {
         val router = Router()
         router.add(GET, "/users", ok)
 
@@ -113,7 +113,7 @@ class RouterTest {
     }
 
     @Test
-    fun `중복 등록과 이름이 다른 경로 변수 충돌은 시작 시점에 실패한다`() {
+    fun `rejects duplicate routes and conflicting variable names at startup`() {
         val router = Router()
         router.add(GET, "/users/{id}", ok)
 
@@ -122,7 +122,7 @@ class RouterTest {
     }
 
     @Test
-    fun `잘못된 패턴은 거부한다`() {
+    fun `rejects invalid patterns`() {
         assertFailsWith<IllegalArgumentException> { PathPattern.parse("users") }
         assertFailsWith<IllegalArgumentException> { PathPattern.parse("/users/a{id}") }
         assertFailsWith<IllegalArgumentException> { PathPattern.parse("/users/{1id}") }
@@ -130,7 +130,7 @@ class RouterTest {
     }
 
     @Test
-    fun `DSL prefix 는 경로를 이어 붙인다`() {
+    fun `joins paths with the DSL prefix`() {
         val router = Router().routes {
             prefix("/api") {
                 prefix("v1/") {

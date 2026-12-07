@@ -2,7 +2,7 @@ package io.vaxcer.web.http
 
 public class HttpStatus(public val code: Int, public val reason: String) {
     init {
-        require(code in 100..599) { "잘못된 HTTP 상태 코드: $code" }
+        require(code in 100..599) { "Invalid HTTP status code: $code" }
     }
 
     public val isError: Boolean get() = code >= 400

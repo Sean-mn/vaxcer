@@ -1,6 +1,6 @@
 package io.vaxcer.web.http
 
-/** 어노테이션에서 사용할 수 있는 HTTP 상태. [httpStatus]로 응답 객체에도 사용할 수 있다. */
+/** An HTTP status for use in annotations. Use [httpStatus] to pass the same status to a response object. */
 public enum class StandardHttpStatus(private val value: HttpStatus?) {
     CONTINUE(100, "Continue"),
     SWITCHING_PROTOCOLS(101, "Switching Protocols"),
@@ -62,13 +62,13 @@ public enum class StandardHttpStatus(private val value: HttpStatus?) {
     LOOP_DETECTED(508, "Loop Detected"),
     NETWORK_AUTHENTICATION_REQUIRED(511, "Network Authentication Required"),
 
-    /** `@ResponseStatus`에서 숫자로 지정한 코드를 사용한다. */
+    /** Uses the numeric code in `@ResponseStatus`. */
     FROM_CODE(null);
 
     private constructor(code: Int, reason: String) : this(HttpStatus(code, reason))
 
     public val httpStatus: HttpStatus
-        get() = requireNotNull(value) { "FROM_CODE는 @ResponseStatus의 숫자 코드와 함께 사용하세요" }
+        get() = requireNotNull(value) { "FROM_CODE requires a numeric code in @ResponseStatus" }
 
     internal companion object {
         private val byCode = entries.mapNotNull { it.value }.associateBy { it.code }

@@ -7,16 +7,16 @@ import kotlin.reflect.KFunction
 import kotlin.reflect.full.findAnnotation
 
 /**
- * 컨트롤러 핸들러 호출을 감싼다. [WebFilter][io.vaxcer.web.filter.WebFilter] 와 달리 라우팅 뒤에 실행되어
- * 어떤 핸들러가 불리는지([HandlerInfo]) 안다. 핸들러의 어노테이션을 보고 인증 같은 처리를 할 때 쓴다.
- * Vaxel로 등록하면 자동으로 적용되고, 순서는 `@Order` 나 `Ordered` 로 정한다.
+ * Wraps controller handler invocation. It runs after routing, when [HandlerInfo] identifies the handler.
+ * Use the handler's annotations to apply policies such as authorization. Use [WebFilter][io.vaxcer.web.filter.WebFilter] for processing before routing.
+ * Register interceptors as Vaxels and set their order using `@Order` or `Ordered`.
  *
- * 람다 DSL 라우트에는 적용되지 않는다.
+ * Interceptors apply only to controller routes. Lambda DSL routes bypass them.
  */
 public fun interface HandlerInterceptor {
     public suspend fun intercept(request: HttpRequest, handler: HandlerInfo, chain: HandlerChain): HttpResponse
 
-    /** 시작 시점에 핸들러마다 한 번 호출된다. false 면 그 핸들러에는 이 인터셉터를 아예 넣지 않는다. */
+    /** Runs once per handler during startup. Return false to exclude that handler. */
     public fun appliesTo(handler: HandlerInfo): Boolean = true
 }
 
@@ -31,7 +31,7 @@ public class HandlerInfo internal constructor(
 ) {
     public val controllerType: KClass<*> get() = controller::class
 
-    /** 메서드에 없으면 클래스에서 찾는다. */
+    /** Looks for the annotation on the method first, then its declaring class. */
     public inline fun <reified A : Annotation> findAnnotation(): A? =
         function.findAnnotation<A>() ?: controllerType.findAnnotation<A>()
 

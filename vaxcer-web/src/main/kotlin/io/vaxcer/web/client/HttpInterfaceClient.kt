@@ -27,39 +27,39 @@ import kotlin.reflect.jvm.javaMethod
 import kotlin.reflect.jvm.javaType
 
 /**
- * 인터페이스로 선언하는 HTTP 클라이언트. 컨트롤러와 같은 어노테이션을 쓴다. 스캔 패키지 안에 있으면 Vaxel로 등록된다.
+ * Declares an HTTP client interface using controller annotations. Interfaces in scanned packages are registered as Vaxels.
  *
  * ```
  * @HttpClient(url = "\${services.user.url}")
  * interface UserClient {
  *     @GetMapping("/users/{id}")
- *     suspend fun find(@PathVariable id: Long): User?          // 404 면 null
+ *     suspend fun find(@PathVariable id: Long): User?          // Returns null on 404.
  *
  *     @PostMapping("/users")
  *     suspend fun create(@RequestBody request: CreateUser): User
  * }
  * ```
  *
- * 모든 메서드는 suspend 여야 한다. 반환 타입:
- * - 일반 타입: 2xx 가 아니면 [WebClientResponseException]
- * - nullable 타입: 404 면 null
- * - `Unit`: 본문을 버린다
- * - [ClientResponse]: 상태 코드와 상관없이 응답 그대로
+ * Declare all methods as suspend functions. The return type determines how the response is handled:
+ * - A non-null value requires a 2xx status. Other statuses raise [WebClientResponseException].
+ * - A nullable value returns null on 404.
+ * - `Unit` discards the response body.
+ * - [ClientResponse] returns the full response for any status.
  */
 @Target(AnnotationTarget.CLASS)
 @Retention(AnnotationRetention.RUNTIME)
 @MustBeDocumented
 public annotation class HttpClient(
-    /** 기본 URL. `${설정키}` 를 쓸 수 있다. */
+    /** Base URL. Supports property placeholders such as `${services.user.url}`. */
     val url: String,
-    /** Vaxel 이름. 비우면 인터페이스 이름 (첫 글자 소문자). */
+    /** Vaxel name. Defaults to the interface name with a lowercase first letter. */
     val name: String = "",
 )
 
 public object HttpInterfaceClients {
-    /** [type] 인터페이스의 구현을 만든다. 잘못 선언된 메서드가 있으면 여기서 실패한다. */
+    /** Implements the [type] interface. Invalid method declarations fail during creation. */
     public fun <T : Any> create(type: KClass<T>, client: WebClient): T {
-        require(type.java.isInterface) { "${type.qualifiedName} 은 인터페이스가 아닙니다" }
+        require(type.java.isInterface) { "${type.qualifiedName} is not an interface" }
         val prefix = type.findAnnotation<RequestMapping>()?.path.orEmpty()
         val calls = type.members.filterIsInstance<KFunction<*>>()
             .filter { it.javaMethod?.declaringClass?.isInterface == true && it.javaMethod?.declaringClass != Any::class.java }
@@ -87,7 +87,7 @@ public object HttpInterfaceClients {
             @Suppress("UNCHECKED_CAST")
             val continuation = arguments.last() as Continuation<Any?>
             val values = arguments.copyOfRange(0, arguments.size - 1)
-            // suspend 함수의 프록시: 마지막 인자인 Continuation 으로 코루틴을 이어서 실행한다
+            // Resume the suspend function using its last argument, the continuation.
             val block: suspend () -> Any? = { call.execute(client, values) }
             return block.startCoroutineUninterceptedOrReturn(continuation)
         }
@@ -113,7 +113,7 @@ public object HttpInterfaceClients {
             var resolvedPath = path
             args.forEachIndexed { i, arg ->
                 if (arg is Arg.Path) {
-                    val value = requireNotNull(values[i]) { "경로 변수 {${arg.name}} 는 null 일 수 없습니다" }
+                    val value = requireNotNull(values[i]) { "Path variable {${arg.name}} cannot be null" }
                     resolvedPath = resolvedPath.replace("{${arg.name}}", WebClient.encodePath(value.toString()))
                 }
             }
@@ -139,17 +139,17 @@ public object HttpInterfaceClients {
             fun of(type: KClass<*>, function: KFunction<*>, prefix: String): MethodCall {
                 val where = "${type.simpleName}.${function.name}"
                 require(function.isSuspend) {
-                    "$where: @HttpClient 의 메서드는 suspend 여야 합니다. 일반 함수는 응답을 기다리는 동안 스레드를 막습니다"
+                    "$where: @HttpClient methods must be suspend functions to avoid blocking a thread while waiting for the response"
                 }
                 val (method, path) = mapping(function) ?: throw IllegalArgumentException(
-                    "$where: @GetMapping, @PostMapping 같은 매핑 어노테이션이 없습니다",
+                    "$where: missing a mapping annotation such as @GetMapping or @PostMapping",
                 )
                 val fullPath = joinPath(prefix, path)
                 val args = function.parameters.filter { it.kind == KParameter.Kind.VALUE }.map { argument(where, it) }
-                require(args.count { it == Arg.Body } <= 1) { "$where: @RequestBody 는 하나만 쓸 수 있습니다" }
+                require(args.count { it == Arg.Body } <= 1) { "$where: only one @RequestBody parameter is allowed" }
                 val declared = Regex("\\{([^}]+)}").findAll(fullPath).map { it.groupValues[1] }.toSet()
                 val bound = args.filterIsInstance<Arg.Path>().map { it.name }.toSet()
-                require(declared == bound) { "$where: 경로 '$fullPath' 의 변수 $declared 와 @PathVariable $bound 가 맞지 않습니다" }
+                require(declared == bound) { "$where: variables $declared in path '$fullPath' do not match @PathVariable parameters $bound" }
 
                 val returns = function.returnType
                 val classifier = returns.classifier
@@ -170,7 +170,7 @@ public object HttpInterfaceClients {
                 function.findAnnotation<DeleteMapping>()?.let { return HttpMethod.DELETE to it.path }
                 function.findAnnotation<RequestMapping>()?.let { mapping ->
                     val method = mapping.resolveMethods { throw IllegalArgumentException("${function.name}: $it") }.singleOrNull()
-                        ?: throw IllegalArgumentException("${function.name}: @RequestMapping 에는 메서드를 하나만 지정하세요")
+                        ?: throw IllegalArgumentException("${function.name}: specify exactly one HTTP method in @RequestMapping")
                     return method to mapping.path
                 }
                 return null
@@ -183,7 +183,7 @@ public object HttpInterfaceClients {
                 parameter.findAnnotation<RequestHeader>()?.let { return Arg.Header(it.resolveName { name }) }
                 parameter.findAnnotation<RequestBody>()?.let { return Arg.Body }
                 throw IllegalArgumentException(
-                    "$where: 파라미터 '$name' 에 @PathVariable, @RequestParam, @RequestHeader, @RequestBody 중 하나를 붙이세요",
+                    "$where: annotate parameter '$name' with @PathVariable, @RequestParam, @RequestHeader, or @RequestBody",
                 )
             }
 

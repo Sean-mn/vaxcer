@@ -4,11 +4,11 @@ import io.vaxcer.web.http.HttpRequest
 import io.vaxcer.web.http.HttpResponse
 
 /**
- * 모든 요청을 감싸는 필터. 라우팅 전에 실행되므로 404, 405 응답도 지나간다.
- * Vaxel로 등록하면 자동으로 적용되고, 순서는 `@Order` 나 `Ordered` 로 정한다(작을수록 바깥).
+ * Wraps every request before routing, including requests that return 404 or 405.
+ * Vaxels are applied automatically in `@Order` or `Ordered` order, with lower values on the outside.
  *
- * 핸들러와 필터 안쪽에서 던진 예외는 이미 응답으로 바뀌어 [FilterChain.proceed] 가 돌려준다.
- * 필터 자신이 던진 예외도 에러 응답으로 바뀐다.
+ * [FilterChain.proceed] returns a response for exceptions thrown by a handler or a downstream filter.
+ * Exceptions thrown by this filter also become error responses.
  *
  * ```
  * @Component

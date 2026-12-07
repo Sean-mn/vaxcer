@@ -1,6 +1,6 @@
 package io.vaxcer.web.http
 
-/** 대소문자를 구분하지 않는 HTTP 헤더 모음. 같은 이름의 값을 여러 개 가질 수 있다. */
+/** Case-insensitive HTTP headers. A name can have multiple values. */
 public class HttpHeaders private constructor(
     private val entries: MutableMap<String, MutableList<String>>,
     private val originalNames: MutableMap<String, String>,
@@ -16,7 +16,7 @@ public class HttpHeaders private constructor(
     public operator fun contains(name: String): Boolean = key(name) in entries
     public operator fun contains(header: HttpHeader): Boolean = contains(header.fieldName)
 
-    /** 기존 값을 지우고 [value] 하나로 바꾼다. */
+    /** Replaces all existing values with [value]. */
     public operator fun set(name: String, value: String) {
         entries[key(name)] = mutableListOf(value)
         originalNames[key(name)] = name

@@ -5,8 +5,8 @@ import jakarta.validation.Validation
 import jakarta.validation.Validator
 
 /**
- * Jakarta Validation 기반 [BodyValidator].
- * 이 클래스는 jakarta.validation 이 클래스패스에 있을 때만 로드해야 한다.
+ * [BodyValidator] backed by Jakarta Validation.
+ * Load this class only when jakarta.validation is on the classpath.
  */
 public class JakartaBodyValidator(private val validator: Validator) : BodyValidator {
 
@@ -17,8 +17,8 @@ public class JakartaBodyValidator(private val validator: Validator) : BodyValida
 
     public companion object {
         /**
-         * 기본 Validator 를 만든다. Expression Language 구현이 없으면 hibernate-validator 의
-         * ParameterMessageInterpolator 를 써서 EL 의존성 없이도 동작하게 한다.
+         * Creates the default Validator. If no Expression Language implementation is available, Hibernate Validator's
+         * ParameterMessageInterpolator provides message interpolation without an EL dependency.
          */
         public fun createDefault(): JakartaBodyValidator {
             val configuration = Validation.byDefaultProvider().configure()

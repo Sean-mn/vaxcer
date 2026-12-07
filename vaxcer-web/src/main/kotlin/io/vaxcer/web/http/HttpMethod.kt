@@ -6,7 +6,7 @@ public enum class HttpMethod {
     public companion object {
         private val byName = entries.associateBy { it.name }
 
-        /** 지원하지 않는 메서드면 null. */
+        /** Returns null for an unsupported method. */
         public fun resolve(name: String): HttpMethod? = byName[name.uppercase()]
     }
 }

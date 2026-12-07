@@ -14,17 +14,17 @@ import kotlin.reflect.KClass
 import kotlin.reflect.KType
 
 /**
- * 핸들러 반환값을 응답으로 바꾼다.
+ * Converts a handler return value into an HTTP response.
  *
- * - `HttpResponse`: 그대로
- * - `ResponseEntity`: 상태/헤더를 쓰고 본문은 아래 규칙
- * - `Unit` 이나 null: 본문 없음
- * - `String`: text/plain, `ByteArray`: application/octet-stream, 그 외: JSON
- * - `Flow<T>`: 청크 단위로 스트리밍한다.
- *   - 요소가 [ServerSentEvent] 거나 Accept 가 `text/event-stream` 이면 SSE
- *   - Accept 가 `application/x-ndjson` 이면 줄 단위 JSON
- *   - 요소가 `String` 이면 text/plain, `ByteArray` 면 바이트 그대로
- *   - 그 밖에는 JSON 배열 (`[` 부터 요소마다 바로 보낸다)
+ * - `HttpResponse` is returned directly.
+ * - `ResponseEntity` supplies the status and headers. Its body follows the rules below.
+ * - `Unit` or null produces an empty body.
+ * - `String` uses text/plain, `ByteArray` uses application/octet-stream, and other values use JSON.
+ * - `Flow<T>` streams the response in chunks.
+ *   - [ServerSentEvent] elements or an Accept header containing `text/event-stream` select SSE.
+ *   - An Accept header containing `application/x-ndjson` selects newline-delimited JSON.
+ *   - `String` elements are sent as text/plain and `ByteArray` elements as raw bytes.
+ *   - Other elements are streamed as a JSON array, starting with the opening bracket.
  */
 internal class ReturnValueWriter(
     private val codec: JsonCodec,
@@ -33,7 +33,7 @@ internal class ReturnValueWriter(
 ) {
     private val returnsUnit = returnType.classifier == Unit::class
 
-    /** `Flow<X>` 나 `ResponseEntity<Flow<X>>` 의 X. */
+    /** The element type X in `Flow<X>` or `ResponseEntity<Flow<X>>`. */
     private val elementType: KClass<*>? = run {
         val bodyType = if (returnType.classifier == ResponseEntity::class) {
             returnType.arguments.firstOrNull()?.type
@@ -69,7 +69,7 @@ internal class ReturnValueWriter(
         val (contentType, chunks) = when {
             elementType == ServerSentEvent::class || accept.contains(SSE) -> {
                 headers["Cache-Control"] = "no-cache"
-                headers["X-Accel-Buffering"] = "no" // nginx 가 버퍼링하지 않도록
+                headers["X-Accel-Buffering"] = "no" // Disable nginx response buffering.
                 SSE to source.map { sse(it) }
             }
             accept.contains(NDJSON) -> NDJSON to source.map { codec.write(it) + NEWLINE }

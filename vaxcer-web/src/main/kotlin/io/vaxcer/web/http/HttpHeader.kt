@@ -1,6 +1,6 @@
 package io.vaxcer.web.http
 
-/** 표준 HTTP 헤더 이름. 사용자 정의 헤더는 문자열로 지정한다. */
+/** Standard HTTP header names. Use a string for a custom header. */
 public enum class HttpHeader(private val wireName: String?) {
     ACCEPT(HttpHeaders.ACCEPT),
     ACCEPT_ENCODING("Accept-Encoding"),
@@ -24,9 +24,9 @@ public enum class HttpHeader(private val wireName: String?) {
     VARY("Vary"),
     WWW_AUTHENTICATE("WWW-Authenticate"),
 
-    /** `@RequestHeader`에서 지정한 문자열이나 파라미터 이름을 사용한다. */
+    /** Uses the string or parameter name specified by `@RequestHeader`. */
     PARAMETER_NAME(null);
 
     public val fieldName: String
-        get() = requireNotNull(wireName) { "PARAMETER_NAME은 @RequestHeader에서만 사용할 수 있습니다" }
+        get() = requireNotNull(wireName) { "PARAMETER_NAME is only valid in @RequestHeader" }
 }

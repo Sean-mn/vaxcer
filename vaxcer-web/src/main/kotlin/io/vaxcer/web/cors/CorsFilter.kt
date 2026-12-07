@@ -12,10 +12,10 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 
 public class CorsConfig(
-    /** 정확한 origin(`https://app.example.com`) 이나 `*`. */
+    /** An exact origin such as `https://app.example.com` or the wildcard `*`. */
     public val allowedOrigins: Set<String> = setOf("*"),
     public val allowedMethods: Set<HttpMethod> = setOf(HttpMethod.GET, HttpMethod.HEAD, HttpMethod.POST),
-    /** `*` 면 프리플라이트가 요청한 헤더를 모두 허용한다. */
+    /** The wildcard `*` allows all headers listed in a preflight request. */
     public val allowedHeaders: Set<String> = setOf("*"),
     public val exposedHeaders: Set<String> = emptySet(),
     public val allowCredentials: Boolean = false,
@@ -23,9 +23,9 @@ public class CorsConfig(
 ) {
     init {
         require(!(allowCredentials && "*" in allowedOrigins)) {
-            "allowCredentials 가 true 면 allowedOrigins 에 '*' 를 쓸 수 없습니다. origin 을 명시하세요"
+            "List explicit origins in allowedOrigins when allowCredentials is true. The wildcard '*' is not allowed"
         }
-        require(allowedOrigins.isNotEmpty()) { "allowedOrigins 가 비어 있습니다" }
+        require(allowedOrigins.isNotEmpty()) { "allowedOrigins must contain at least one origin" }
     }
 
     internal val anyOrigin = "*" in allowedOrigins
@@ -34,8 +34,8 @@ public class CorsConfig(
 }
 
 /**
- * CORS 처리 필터. 다른 필터보다 먼저 실행되어 프리플라이트(OPTIONS) 요청에 라우팅 없이 응답한다.
- * `@Vaxel` 으로 등록하거나 `runVaxcer { cors(CorsConfig(...)) }` 로 켠다.
+ * Handles CORS before other filters and answers preflight (OPTIONS) requests before routing.
+ * Register a `@Vaxel` or configure `runVaxcer { cors(CorsConfig(...)) }` to enable it.
  */
 public class CorsFilter(private val config: CorsConfig) : WebFilter, Ordered {
     override val order: Int = Ordered.HIGHEST + 100
@@ -82,7 +82,7 @@ public class CorsFilter(private val config: CorsConfig) : WebFilter, Ordered {
         return response
     }
 
-    /** credentials 가 없으면 `*` 를 그대로 쓰고, 있으면 origin 을 돌려준다. */
+    /** Returns the wildcard for an unrestricted origin without credentials, or echoes the allowed origin. */
     private fun allowOriginValue(origin: String): String =
         if (config.anyOrigin && !config.allowCredentials) "*" else origin
 

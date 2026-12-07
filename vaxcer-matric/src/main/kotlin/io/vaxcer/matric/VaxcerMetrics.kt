@@ -21,7 +21,7 @@ internal class VaxcerMetrics(
     private val path: String,
 ) : HttpExchangeObserver, MessageObserver, SubscriptionLagObserver, RouteContributor {
     init {
-        require(path.startsWith("/") && path.none { it in "{}?#" }) { "vaxcer.metrics.path 에 고정 경로를 지정하세요" }
+        require(path.startsWith("/") && path.none { it in "{}?#" }) { "vaxcer.metrics.path must be a fixed path starting with /" }
     }
 
     private val formats = ExpositionFormats.init()

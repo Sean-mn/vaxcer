@@ -26,13 +26,13 @@ import kotlin.reflect.KClass
 import kotlin.reflect.jvm.javaType
 
 /**
- * 기본 파라미터 바인딩.
+ * Built-in parameter binding rules.
  *
- * - `@PathVariable`, `@RequestParam`, `@RequestHeader`, `@RequestBody` (`@Valid` 와 함께 쓰면 검증)
- * - 어노테이션 없는 `HttpRequest`, `HttpHeaders`, `RequestContext`
- * - 어노테이션 없는 단순 타입(String, 숫자, enum, UUID, 날짜 등)은 같은 이름의 쿼리 파라미터
+ * - `@PathVariable`, `@RequestParam`, `@RequestHeader`, and `@RequestBody`. Use `@Valid` to validate a bound request body.
+ * - Unannotated `HttpRequest`, `HttpHeaders`, and `RequestContext` parameters.
+ * - Unannotated simple types (strings, numbers, enums, UUIDs, dates) bind to a query parameter of the same name.
  *
- * 값이 없을 때: 기본값이 있으면 기본값, nullable 이면 null, 둘 다 아니면 400.
+ * A missing value uses the declared default, or null for a nullable parameter. Otherwise the request fails with 400.
  */
 internal class BuiltinArgumentResolver(
     private val codec: JsonCodec,
@@ -44,7 +44,7 @@ internal class BuiltinArgumentResolver(
 
         parameter.annotation<PathVariable>()?.let { annotation ->
             val name = annotation.name.ifBlank { parameter.name }
-            return single(parameter, type, "경로 변수 '$name'") { it.pathVariables[name] }
+            return single(parameter, type, "path variable '$name'") { it.pathVariables[name] }
         }
         parameter.annotation<RequestParam>()?.let { annotation ->
             return requestParam(parameter, type, annotation.name.ifBlank { parameter.name })
@@ -52,9 +52,9 @@ internal class BuiltinArgumentResolver(
         parameter.annotation<RequestHeader>()?.let { annotation ->
             val name = annotation.resolveName { toHeaderName(parameter.name) }
             return if (type in COLLECTIONS) {
-                multiple(parameter, "헤더 '$name'") { it.headers.getAll(name) }
+                multiple(parameter, "header '$name'") { it.headers.getAll(name) }
             } else {
-                single(parameter, type, "헤더 '$name'") { it.headers[name] }
+                single(parameter, type, "header '$name'") { it.headers[name] }
             }
         }
         if (parameter.annotation<RequestBody>() != null) return body(parameter, type)
@@ -72,9 +72,9 @@ internal class BuiltinArgumentResolver(
 
     private fun requestParam(parameter: MethodParameter, type: KClass<*>, name: String): ArgumentBinder =
         if (type in COLLECTIONS) {
-            multiple(parameter, "쿼리 파라미터 '$name'") { it.queryParameters[name].orEmpty() }
+            multiple(parameter, "query parameter '$name'") { it.queryParameters[name].orEmpty() }
         } else {
-            single(parameter, type, "쿼리 파라미터 '$name'") { it.queryParameter(name) }
+            single(parameter, type, "query parameter '$name'") { it.queryParameter(name) }
         }
 
     private fun single(
@@ -84,7 +84,7 @@ internal class BuiltinArgumentResolver(
         read: (HttpRequest) -> String?,
     ): ArgumentBinder {
         val converter = StringConverters.converterFor(type)
-            ?: throw IllegalStateException("$parameter: ${type.simpleName} 타입은 문자열에서 변환할 수 없습니다")
+            ?: throw IllegalStateException("$parameter: cannot convert a string to ${type.simpleName}")
         val isString = type == String::class
         return ArgumentBinder { request ->
             val raw = read(request)
@@ -98,9 +98,9 @@ internal class BuiltinArgumentResolver(
 
     private fun multiple(parameter: MethodParameter, description: String, read: (HttpRequest) -> List<String>): ArgumentBinder {
         val element = elementType(parameter)
-            ?: throw IllegalStateException("$parameter: 컬렉션 원소 타입을 알 수 없습니다")
+            ?: throw IllegalStateException("$parameter: cannot determine the collection element type")
         val converter = StringConverters.converterFor(element)
-            ?: throw IllegalStateException("$parameter: ${element.simpleName} 타입은 문자열에서 변환할 수 없습니다")
+            ?: throw IllegalStateException("$parameter: cannot convert a string to ${element.simpleName}")
         val asSet = parameter.classifier == Set::class
         return ArgumentBinder { request ->
             val raw = read(request)
@@ -117,22 +117,22 @@ internal class BuiltinArgumentResolver(
         when (type) {
             RequestBodyStream::class -> return ArgumentBinder { streamOf(it) }
             Flow::class -> return flowBody(parameter)
-            String::class -> return ArgumentBinder { if (it.body.isEmpty()) missing(parameter, "요청 본문") else it.bodyAsText() }
-            ByteArray::class -> return ArgumentBinder { if (it.body.isEmpty()) missing(parameter, "요청 본문") else it.body }
+            String::class -> return ArgumentBinder { if (it.body.isEmpty()) missing(parameter, "request body") else it.bodyAsText() }
+            ByteArray::class -> return ArgumentBinder { if (it.body.isEmpty()) missing(parameter, "request body") else it.body }
         }
         val javaType = parameter.type.javaType
         val validate = parameter.parameter.annotations.any { it.annotationClass.qualifiedName == VALID }
         if (validate && validator == null) {
-            throw IllegalStateException("$parameter: @Valid 를 쓰려면 hibernate-validator 의존성을 추가하세요")
+            throw IllegalStateException("$parameter: add the hibernate-validator dependency to use @Valid")
         }
         return ArgumentBinder { request ->
-            if (request.body.isEmpty()) return@ArgumentBinder missing(parameter, "요청 본문")
+            if (request.body.isEmpty()) return@ArgumentBinder missing(parameter, "request body")
             val contentType = request.headers[HttpHeaders.CONTENT_TYPE]
             if (contentType != null && !JsonCodec.isJson(contentType)) {
-                throw ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "지원하지 않는 Content-Type: $contentType")
+                throw ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Unsupported Content-Type: $contentType")
             }
             val value = codec.read(request.body, javaType)
-                ?: return@ArgumentBinder if (parameter.isNullable) null else throw BindingException("요청 본문이 필요합니다")
+                ?: return@ArgumentBinder if (parameter.isNullable) null else throw BindingException("Request body is required")
             if (validate) {
                 val errors = validator!!.validate(value)
                 if (errors.isNotEmpty()) throw ValidationException(errors)
@@ -141,7 +141,7 @@ internal class BuiltinArgumentResolver(
         }
     }
 
-    /** 전송 계층이 스트리밍을 지원하지 않으면(예: 테스트에서 WebHandler 를 직접 호출) 모인 본문을 한 청크로 준다. */
+    /** Supplies the buffered body as one chunk if the transport does not support streaming, for example when a test calls WebHandler directly. */
     private fun streamOf(request: HttpRequest): RequestBodyStream = request.bodyStream ?: object : RequestBodyStream {
         override val contentLength: Long = request.body.size.toLong()
         override suspend fun collect(collector: FlowCollector<ByteArray>) {
@@ -150,13 +150,13 @@ internal class BuiltinArgumentResolver(
     }
 
     /**
-     * `Flow<ByteArray>`: 받은 청크 그대로
-     * `Flow<String>`: UTF-8 줄 단위
-     * `Flow<T>`: 줄마다 JSON 하나 (NDJSON, `application/x-ndjson`). `@Valid` 면 원소마다 검증한다.
+     * `Flow<ByteArray>` delivers raw chunks.
+     * `Flow<String>` delivers UTF-8 lines.
+     * `Flow<T>` decodes one JSON value per line (NDJSON, `application/x-ndjson`). `@Valid` validates each element.
      */
     private fun flowBody(parameter: MethodParameter): ArgumentBinder {
         val element = parameter.type.arguments.singleOrNull()?.type
-            ?: throw IllegalStateException("$parameter: Flow 의 원소 타입을 알 수 없습니다")
+            ?: throw IllegalStateException("$parameter: cannot determine the Flow element type")
         val elementClass = element.classifier as? KClass<*>
         if (elementClass == ByteArray::class) return ArgumentBinder { streamOf(it) }
         if (elementClass == String::class) return ArgumentBinder { request -> lines(streamOf(request)).map { it.toString(Charsets.UTF_8) } }
@@ -164,12 +164,12 @@ internal class BuiltinArgumentResolver(
         val javaType = element.javaType
         val validate = parameter.parameter.annotations.any { it.annotationClass.qualifiedName == VALID }
         if (validate && validator == null) {
-            throw IllegalStateException("$parameter: @Valid 를 쓰려면 hibernate-validator 의존성을 추가하세요")
+            throw IllegalStateException("$parameter: add the hibernate-validator dependency to use @Valid")
         }
         return ArgumentBinder { request ->
             val contentType = request.headers[HttpHeaders.CONTENT_TYPE]
             if (contentType != null && contentType.substringBefore(';').trim().lowercase() !in NDJSON_TYPES) {
-                throw ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "줄 단위 JSON 은 Content-Type 이 application/x-ndjson 이어야 합니다: $contentType")
+                throw ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Expected Content-Type application/x-ndjson for newline-delimited JSON, got $contentType")
             }
             var line = 0
             lines(streamOf(request)).map { bytes ->
@@ -177,8 +177,8 @@ internal class BuiltinArgumentResolver(
                 val value = try {
                     codec.read(bytes, javaType)
                 } catch (e: BindingException) {
-                    throw BindingException("요청 본문 ${line}번째 줄: ${e.message}", e)
-                } ?: throw BindingException("요청 본문 ${line}번째 줄이 null 입니다")
+                    throw BindingException("Request body line $line: ${e.message}", e)
+                } ?: throw BindingException("Null JSON value on request body line $line")
                 if (validate) {
                     val errors = validator!!.validate(value)
                     if (errors.isNotEmpty()) throw ValidationException(errors.map { FieldError("[$line].${it.field}", it.message) })
@@ -188,7 +188,7 @@ internal class BuiltinArgumentResolver(
         }
     }
 
-    /** 바이트 청크를 줄로 나눈다. 빈 줄은 건너뛰고 끝의 \r 은 뗀다. 한 줄이 [MAX_LINE] 을 넘으면 413. */
+    /** Splits byte chunks into lines, skipping empty lines and stripping trailing carriage returns. A line longer than [MAX_LINE] bytes yields 413. */
     private fun lines(source: Flow<ByteArray>): Flow<ByteArray> = flow {
         val current = java.io.ByteArrayOutputStream()
         suspend fun flushLine() {
@@ -207,7 +207,7 @@ internal class BuiltinArgumentResolver(
                 }
             }
             current.write(chunk, start, chunk.size - start)
-            if (current.size() > MAX_LINE) throw ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "요청 본문의 한 줄이 ${MAX_LINE}바이트를 넘습니다")
+            if (current.size() > MAX_LINE) throw ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Request body line exceeds $MAX_LINE bytes")
         }
         flushLine()
     }
@@ -215,7 +215,7 @@ internal class BuiltinArgumentResolver(
     private fun missing(parameter: MethodParameter, description: String): Any? = when {
         parameter.hasDefault -> ArgumentBinder.Missing
         parameter.isNullable -> null
-        else -> throw BindingException("필수 $description 가 없습니다")
+        else -> throw BindingException("Missing required $description")
     }
 
     private fun convert(converter: (String) -> Any, raw: String, type: KClass<*>, description: String): Any =
@@ -223,7 +223,7 @@ internal class BuiltinArgumentResolver(
             converter(raw)
         } catch (e: Exception) {
             val shown = if (raw.length > 64) raw.take(64) + "..." else raw
-            throw BindingException("$description 값 '$shown' 을(를) ${type.simpleName} 으로 변환할 수 없습니다", e)
+            throw BindingException("Cannot convert $description value '$shown' to ${type.simpleName}", e)
         }
 
     private fun elementType(parameter: MethodParameter): KClass<*>? =
@@ -235,7 +235,7 @@ internal class BuiltinArgumentResolver(
         val NDJSON_TYPES = setOf("application/x-ndjson", "application/jsonl", "application/json-lines")
         const val MAX_LINE = 10 * 1024 * 1024
 
-        /** `userAgent` -> `user-agent`. 헤더 이름은 대소문자를 구분하지 않는다. */
+        /** Converts `userAgent` to `user-agent`. Header names are case-insensitive. */
         fun toHeaderName(name: String): String = name.replace(Regex("([a-z0-9])([A-Z])"), "$1-$2").lowercase()
     }
 }

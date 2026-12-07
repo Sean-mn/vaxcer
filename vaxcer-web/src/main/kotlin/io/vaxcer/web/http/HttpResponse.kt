@@ -3,8 +3,8 @@ package io.vaxcer.web.http
 import kotlinx.coroutines.flow.Flow
 
 /**
- * 응답. [stream] 이 있으면 [body] 대신 청크 단위로 보낸다 (Transfer-Encoding: chunked).
- * 스트림은 응답을 쓰는 동안 수집되고, 클라이언트가 연결을 끊으면 취소된다.
+ * An HTTP response. When [stream] is set, it takes precedence over [body] and uses chunked transfer encoding.
+ * The transport collects the stream while writing the response and cancels it if the client disconnects.
  */
 public class HttpResponse(
     public val status: HttpStatus = HttpStatus.OK,
@@ -32,7 +32,7 @@ public class HttpResponse(
 
         public fun noContent(): HttpResponse = status(HttpStatus.NO_CONTENT)
 
-        /** 바이트 청크를 그대로 흘려보낸다. 큰 파일 다운로드나 직접 만든 형식에 쓴다. */
+        /** Streams raw byte chunks, for example for a large file or a custom format. */
         public fun stream(
             chunks: Flow<ByteArray>,
             contentType: String = "application/octet-stream",

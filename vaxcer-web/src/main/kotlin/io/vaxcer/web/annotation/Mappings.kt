@@ -5,14 +5,14 @@ import io.vaxcer.web.http.HttpMethod
 import io.vaxcer.web.http.HttpStatus
 import io.vaxcer.web.http.StandardHttpStatus
 
-/** 반환값을 그대로 응답 본문으로 쓰는 컨트롤러. */
+/** Marks a controller whose handler return values supply response bodies. */
 @Target(AnnotationTarget.CLASS)
 @Retention(AnnotationRetention.RUNTIME)
 @MustBeDocumented
 @Component
 public annotation class RestController(val name: String = "")
 
-/** 클래스에서는 경로 접두사를 지정한다. 함수에서는 [method]와 [methods]로 처리할 HTTP 메서드를 지정한다. */
+/** Sets the path prefix on a class or maps the HTTP methods in [method] and [methods] to a function. */
 @Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.RUNTIME)
 @MustBeDocumented
@@ -23,8 +23,8 @@ public annotation class RequestMapping(
 )
 
 internal inline fun RequestMapping.resolveMethods(invalid: (String) -> Nothing): List<HttpMethod> {
-    val resolved = method.map { HttpMethod.resolve(it) ?: invalid("알 수 없는 HTTP 메서드 '$it'") } + methods
-    if (resolved.size != resolved.distinct().size) invalid("@RequestMapping 에 같은 메서드를 두 번 지정했습니다")
+    val resolved = method.map { HttpMethod.resolve(it) ?: invalid("Unknown HTTP method '$it'") } + methods
+    if (resolved.size != resolved.distinct().size) invalid("@RequestMapping contains a duplicate HTTP method")
     return resolved
 }
 
@@ -55,7 +55,7 @@ public annotation class DeleteMapping(val path: String = "")
 
 private const val NO_STATUS_CODE = Int.MIN_VALUE
 
-/** 핸들러의 기본 응답 상태. 숫자 [code] 또는 표준 [status] 중 하나를 지정한다. */
+/** Sets the default response status of a handler. Specify either a numeric [code] or a standard [status]. */
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.RUNTIME)
 @MustBeDocumented
@@ -66,19 +66,19 @@ public annotation class ResponseStatus(
 
 internal fun ResponseStatus.resolveStatus(): HttpStatus {
     if (status == StandardHttpStatus.FROM_CODE) {
-        require(code != NO_STATUS_CODE) { "@ResponseStatus에 code 또는 status를 지정하세요" }
+        require(code != NO_STATUS_CODE) { "Specify code or status in @ResponseStatus" }
         return HttpStatus.valueOf(code)
     }
-    require(code == NO_STATUS_CODE) { "@ResponseStatus에 code와 status를 함께 지정할 수 없습니다" }
+    require(code == NO_STATUS_CODE) { "Specify only one of code and status in @ResponseStatus" }
     return status.httpStatus
 }
 
 /**
- * 이 핸들러는 블로킹 코드(JDBC, 파일 I/O, Thread.sleep 등)를 호출한다는 표시.
- * 프레임워크가 이벤트루프 대신 블로킹 전용 워커 풀에서 실행한다. 클래스에 붙이면 모든 핸들러에 적용된다.
+ * Marks a handler that calls blocking code such as JDBC, file I/O, or Thread.sleep.
+ * The framework runs it on the blocking worker pool. Applied to a class, the annotation covers all its handlers.
  *
- * 이 어노테이션이 없는 핸들러는 suspend 여부와 상관없이 이벤트루프에서 실행된다.
- * 블로킹 코드를 이벤트루프에서 부르면 그 루프에 붙은 모든 커넥션이 멈춘다.
+ * Unannotated handlers run on the event loop, including suspend functions.
+ * A blocking call on the event loop stalls every connection assigned to it.
  */
 @Target(AnnotationTarget.FUNCTION, AnnotationTarget.CLASS)
 @Retention(AnnotationRetention.RUNTIME)

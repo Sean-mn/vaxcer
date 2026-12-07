@@ -18,7 +18,7 @@ class ControllerRegistrarTest {
     }
 
     @Test
-    fun `경로에 없는 변수를 선언하면 등록에 실패한다`() {
+    fun `rejects a path variable absent from the route`() {
         val error = assertFailsWith<IllegalStateException> { registrar.register(WrongPathVariable()) }
         assertContains(error.message.orEmpty(), "{itemId}")
     }
@@ -30,7 +30,7 @@ class ControllerRegistrarTest {
     }
 
     @Test
-    fun `바인딩할 수 없는 파라미터가 있으면 등록에 실패한다`() {
+    fun `rejects parameters without a binder`() {
         val error = assertFailsWith<IllegalStateException> { registrar.register(UnbindableParameter()) }
         assertContains(error.message.orEmpty(), "unknown")
     }

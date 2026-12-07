@@ -13,7 +13,7 @@ dependencies {
     api(libs.jackson.databind)
     api(libs.jackson.module.kotlin)
     implementation(libs.slf4j.api)
-    // Jakarta Validation은 사용자가 hibernate-validator를 추가하면 켜진다.
+    // Enable Jakarta Validation when the application includes hibernate-validator.
     compileOnly(libs.jakarta.validation.api)
 
     testImplementation(libs.coroutines.test)

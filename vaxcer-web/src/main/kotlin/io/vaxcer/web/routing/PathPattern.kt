@@ -1,10 +1,10 @@
 package io.vaxcer.web.routing
 
 /**
- * `/users/{id}/posts` 같은 경로 패턴.
+ * A route pattern such as `/users/{id}/posts`.
  *
- * 세그먼트는 정적 문자열이거나 `{name}` 형태의 경로 변수 하나다.
- * `a{b}` 처럼 섞인 세그먼트는 허용하지 않는다.
+ * Each segment is either a literal or a single `{name}` path variable.
+ * A segment such as `a{b}` cannot combine a variable and literal text.
  */
 public class PathPattern private constructor(
     public val raw: String,
@@ -23,27 +23,27 @@ public class PathPattern private constructor(
         private val VARIABLE_NAME = Regex("[A-Za-z_][A-Za-z0-9_]*")
 
         public fun parse(pattern: String): PathPattern {
-            require(pattern.startsWith("/")) { "경로 패턴은 '/' 로 시작해야 합니다: '$pattern'" }
+            require(pattern.startsWith("/")) { "Path pattern must start with '/': '$pattern'" }
             val segments = splitPath(pattern).map { parseSegment(it, pattern) }
             val duplicated = segments.filterIsInstance<Segment.Variable>()
                 .groupBy { it.name }.filterValues { it.size > 1 }.keys
-            require(duplicated.isEmpty()) { "경로 변수 이름이 중복됩니다 $duplicated: '$pattern'" }
+            require(duplicated.isEmpty()) { "Duplicate path variable names $duplicated in '$pattern'" }
             return PathPattern(pattern, segments)
         }
 
         private fun parseSegment(segment: String, pattern: String): Segment {
             if (segment.startsWith("{") && segment.endsWith("}")) {
                 val name = segment.substring(1, segment.length - 1)
-                require(VARIABLE_NAME.matches(name)) { "잘못된 경로 변수 이름 '$name': '$pattern'" }
+                require(VARIABLE_NAME.matches(name)) { "Invalid path variable '$name' in '$pattern'" }
                 return Segment.Variable(name)
             }
             require('{' !in segment && '}' !in segment) {
-                "세그먼트 하나에 경로 변수와 문자열을 섞을 수 없습니다 '$segment': '$pattern'"
+                "Segment '$segment' in '$pattern' cannot combine a path variable with literal text"
             }
             return Segment.Literal(PathDecoder.decode(segment))
         }
 
-        /** 빈 세그먼트는 무시한다. 따라서 `/a/`, `/a`, `//a` 는 같은 경로다. */
+        /** Ignores empty segments, so `/a/`, `/a`, and `//a` match the same path. */
         internal fun splitPath(path: String): List<String> = path.split('/').filter { it.isNotEmpty() }
     }
 }

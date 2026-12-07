@@ -4,11 +4,11 @@ import io.vaxcer.web.http.HttpMethod
 import java.util.EnumMap
 
 /**
- * 세그먼트 트라이 기반 라우터.
+ * Routes requests using a trie of path segments.
  *
- * - 등록은 시작 시점에만 한다. 등록이 끝난 뒤의 [match] 는 여러 스레드에서 동시에 호출해도 안전하다.
- * - 같은 위치에서는 정적 세그먼트가 경로 변수보다 우선한다. 정적 경로가 막다른 길이면 경로 변수로 되돌아가 다시 찾는다.
- * - HEAD 핸들러가 없으면 GET 핸들러로 처리한다. 본문 제거는 전송 계층의 몫이다.
+ * - Register routes only during startup. After registration, multiple threads can call [match] concurrently.
+ * - Literal segments take precedence over path variables. The router backtracks to a variable if the literal branch has no match.
+ * - HEAD falls back to the GET handler. The transport omits the body.
  */
 public class Router {
     private val root = Node()
@@ -28,7 +28,7 @@ public class Router {
                         Node().also { node.variable = it; node.variableName = segment.name }
                     } else {
                         check(node.variableName == segment.name) {
-                            "같은 위치의 경로 변수 이름이 다릅니다: '{${node.variableName}}' 와 '{${segment.name}}' ($pattern)"
+                            "Conflicting path variable names '{${node.variableName}}' and '{${segment.name}}' at the same position in '$pattern'"
                         }
                         existing
                     }
@@ -36,14 +36,14 @@ public class Router {
             }
         }
         val duplicate = node.routes[method]
-        check(duplicate == null) { "이미 등록된 경로입니다: $method $pattern (기존: ${duplicate!!.pattern})" }
+        check(duplicate == null) { "Route already registered: $method $pattern (existing: ${duplicate!!.pattern})" }
         val route = Route(method, parsed, handler)
         node.routes[method] = route
         registered += route
         return route
     }
 
-    /** [rawPath] 는 쿼리 문자열을 뺀, 디코딩되지 않은 경로다. */
+    /** [rawPath] is the raw path before decoding, without the query string. */
     public fun match(method: HttpMethod, rawPath: String): RouteMatch {
         val segments = PathPattern.splitPath(rawPath).map(PathDecoder::decode)
         val search = Search(method, segments)

@@ -11,12 +11,12 @@ import kotlin.reflect.KParameter
 import kotlin.reflect.jvm.javaMethod
 
 /**
- * 핸들러 메서드 호출기. `vaxcer-ksp` 가 만든 [GeneratedInvoker] 가 있으면 그것으로 직접 부르고(리플렉션 없음),
- * 없으면 Java [Method] 를 부른다. 어느 쪽이든 요청 처리 경로에서 kotlin-reflect 는 쓰지 않는다.
+ * Invokes handler methods. When `vaxcer-ksp` supplies a [GeneratedInvoker], it calls the handler directly.
+ * Otherwise it invokes the Java [Method]. Both paths avoid kotlin-reflect during request processing.
  *
- * - suspend 함수: 컴파일된 시그니처 끝의 [Continuation] 파라미터에 현재 continuation 을 넘긴다.
- * - 기본값 파라미터: 값이 [ArgumentBinder.Missing] 이면 컴파일러가 만든 `name$default` 정적 메서드를 비트마스크와 함께 부른다.
- * - [offload] 가 true 면 블로킹 워커 풀에서 실행한다.
+ * - Suspend functions receive the current continuation as their final [Continuation] parameter.
+ * - For [ArgumentBinder.Missing], the invoker calls the compiler-generated `name$default` static method with a bit mask.
+ * - When [offload] is true, invocation runs on the blocking worker pool.
  */
 internal class MethodInvoker(
     private val target: Any,
@@ -27,7 +27,7 @@ internal class MethodInvoker(
     val isGenerated: Boolean get() = generated != null
 
     private val method: Method = function.javaMethod
-        ?: throw IllegalStateException("${function.name}: JVM 메서드를 찾을 수 없습니다")
+        ?: throw IllegalStateException("${function.name}: JVM method not found")
     private val isSuspend = function.isSuspend
     private val valueParameterCount = function.parameters.count { it.kind == KParameter.Kind.VALUE }
     private val defaultsMethod: Method? =
@@ -63,7 +63,7 @@ internal class MethodInvoker(
     }
 
     private fun callWithDefaults(args: Array<Any?>, continuation: Continuation<*>?): Any? {
-        val defaults = defaultsMethod ?: throw IllegalStateException("${method.name}: 기본값 메서드가 없습니다")
+        val defaults = defaultsMethod ?: throw IllegalStateException("${method.name}: default argument method not found")
         val maskCount = (valueParameterCount + 31) / 32
         val masks = IntArray(maskCount)
         val parameterTypes = method.parameterTypes
@@ -95,7 +95,7 @@ internal class MethodInvoker(
         return try {
             method.declaringClass.getDeclaredMethod("${method.name}\$default", *types.toTypedArray())
         } catch (e: NoSuchMethodException) {
-            throw IllegalStateException("${method.declaringClass.simpleName}.${method.name}: 기본값 메서드를 찾을 수 없습니다", e)
+            throw IllegalStateException("${method.declaringClass.simpleName}.${method.name}: default argument method not found", e)
         }
     }
 
