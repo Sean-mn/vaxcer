@@ -66,4 +66,24 @@ suspend fun audit() {
 
 ## 전송 계층
 
-`server.transport` 기본값 `auto`는 Linux에서 epoll, macOS에서 kqueue, 그 밖에는 NIO를 씁니다. `vaxcer` 의존성에 epoll(linux x86_64, aarch64), kqueue(osx x86_64, aarch64) 네이티브 라이브러리가 들어 있습니다. io_uring은 `server.transport = "io_uring"`으로 지정하고 `io.netty:netty-transport-native-io_uring`을 추가해야 씁니다. 지정한 방식을 쓸 수 없으면 이유와 추가할 의존성을 알려주고 시작하지 않습니다.
+`v1.2.0` 이후 소스에서는 `vaxcer`가 Netty 서버 구현을 제공합니다. `io.vaxcer.netty.NettyHttpServer`를 직접 생성하는 앱은 `vaxcer-transport-netty` 의존성을 `vaxcer`로 바꾸세요.
+
+JVM에서 `server.transport`의 기본값 `auto`는 사용 가능한 epoll(Linux) 또는 kqueue(macOS)를 선택하고, 둘 다 사용할 수 없으면 NIO를 사용합니다. `vaxcer`는 Linux와 macOS의 x86_64·aarch64용 네이티브 라이브러리를 기본으로 가져옵니다. io_uring은 `server.transport = "io_uring"`으로 지정하고 `io.netty:netty-transport-native-io_uring`을 추가해야 씁니다. 지정한 방식을 쓸 수 없으면 시작 시 이유와 필요한 의존성을 알립니다.
+
+NIO만 쓰는 앱은 `application.toml`에 전송 방식을 지정하세요.
+
+```toml
+[server]
+transport = "nio"
+```
+
+배포 파일에서 epoll과 kqueue용 바이너리도 빼려면 Gradle 의존성에서 두 모듈을 제외하세요. 다음은 현재 소스 트리의 예입니다.
+
+```kotlin
+dependencies {
+    implementation(project(":vaxcer")) {
+        exclude(group = "io.netty", module = "netty-transport-native-epoll")
+        exclude(group = "io.netty", module = "netty-transport-native-kqueue")
+    }
+}
+```

@@ -11,7 +11,6 @@ include(
     "vaxcer-core",
     "vaxcer-runtime",
     "vaxcer-web",
-    "vaxcer-transport-netty",
     "vaxcer-data",
     "vaxcer-data:vaxcer-data-kafka",
     "vaxcer-data:vaxcer-data-kafka-projection",
