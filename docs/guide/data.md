@@ -56,7 +56,7 @@ class UserRepository(private val db: DatabaseClient) {
 ```
 
 - SQL에 `:name`으로 파라미터를 쓰면 데이터베이스 방언에 맞게 `$1`이나 `?`로 변환합니다. 문자열 리터럴, 주석, `::` 캐스트 안의 `:`는 그대로 둡니다.
-- 컬렉션을 바인딩하면 `(:ids)` 자리에 원소 수만큼 파라미터를 넣습니다. 빈 컬렉션을 전달하면 예외가 발생합니다.
+- 컬렉션을 바인딩하면 `(:ids)` 자리에 원소 수만큼 파라미터를 넣습니다. enum 원소는 단일 값과 같이 이름으로 바인딩합니다. 빈 컬렉션을 전달하면 예외가 발생합니다.
 - `null`을 바인딩하려면 `bindNull("email", String::class)`나 `bindNullable("email", value)`를 사용합니다.
 - `mapTo<T>()`는 데이터 클래스의 주 생성자 파라미터와 결과 컬럼을 이름으로 연결합니다. 대소문자와 `_`를 구분하지 않아 `user_name`과 `userName`이 일치합니다. 단순 타입(`Long`, `String` 등)을 지정하면 첫 번째 컬럼 값을 읽습니다.
 - 직접 매핑하려면 `map { row -> User(row.get("id"), row.get("user_name"), row.getOrNull("email")) }`처럼 각 컬럼을 읽습니다.

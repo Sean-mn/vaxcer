@@ -106,7 +106,7 @@ public class Query internal constructor(
 
     /** Binds a value. Collections expand into placeholders for `IN (:ids)`. Enums bind by name. */
     public fun bind(name: String, value: Any): Query = apply {
-        bindings[name] = NamedSql.Binding.Value(if (value is Enum<*>) value.name else value)
+        bindings[name] = NamedSql.Binding.Value(value)
     }
 
     /** Binds SQL NULL with the [type] the driver needs. */

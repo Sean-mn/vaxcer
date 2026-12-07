@@ -47,6 +47,17 @@ class NamedSqlTest {
     }
 
     @Test
+    fun `enums bind by name in scalar and collection parameters`() {
+        val query = render(
+            "select :db where :db in (:allowed)",
+            Dialect.POSTGRESQL,
+            "db" to Dialect.MYSQL,
+            "allowed" to listOf(Dialect.POSTGRESQL, Dialect.MARIADB),
+        )
+        assertEquals(listOf("MYSQL", "POSTGRESQL", "MARIADB"), query.arguments.map { (it as Binding.Value).value })
+    }
+
+    @Test
     fun `missing bindings unknown bindings and empty collections fail`() {
         assertFailsWith<IllegalArgumentException> { render("select :a", Dialect.MYSQL) }
         assertFailsWith<IllegalArgumentException> { render("select :a", Dialect.MYSQL, "a" to 1, "typo" to 2) }

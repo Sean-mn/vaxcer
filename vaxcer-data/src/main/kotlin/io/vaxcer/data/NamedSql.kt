@@ -13,7 +13,10 @@ internal class NamedSql(val sql: String) {
     val names: Set<String> = parts.filterIsInstance<Part.Param>().mapTo(LinkedHashSet()) { it.name }
 
     sealed interface Binding {
-        data class Value(val value: Any) : Binding
+        class Value(value: Any) : Binding {
+            val value: Any = if (value is Enum<*>) value.name else value
+        }
+
         data class Null(val type: Class<*>) : Binding
     }
 
