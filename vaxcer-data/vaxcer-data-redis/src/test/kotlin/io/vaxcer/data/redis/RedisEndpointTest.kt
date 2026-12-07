@@ -9,7 +9,7 @@ import kotlin.test.assertNull
 
 class RedisEndpointTest {
     @Test
-    fun `진단에는 호스트와 포트와 DB 번호만 표시한다`() {
+    fun `the diagnostic endpoint includes only the host port and database number`() {
         val tls = RedisURI.create("rediss://sample-secret@localhost:6380/2")
         assertEquals("rediss://localhost:6380/2", tls.displayEndpoint())
         val ipv6 = RedisURI.create("redis://app:sample-secret@[::1]:6379/3?clientName=private-name")
@@ -17,7 +17,7 @@ class RedisEndpointTest {
     }
 
     @Test
-    fun `잘못된 URI의 자격 증명은 예외와 설정 출력에 나타나지 않는다`() {
+    fun `invalid URI credentials stay out of exceptions and configuration output`() {
         val properties = RedisProperties("redis://sample-secret@bad host")
         val error = assertFailsWith<IllegalArgumentException> { Redis(properties) }
         assertFalse("sample-secret" in error.message.orEmpty())

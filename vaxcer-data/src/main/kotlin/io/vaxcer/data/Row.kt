@@ -13,8 +13,8 @@ import io.r2dbc.spi.Row as R2dbcRow
 import io.r2dbc.spi.RowMetadata as R2dbcRowMetadata
 
 /**
- * 결과 행 하나. 컬럼 이름은 대소문자와 `_` 를 무시하고 찾는다 (`created_at` == `createdAt`).
- * 숫자, 불리언, enum, UUID 등은 DB 마다 다르게 돌아오는 표현을 요청한 타입으로 맞춰 준다.
+ * A result row. Column names match regardless of case or underscores (`created_at` matches `createdAt`).
+ * Converts driver-specific representations of numbers, booleans, enums, and UUIDs to the requested type.
  */
 public class Row internal constructor(
     @PublishedApi internal val row: R2dbcRow,
@@ -28,12 +28,12 @@ public class Row internal constructor(
 
     public fun <T : Any> getOrNull(column: String, type: KClass<T>): T? {
         val name = columns[canonical(column)]
-            ?: throw IllegalArgumentException("결과에 컬럼 '$column' 이 없습니다. 있는 컬럼: ${columns.values.joinToString()}")
+            ?: throw IllegalArgumentException("No result column named '$column'. Available columns: ${columns.values.joinToString()}")
         return convert(row.get(name), type, column)
     }
 
     public fun <T : Any> get(column: String, type: KClass<T>): T =
-        getOrNull(column, type) ?: throw IllegalStateException("컬럼 '$column' 값이 NULL 입니다")
+        getOrNull(column, type) ?: throw IllegalStateException("Column '$column' is NULL")
 
     public fun <T : Any> getOrNull(index: Int, type: KClass<T>): T? = convert(row.get(index), type, "#$index")
 
@@ -61,7 +61,7 @@ public class Row internal constructor(
                 else -> null
             }
             return converted as T? ?: throw IllegalStateException(
-                "컬럼 '$column' 의 ${raw.javaClass.simpleName} 값을 ${type.simpleName} 으로 바꿀 수 없습니다",
+                "Cannot convert column '$column' from ${raw.javaClass.simpleName} to ${type.simpleName}",
             )
         }
 
@@ -81,6 +81,6 @@ public class Row internal constructor(
         private fun enumValue(type: Class<*>, value: String): Any =
             type.enumConstants.firstOrNull { (it as Enum<*>).name == value }
                 ?: type.enumConstants.firstOrNull { (it as Enum<*>).name.equals(value, ignoreCase = true) }
-                ?: throw IllegalStateException("'$value' 은 ${type.simpleName} 의 값이 아닙니다")
+                ?: throw IllegalStateException("'$value' is not a member of ${type.simpleName}")
     }
 }

@@ -6,7 +6,7 @@ import io.vaxcer.core.container.VaxelCreationException
 import io.vaxcer.core.container.VaxelDefinition
 import io.vaxcer.core.container.InjectionPoint
 
-/** `vaxcer.data.redis.url` 이 있으면 [Redis] 와 [RedisOperations] Vaxel을 등록한다. 시작할 때 연결하고, 실패하면 시작하지 않는다. */
+/** Registers [Redis] and [RedisOperations] Vaxels when `vaxcer.data.redis.url` is set. A connection failure aborts startup. */
 public class RedisModule : VaxcerModule {
     override val name: String = "redis"
 
@@ -18,7 +18,7 @@ public class RedisModule : VaxcerModule {
             try {
                 Redis(environment.bind<RedisProperties>("vaxcer.data.redis"))
             } catch (e: IllegalStateException) {
-                throw VaxelCreationException(e.message ?: "Redis 연결 실패", e)
+                throw VaxelCreationException(e.message ?: "Could not connect to Redis", e)
             }
         })
         container.register(VaxelDefinition("redisOperations", RedisOperations::class, fallback = true, source = "vaxcer-data-redis") { resolver ->

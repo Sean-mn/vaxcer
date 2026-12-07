@@ -11,7 +11,7 @@ import kotlinx.coroutines.reactive.awaitSingle
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 
-/** `vaxcer.data.datasource.url` 이 있으면 [Database] 와 [DatabaseClient] Vaxel을 등록한다. */
+/** Registers the [Database] and [DatabaseClient] Vaxels when `vaxcer.data.datasource.url` is set. */
 public class DataModule : VaxcerModule {
     override val name: String = "data"
 
@@ -30,14 +30,14 @@ public class DataModule : VaxcerModule {
         })
     }
 
-    /** 시작 시점(메인 스레드)에 한 번 연결을 확인한다. */
+    /** Checks the connection once on the main thread during startup. */
     private fun verify(database: Database, properties: DatabaseProperties) {
         try {
             runBlocking {
                 withTimeout(properties.pool.maxAcquireTime) {
                     val connection = database.connectionFactory.create().awaitSingle()
                     try {
-                        check(connection.validate(ValidationDepth.REMOTE).awaitSingle()) { "연결 검증에 실패했습니다" }
+                        check(connection.validate(ValidationDepth.REMOTE).awaitSingle()) { "Database connection validation failed" }
                     } finally {
                         connection.close().awaitFirstOrNull()
                     }
@@ -45,7 +45,7 @@ public class DataModule : VaxcerModule {
             }
         } catch (e: Throwable) {
             database.close()
-            throw VaxelCreationException("데이터베이스에 연결할 수 없습니다 (${database.displayUrl}): ${e.message}", e)
+            throw VaxelCreationException("Could not connect to the database (${database.displayUrl}): ${e.message}", e)
         }
     }
 }

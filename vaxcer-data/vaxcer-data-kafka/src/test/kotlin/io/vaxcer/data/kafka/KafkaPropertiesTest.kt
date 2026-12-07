@@ -22,7 +22,7 @@ class KafkaPropertiesTest {
     }
 
     @Test
-    fun `공통 속성을 상속하고 각 클라이언트의 속성만 덮어쓴다`() {
+    fun `client properties override their corresponding shared properties`() {
         val properties = Environment.of(
             "vaxcer.data.kafka.bootstrap-servers[0]" to "broker:9092",
             "vaxcer.data.kafka.client-properties.[security.protocol]" to "SSL",
@@ -50,7 +50,7 @@ class KafkaPropertiesTest {
     }
 
     @Test
-    fun `발행기가 브로커 확인을 기다리며 멱등성은 Kafka 설정에 따른다`() {
+    fun `the publisher waits for broker acknowledgments and follows the Kafka idempotence setting`() {
         val brokers = listOf("broker:9092")
         val serializers = mapOf(
             "key.serializer" to ByteArraySerializer::class.java,
@@ -73,7 +73,7 @@ class KafkaPropertiesTest {
     }
 
     @Test
-    fun `일반 구독은 격리 수준을 선택하고 체크포인트 구독은 커밋된 레코드만 받는다`() {
+    fun `regular subscriptions can set isolation and checkpoint subscriptions read only committed records`() {
         val properties = KafkaProperties(
             bootstrapServers = listOf("broker:9092"),
             consumerProperties = mapOf(
@@ -103,7 +103,7 @@ class KafkaPropertiesTest {
     }
 
     @Test
-    fun `기본 발행기의 transactional id는 공통 또는 발행 속성에서 거절한다`() {
+    fun `the default publisher rejects transactional ids in shared and producer properties`() {
         val transactional = mapOf("transactional.id" to "transaction-1")
         val brokers = listOf("broker:9092")
         val configs = listOf(
@@ -117,7 +117,7 @@ class KafkaPropertiesTest {
     }
 
     @Test
-    fun `재시도 대기 시간은 0 이상이며 유한해야 한다`() {
+    fun `retry backoff must be finite and nonnegative`() {
         val brokers = listOf("broker:9092")
         assertEquals(Duration.ZERO, KafkaProperties(brokers, retryBackoff = Duration.ZERO).retryBackoff)
         assertFailsWith<IllegalArgumentException> { KafkaProperties(brokers, retryBackoff = (-1).milliseconds) }

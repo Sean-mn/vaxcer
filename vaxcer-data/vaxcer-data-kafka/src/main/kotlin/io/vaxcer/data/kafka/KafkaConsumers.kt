@@ -43,14 +43,14 @@ internal class KafkaConsumers(
     init {
         val groups = mutableSetOf<Pair<String, String>>()
         for (sub in subscriptions) {
-            require(sub.topic.isNotBlank() && sub.group.isNotBlank()) { "Kafka 구독에 topic과 group이 필요합니다" }
-            require(groups.add(sub.topic to sub.group)) { "중복 Kafka 구독: ${sub.topic} (${sub.group})" }
+            require(sub.topic.isNotBlank() && sub.group.isNotBlank()) { "A Kafka subscription requires a topic and a consumer group" }
+            require(groups.add(sub.topic to sub.group)) { "Duplicate Kafka subscription: ${sub.topic} (${sub.group})" }
         }
     }
 
     override fun start() {
         for (sub in subscriptions) {
-            // 잘못된 클라이언트 설정은 앱을 시작할 때 보고한다.
+            // Report invalid client settings during application startup.
             val first = consumer(sub)
             jobs += scope.launch {
                 var next: KafkaConsumer<ByteArray, ByteArray>? = first
@@ -68,10 +68,10 @@ internal class KafkaConsumers(
                         currentCoroutineContext().ensureActive()
                         if (stopping) break
                         if (fatalConsumerError(e)) {
-                            log.error("Kafka 구독을 중지합니다: {} ({})", sub.topic, sub.group, e)
+                            log.error("Stopping Kafka subscription for topic {} and group {}", sub.topic, sub.group, e)
                             break
                         }
-                        log.error("Kafka 구독을 다시 연결합니다: {} ({})", sub.topic, sub.group, e)
+                        log.error("Reconnecting Kafka subscription for topic {} and group {}", sub.topic, sub.group, e)
                         delay(1000)
                     }
                 } while (!stopping)
@@ -98,7 +98,7 @@ internal class KafkaConsumers(
         beginShutdown()
         runBlocking {
             if (withTimeoutOrNull(properties.shutdownTimeout) { jobs.joinAll(); true } == null) {
-                scope.cancel(CancellationException("Kafka 종료 대기 시간 초과"))
+                scope.cancel(CancellationException("Timed out waiting for Kafka shutdown"))
                 clients.forEach { it.wakeup() }
                 jobs.joinAll()
             }

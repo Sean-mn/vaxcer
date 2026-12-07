@@ -1,4 +1,4 @@
-// Redis (Lettuce 코루틴 API).
+// Redis support through the Lettuce coroutine API.
 plugins {
     id("vaxcer.kotlin-library")
     id("vaxcer.publish")

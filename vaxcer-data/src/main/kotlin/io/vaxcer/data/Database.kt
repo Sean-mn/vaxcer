@@ -8,13 +8,13 @@ import io.r2dbc.spi.ConnectionFactoryOptions
 import org.slf4j.LoggerFactory
 import kotlin.time.toJavaDuration
 
-/** 커넥션 풀. 애플리케이션이 종료될 때 닫힌다. */
+/** Connection pool. The application closes it on shutdown. */
 public class Database(properties: DatabaseProperties) : AutoCloseable {
     public val dialect: Dialect
     public val connectionFactory: ConnectionFactory
     private val pool: ConnectionPool
 
-    /** 접속 대상만 표시하는 로그용 URL. */
+    /** URL for logs that identifies only the connection target. */
     public val displayUrl: String
 
     init {
@@ -25,8 +25,8 @@ public class Database(properties: DatabaseProperties) : AutoCloseable {
                 properties.password?.let { option(ConnectionFactoryOptions.PASSWORD, it) }
             }.build()
         } catch (_: IllegalArgumentException) {
-            // 파서 예외 메시지에도 원본 URL이 들어갈 수 있다.
-            throw IllegalArgumentException("vaxcer.data.datasource.url 형식이 잘못되었습니다 (예: r2dbc:postgresql://localhost:5432/app)")
+            // Parser exceptions can include the original URL.
+            throw IllegalArgumentException("Invalid vaxcer.data.datasource.url (example: r2dbc:postgresql://localhost:5432/app)")
         }
         val driver = options.getRequiredValue(ConnectionFactoryOptions.DRIVER).toString()
         dialect = Dialect.fromDriver(driver)
@@ -38,7 +38,7 @@ public class Database(properties: DatabaseProperties) : AutoCloseable {
         }
 
         val factory = ConnectionFactories.find(options)
-            ?: error("${dialect.name} R2DBC 드라이버가 클래스패스에 없습니다. ${DRIVERS[dialect]} 의존성을 추가하세요")
+            ?: error("No ${dialect.name} R2DBC driver on the classpath. Add the ${DRIVERS[dialect]} dependency")
         val pool = properties.pool
         val configuration = ConnectionPoolConfiguration.builder(factory)
             .name("vaxcer")
@@ -67,7 +67,7 @@ public class Database(properties: DatabaseProperties) : AutoCloseable {
             Dialect.MARIADB to "org.mariadb:r2dbc-mariadb",
         )
 
-        /** JDBC URL 도 받는다: `jdbc:postgresql://...` -> `r2dbc:postgresql://...`. */
+        /** Also accepts JDBC URLs and converts `jdbc:postgresql://...` to `r2dbc:postgresql://...`. */
         fun normalizeUrl(url: String): String = if (url.startsWith("jdbc:")) "r2dbc:" + url.removePrefix("jdbc:") else url
     }
 }

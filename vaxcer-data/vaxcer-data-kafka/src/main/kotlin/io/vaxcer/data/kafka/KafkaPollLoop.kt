@@ -25,7 +25,7 @@ import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 import kotlin.time.toJavaDuration
 
-/** Consumer 호출은 이 루프가 전담한다. 느린 핸들러가 실행되는 동안에도 poll을 계속한다. */
+/** Owns all consumer calls and keeps polling while a handler runs. */
 internal class KafkaPollLoop(
     private val consumer: Consumer<ByteArray, ByteArray>,
     private val subscription: KafkaSubscription,
@@ -48,7 +48,7 @@ internal class KafkaPollLoop(
                 currentCoroutineContext().ensureActive()
                 val records = consumer.poll(nextPollTimeout())
                 if (stopping()) break
-                // max.poll.records=1이므로 실패하거나 파티션을 잃어도 뒷 레코드를 건너뛰지 않는다.
+                // max.poll.records=1 keeps later records available if the handler fails or the consumer loses the partition.
                 val record = if (records.count() == 0) null else records.single()
                 lag?.sample(record)
                 if (record != null) process(record)
@@ -85,7 +85,7 @@ internal class KafkaPollLoop(
     }
 
     override fun onPartitionsAssigned(partitions: Collection<TopicPartition>) {
-        // 재할당 뒤 pause 상태를 복구한다. 이전 할당의 재시도는 승계하지 않는다.
+        // Restore paused partitions after reassignment. Discard retries from the previous assignment.
         partitions.forEach(retryAt::remove)
         if (processing != null) {
             consumer.pause(consumer.assignment())
@@ -96,7 +96,7 @@ internal class KafkaPollLoop(
         if (partitions.isEmpty()) return
         lag?.assigned(partitions)
         val external = subscription as? KafkaCheckpointSubscription ?: return
-        // 이전 소유자의 마지막 DB 커밋이 끝난 뒤 브로커 범위를 확인한다.
+        // Check the broker's offset range after the previous owner's last database commit.
         val checkpoints = runBlocking(lifetime) {
             partitions.associateWith { external.nextOffset(it) }
         }
@@ -106,7 +106,7 @@ internal class KafkaPollLoop(
             val first = beginnings.getValue(partition)
             val offset = checkpoint ?: first
             if (offset !in first..ends.getValue(partition)) {
-                throw InvalidKafkaCheckpoint("Kafka 체크포인트가 보관 범위를 벗어났습니다: ${subscription.group} $partition ($offset)")
+                throw InvalidKafkaCheckpoint("Kafka checkpoint is outside the retained offset range: ${subscription.group} $partition ($offset)")
             }
             consumer.seek(partition, offset)
             lag?.advanced(partition, offset)
@@ -130,7 +130,7 @@ internal class KafkaPollLoop(
         task = handler
         try {
             while (withTimeoutOrNull(100) { handler.join(); true } == null) {
-                // 재할당 콜백에서 새 파티션도 정지한다. 이미 도착한 레코드는 다시 읽게 한다.
+                // Pause newly assigned partitions in the rebalance callback. Rewind any records already fetched.
                 val fetched = consumer.poll(PollDuration.ZERO)
                 for (p in fetched.partitions()) {
                     val first = fetched.records(p).firstOrNull() ?: continue
@@ -150,7 +150,7 @@ internal class KafkaPollLoop(
             } else {
                 observe { it.failed(subscription.group, subscription.topic) }
                 if (error is KafkaPartitionOwnershipException) throw error
-                log.warn("Kafka 처리 실패, 같은 레코드를 다시 읽습니다: {} {}@{}", subscription.group, partition, record.offset(), error)
+                log.warn("Kafka handler failed for group {} at {}@{}. Retrying the record", subscription.group, partition, record.offset(), error)
                 consumer.seek(partition, record.offset())
                 if (retryBackoff.isPositive()) retryAt[partition] = clock.markNow() + retryBackoff
             }
@@ -166,7 +166,7 @@ internal class KafkaPollLoop(
             try {
                 update(observer)
             } catch (e: Exception) {
-                log.warn("Kafka 구독 메트릭 기록에 실패했습니다", e)
+                log.warn("Could not record Kafka subscription metrics", e)
             }
         }
     }

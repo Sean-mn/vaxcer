@@ -10,7 +10,7 @@ import kotlin.test.assertEquals
 
 class KafkaLagTest {
     @Test
-    fun `마지막 완료 위치로 지연을 계산하고 할당 반납 때 지운다`() {
+    fun `lag uses the last completed position and clears on partition revocation`() {
         val partition = TopicPartition("orders", 1)
         val consumer = MockConsumer<ByteArray, ByteArray>("earliest")
         consumer.assign(listOf(partition))

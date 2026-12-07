@@ -8,7 +8,7 @@ import org.apache.kafka.common.errors.TimeoutException
 import org.slf4j.LoggerFactory
 import java.time.Duration
 
-/** 구독을 맡은 poll 루프에서만 호출한다. 브로커에서 읽은 위치는 핸들러의 완료보다 앞설 수 있다. */
+/** Use only from the subscription's poll loop. The consumer position can advance before the handler finishes. */
 internal class KafkaLag(
     private val consumer: Consumer<ByteArray, ByteArray>,
     private val subscription: KafkaSubscription,
@@ -43,7 +43,7 @@ internal class KafkaLag(
         if (next.isEmpty() || lastSample?.let { now - it < INTERVAL_NANOS } == true) return
         lastSample = now
         try {
-            // 아직 처리한 레코드가 없는 일반 구독은 재시작 위치를 한 번 조회한다.
+            // Look up the restart offset once for each partition whose subscription has not yet processed a record.
             val unknown = next.filterValues { it == null }.keys
             val committed = if (unknown.isEmpty()) emptyMap() else consumer.committed(unknown, TIMEOUT)
             val ends = consumer.endOffsets(next.keys.toSet(), TIMEOUT)
@@ -61,8 +61,8 @@ internal class KafkaLag(
                 notify(partition, (end - initial).coerceAtLeast(0))
             }
         } catch (e: Exception) {
-            // 메트릭 조회 실패가 레코드 처리나 커밋 결과를 바꾸면 안 된다.
-            log.debug("Kafka 지연 조회 실패: {} ({})", subscription.topic, subscription.group, e)
+            // A failure to sample lag must not affect record processing or offset commits.
+            log.debug("Could not read Kafka lag for topic {} and group {}", subscription.topic, subscription.group, e)
         }
     }
 
@@ -71,7 +71,7 @@ internal class KafkaLag(
             try {
                 observer.lag(subscription.group, subscription.topic, partition.partition(), distance)
             } catch (e: Exception) {
-                log.warn("Kafka 지연 메트릭 기록 실패", e)
+                log.warn("Could not record Kafka lag", e)
             }
         }
     }

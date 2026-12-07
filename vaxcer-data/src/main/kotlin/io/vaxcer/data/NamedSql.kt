@@ -1,7 +1,7 @@
 package io.vaxcer.data
 
 /**
- * `:name` 파라미터가 들어간 SQL. 문자열 리터럴, 따옴표/백틱 식별자, 주석, PostgreSQL 의 `::` 캐스트는 건드리지 않는다.
+ * SQL with `:name` parameters. Parsing preserves string literals, quoted identifiers, comments, and PostgreSQL `::` casts.
  */
 internal class NamedSql(val sql: String) {
     sealed interface Part {
@@ -19,12 +19,12 @@ internal class NamedSql(val sql: String) {
 
     class Rendered(val sql: String, val arguments: List<Binding>)
 
-    /** 컬렉션 값은 `?, ?, ?` 로 펼친다. */
+    /** Expands collection values into separate placeholders. */
     fun render(dialect: Dialect, bindings: Map<String, Binding>): Rendered {
         val missing = names - bindings.keys
-        require(missing.isEmpty()) { "바인딩되지 않은 파라미터: ${missing.joinToString { ":$it" }} ($sql)" }
+        require(missing.isEmpty()) { "Unbound SQL parameters: ${missing.joinToString { ":$it" }} ($sql)" }
         val unknown = bindings.keys - names
-        require(unknown.isEmpty()) { "SQL 에 없는 파라미터를 바인딩했습니다: ${unknown.joinToString { ":$it" }} ($sql)" }
+        require(unknown.isEmpty()) { "Bindings have no matching SQL parameters: ${unknown.joinToString { ":$it" }} ($sql)" }
 
         val out = StringBuilder(sql.length + 16)
         val arguments = ArrayList<Binding>()
@@ -54,8 +54,8 @@ internal class NamedSql(val sql: String) {
             is Array<*> -> value.asList()
             else -> return listOf(binding)
         }
-        require(items.isNotEmpty()) { "빈 컬렉션은 바인딩할 수 없습니다 (IN () 은 SQL 오류다)" }
-        return items.map { Binding.Value(requireNotNull(it) { "컬렉션에 null 이 들어 있습니다" }) }
+        require(items.isNotEmpty()) { "Cannot bind an empty collection because IN () is invalid SQL" }
+        return items.map { Binding.Value(requireNotNull(it) { "Cannot bind a collection that contains null" }) }
     }
 
     private companion object {
@@ -70,10 +70,10 @@ internal class NamedSql(val sql: String) {
                     text.append(c)
                     i++
                     if (c == quote) {
-                        if (i < sql.length && sql[i] == quote) { text.append(sql[i++]); continue } // '' 이스케이프
+                        if (i < sql.length && sql[i] == quote) { text.append(sql[i++]); continue } // Doubled quote escape.
                         return
                     }
-                    if (c == '\\' && quote != '`' && i < sql.length) text.append(sql[i++]) // MySQL 의 \' 이스케이프
+                    if (c == '\\' && quote != '`' && i < sql.length) text.append(sql[i++]) // MySQL backslash escape.
                 }
             }
             while (i < sql.length) {

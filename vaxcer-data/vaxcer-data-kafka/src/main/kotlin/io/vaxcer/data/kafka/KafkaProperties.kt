@@ -15,9 +15,9 @@ public class KafkaProperties(
     public val retryBackoff: Duration = 1.seconds,
 ) {
     init {
-        require(bootstrapServers.isNotEmpty() && bootstrapServers.none { it.isBlank() }) { "vaxcer.data.kafka.bootstrap-servers에 주소가 필요합니다" }
-        require(shutdownTimeout.isPositive() && shutdownTimeout.isFinite()) { "vaxcer.data.kafka.shutdown-timeout은 유한한 양수여야 합니다" }
-        require(retryBackoff >= Duration.ZERO && retryBackoff.isFinite()) { "vaxcer.data.kafka.retry-backoff는 0 이상의 유한한 시간이어야 합니다" }
+        require(bootstrapServers.isNotEmpty() && bootstrapServers.none { it.isBlank() }) { "vaxcer.data.kafka.bootstrap-servers requires at least one address and each address must be nonblank" }
+        require(shutdownTimeout.isPositive() && shutdownTimeout.isFinite()) { "vaxcer.data.kafka.shutdown-timeout must be finite and positive" }
+        require(retryBackoff >= Duration.ZERO && retryBackoff.isFinite()) { "vaxcer.data.kafka.retry-backoff must be finite and nonnegative" }
     }
 
     private fun settings(overrides: Map<String, String>): MutableMap<String, Any> =
@@ -28,11 +28,11 @@ public class KafkaProperties(
 
     internal fun producerSettings(): Map<String, Any> = settings(producerProperties).apply {
         require(ProducerConfig.TRANSACTIONAL_ID_CONFIG !in this) {
-            "기본 Kafka 발행기는 트랜잭션을 관리하지 않습니다. transactional.id를 지정하려면 별도 트랜잭션 발행기를 구성하세요"
+            "Configure a transactional publisher to use transactional.id. The default Kafka publisher does not manage transactions"
         }
         val acks = getOrDefault(ProducerConfig.ACKS_CONFIG, "all").toString().trim()
         require(acks in setOf("1", "all", "-1")) {
-            "기본 Kafka 발행기는 브로커의 확인 응답이 필요합니다. acks는 1, all 또는 -1로 설정하세요"
+            "The default Kafka publisher requires broker acknowledgments. Set acks to 1, all, or -1"
         }
     }
 

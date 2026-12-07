@@ -25,7 +25,7 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.reflect.KClass
 
 /**
- * SQL 실행 진입점. 모든 메서드는 suspend 이며 이벤트루프를 막지 않는다.
+ * Executes SQL with suspending operations that leave the event loop free.
  *
  * ```
  * val user = db.sql("select * from users where id = :id").bind("id", id).mapTo<User>().oneOrNull()
@@ -42,10 +42,10 @@ public class DatabaseClient(private val database: Database) {
     public fun sql(sql: String): Query = Query(this, NamedSql(sql))
 
     /**
-     * [block] 안의 모든 쿼리를 한 트랜잭션으로 실행한다. 예외가 나면 롤백하고 다시 던진다.
-     * 이미 트랜잭션 안이면 그 트랜잭션에 참여한다.
+     * Runs all queries in [block] in one transaction. On failure, rolls back and rethrows the exception.
+     * Joins the current transaction if it belongs to the same database.
      *
-     * 블록 안에서 여러 코루틴으로 쿼리를 동시에 실행하지 않는다. 한 트랜잭션은 커넥션 하나를 쓴다.
+     * Run queries sequentially inside the block. A transaction uses one connection.
      */
     public suspend fun <T> transactional(
         isolation: IsolationLevel? = null,
@@ -71,7 +71,7 @@ public class DatabaseClient(private val database: Database) {
         }
     }
 
-    /** 현재 트랜잭션의 커넥션, 없으면 풀에서 하나 빌렸다가 돌려준다. */
+    /** Uses the current transaction's connection or borrows one from the pool for the duration of the block. */
     internal suspend fun <T> withConnection(block: suspend (Connection) -> T): T {
         currentCoroutineContext()[TransactionContext]?.connections?.get(database)?.let { return block(it) }
         val connection = database.connectionFactory.create().awaitSingle()
@@ -97,41 +97,41 @@ public class DatabaseClient(private val database: Database) {
     }
 }
 
-/** 실행 전의 SQL 과 바인딩. 한 번 만들어 한 번 실행한다. */
+/** SQL and parameter bindings for a single execution. */
 public class Query internal constructor(
     private val client: DatabaseClient,
     private val named: NamedSql,
 ) {
     private val bindings = LinkedHashMap<String, NamedSql.Binding>()
 
-    /** 값을 바인딩한다. 컬렉션은 `IN (:ids)` 처럼 펼쳐진다. enum 은 이름으로 들어간다. */
+    /** Binds a value. Collections expand into placeholders for `IN (:ids)`. Enums bind by name. */
     public fun bind(name: String, value: Any): Query = apply {
         bindings[name] = NamedSql.Binding.Value(if (value is Enum<*>) value.name else value)
     }
 
-    /** NULL 을 바인딩한다. DB 가 타입을 알아야 해서 [type] 이 필요하다. */
+    /** Binds SQL NULL with the [type] the driver needs. */
     public fun bindNull(name: String, type: KClass<*>): Query = apply {
         bindings[name] = NamedSql.Binding.Null(if (type.java.isEnum) String::class.java else type.javaObjectType)
     }
 
-    /** null 일 수 있는 값. */
+    /** Binds a value that can be null. */
     public inline fun <reified T : Any> bindNullable(name: String, value: T?): Query =
         if (value == null) bindNull(name, T::class) else bind(name, value)
 
     public fun <T : Any> map(mapper: RowMapper<T>): MappedQuery<T> = MappedQuery(this, mapper)
 
-    /** data class(컬럼 이름으로 생성자 파라미터 매핑)나 단순 타입(첫 컬럼)으로 매핑한다. */
+    /** Maps columns by constructor parameter name for data classes, or reads the first column for scalar types. */
     public fun <T : Any> mapTo(type: KClass<T>): MappedQuery<T> = MappedQuery(this, RowMappers.forType(type))
 
     public inline fun <reified T : Any> mapTo(): MappedQuery<T> = mapTo(T::class)
 
-    /** INSERT/UPDATE/DELETE 를 실행하고 영향받은 행 수를 돌려준다. */
+    /** Executes an INSERT, UPDATE, or DELETE and returns the number of affected rows. */
     public suspend fun execute(): Long = client.withConnection { connection ->
-        // DDL 등은 영향받은 행 수를 보내지 않는 드라이버가 있다 (PostgreSQL). 그때는 0 으로 친다.
+        // Drivers such as PostgreSQL can omit the row count for DDL. Treat a missing count as zero.
         statement(connection).execute().asFlow().fold(0L) { total, result -> total + (result.rowsUpdated.awaitFirstOrNull() ?: 0L) }
     }
 
-    /** INSERT 를 실행하고 DB 가 만든 키(auto increment, serial)를 돌려준다. */
+    /** Executes an INSERT and returns the database-generated key. */
     public suspend fun <K : Any> executeReturningKey(column: String, type: KClass<K>): K = client.withConnection { connection ->
         val statement = statement(connection).returnGeneratedValues(column)
         var key: K? = null
@@ -141,7 +141,7 @@ public class Query internal constructor(
                 if (key == null && value !== NO_KEY) key = value as K
             }
         }
-        key ?: throw IllegalStateException("생성된 키 '$column' 을 받지 못했습니다")
+        key ?: throw IllegalStateException("The database returned no generated key for '$column'")
     }
 
     public suspend inline fun <reified K : Any> executeReturningKey(column: String = "id"): K = executeReturningKey(column, K::class)
@@ -177,16 +177,16 @@ public class MappedQuery<T : Any> internal constructor(
     private val query: Query,
     private val mapper: RowMapper<T>,
 ) {
-    /** 결과를 스트리밍한다. 수집하는 동안 커넥션을 붙잡고 있다. */
+    /** Streams the rows and holds the connection until collection ends. */
     public fun flow(): Flow<T> = query.rows(mapper)
 
     public suspend fun list(): List<T> = flow().toList()
 
     public suspend fun oneOrNull(): T? {
         val rows = query.rows(mapper, batchSize = 2).take(2).toList()
-        check(rows.size <= 1) { "결과가 2행 이상입니다. 0행이나 1행이어야 합니다: $query" }
+        check(rows.size <= 1) { "Expected at most one row but found multiple rows: $query" }
         return rows.firstOrNull()
     }
 
-    public suspend fun one(): T = oneOrNull() ?: throw NoSuchElementException("결과가 없습니다: $query")
+    public suspend fun one(): T = oneOrNull() ?: throw NoSuchElementException("Query returned no rows: $query")
 }

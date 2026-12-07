@@ -21,12 +21,12 @@ class KafkaPollLoopTest {
     private val consumer = MockConsumer<ByteArray, ByteArray>("earliest").apply { setMaxPollRecords(1) }
 
     @Test
-    fun `실패한 레코드를 재시도하고 성공한 다음 위치만 커밋한다`() = runBlocking {
+    fun `a failed record is retried and the next offset is committed only after success`() = runBlocking {
         val done = AtomicBoolean()
         val offsets = mutableListOf<Long>()
         val sub = subscription { record ->
             offsets += record.offset()
-            if (offsets.size == 1) error("실패")
+            if (offsets.size == 1) error("handler failed")
             done.set(true)
         }
         val observer = object : MessageObserver {
@@ -47,14 +47,14 @@ class KafkaPollLoopTest {
     }
 
     @Test
-    fun `실패한 파티션이 대기하는 동안 다른 파티션을 처리하고 커밋한다`() = runBlocking {
+    fun `other partitions can process and commit while a failed partition waits`() = runBlocking {
         val other = TopicPartition(partition.topic(), 1)
         val clock = TestTimeSource()
         val done = AtomicBoolean()
         val order = mutableListOf<Int>()
         val sub = subscription { record ->
             order += record.partition()
-            if (order.size == 1) error("재시도")
+            if (order.size == 1) error("retry")
             if (record.partition() == other.partition()) {
                 clock += 5.seconds
             } else {
@@ -83,12 +83,12 @@ class KafkaPollLoopTest {
     }
 
     @Test
-    fun `대기 중 파티션을 잃으면 재할당에 이전 지연을 적용하지 않는다`() = runBlocking {
+    fun `reassignment clears the retry delay when a waiting partition is revoked`() = runBlocking {
         val done = AtomicBoolean()
         val offsets = mutableListOf<Long>()
         val sub = subscription { record ->
             offsets += record.offset()
-            if (offsets.size == 1) error("재시도")
+            if (offsets.size == 1) error("retry")
             done.set(true)
         }
         val observer = afterFailure {
@@ -108,7 +108,7 @@ class KafkaPollLoopTest {
     }
 
     @Test
-    fun `처리 중 파티션을 잃으면 핸들러를 취소하고 커밋하지 않는다`() = runBlocking {
+    fun `revoking a partition during processing cancels the handler without committing`() = runBlocking {
         val done = AtomicBoolean()
         val sub = subscription {
             consumer.schedulePollTask {
@@ -123,9 +123,9 @@ class KafkaPollLoopTest {
     }
 
     @Test
-    fun `저장소가 소유권 변경을 알리면 현재 소비 세션을 끝낸다`() = runBlocking {
+    fun `an ownership change in the external store ends the consumer session`() = runBlocking {
         assignRecord(8)
-        val sub = subscription { throw KafkaPartitionOwnershipException("다른 소비자 소유") }
+        val sub = subscription { throw KafkaPartitionOwnershipException("another consumer owns the partition") }
         assertFailsWith<KafkaPartitionOwnershipException> {
             withTimeout(5000) { KafkaPollLoop(consumer, sub, emptyList()).run { false } }
         }
@@ -133,7 +133,7 @@ class KafkaPollLoopTest {
     }
 
     @Test
-    fun `외부 체크포인트 구독은 Kafka에 따로 커밋하지 않는다`() = runBlocking {
+    fun `subscriptions with external checkpoints skip Kafka offset commits`() = runBlocking {
         val done = AtomicBoolean()
         val listener = subscription { done.set(true) }
         val sub = object : KafkaCheckpointSubscription, KafkaSubscription by listener {
@@ -146,7 +146,7 @@ class KafkaPollLoopTest {
     }
 
     @Test
-    fun `외부 체크포인트에서 시작하고 보관 범위 밖의 위치를 거부한다`() {
+    fun `consumption starts at the external checkpoint and rejects offsets outside the retained range`() {
         var checkpoint: Long? = null
         val listener = subscription {}
         val sub = object : KafkaCheckpointSubscription, KafkaSubscription by listener {

@@ -23,7 +23,7 @@ public class KafkaPublisher(properties: KafkaProperties) : MessagePublisher, Aut
         send(ProducerRecord(destination, null, message.key, message.payload, headers))
     }
 
-    /** Kafka 메타데이터나 특정 파티션이 필요할 때 쓴다. send 자체도 메타데이터나 버퍼를 기다릴 수 있다. */
+    /** Sends a record to a chosen partition or returns Kafka metadata. The send call can wait for metadata or buffer space. */
     public suspend fun send(record: ProducerRecord<ByteArray, ByteArray>): RecordMetadata = withContext(Dispatchers.IO) {
         suspendCancellableCoroutine { continuation ->
             producer.send(record) { metadata, error ->

@@ -12,10 +12,10 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toJavaDuration
 
 /**
- * `vaxcer.data.redis.*` 설정.
+ * Configuration under `vaxcer.data.redis.*`.
  * ```toml
  * [vaxcer.data.redis]
- * url = "redis://localhost:6379/0"     # rediss:// 는 TLS, redis://:password@host 로 비밀번호
+ * url = "redis://localhost:6379/0"     # Use rediss:// for TLS or redis://:password@host for password authentication.
  * timeout = "5s"
  * ```
  */
@@ -28,14 +28,14 @@ public data class RedisProperties(
 }
 
 /**
- * Redis 연결. Lettuce 연결 하나는 스레드 안전하고 여러 요청을 다중화하므로 애플리케이션 전체가 공유한다.
- * 애플리케이션이 종료될 때 닫힌다.
+ * A shared Redis connection. Lettuce multiplexes requests on a single thread-safe connection.
+ * The application closes the connection on shutdown.
  */
 public class Redis(properties: RedisProperties) : AutoCloseable {
     public val client: RedisClient
     public val connection: StatefulRedisConnection<String, String>
 
-    /** 로그에 기록할 접속 대상. */
+    /** Connection target for diagnostic logs. */
     public val displayUrl: String
 
     init {
@@ -45,14 +45,14 @@ public class Redis(properties: RedisProperties) : AutoCloseable {
                 properties.clientName?.let { clientName = it }
             }
         } catch (_: Exception) {
-            // 파서 예외 메시지에도 원본 URI가 들어갈 수 있다.
-            throw IllegalArgumentException("vaxcer.data.redis.url 형식이 잘못되었습니다 (예: redis://localhost:6379/0)")
+            // Parser exceptions can include the original URI.
+            throw IllegalArgumentException("Invalid vaxcer.data.redis.url (example: redis://localhost:6379/0)")
         }
         displayUrl = uri.displayEndpoint()
         client = try {
             RedisClient.create(uri)
         } catch (e: Exception) {
-            throw IllegalStateException("Redis 클라이언트를 만들 수 없습니다 ($displayUrl, ${e.javaClass.simpleName})")
+            throw IllegalStateException("Could not create the Redis client ($displayUrl, ${e.javaClass.simpleName})")
         }
         connection = try {
             client.connect()
@@ -60,16 +60,16 @@ public class Redis(properties: RedisProperties) : AutoCloseable {
             try {
                 client.shutdown()
             } catch (shutdown: Exception) {
-                log.warn("Redis 클라이언트 초기화 후 정리 실패 ({}, {})", displayUrl, shutdown.javaClass.simpleName)
+                log.warn("Could not close the Redis client after initialization failed ({}, {})", displayUrl, shutdown.javaClass.simpleName)
             }
-            throw IllegalStateException("Redis 에 연결할 수 없습니다 ($displayUrl, ${e.javaClass.simpleName})")
+            throw IllegalStateException("Could not connect to Redis ($displayUrl, ${e.javaClass.simpleName})")
         }
         log.info("Redis connected: {}", displayUrl)
     }
 
     /**
-     * Lettuce 코루틴 명령 전체. Lettuce 에서 실험 API 라서 쓰는 곳에 `@OptIn(ExperimentalLettuceCoroutinesApi::class)` 가 필요하다.
-     * 자주 쓰는 명령은 [RedisOperations] 로 opt-in 없이 쓸 수 있다.
+     * Provides all Lettuce coroutine commands. Lettuce marks this API experimental. Callers must use `@OptIn(ExperimentalLettuceCoroutinesApi::class)`.
+     * [RedisOperations] exposes common commands without requiring opt-in.
      */
     @ExperimentalLettuceCoroutinesApi
     public val commands: RedisCoroutinesCommands<String, String> get() = connection.coroutines()

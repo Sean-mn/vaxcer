@@ -5,10 +5,10 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * `vaxcer.data.datasource.*` 설정.
+ * Configuration under `vaxcer.data.datasource.*`.
  * ```toml
  * [vaxcer.data.datasource]
- * url = "r2dbc:postgresql://localhost:5432/app"   # jdbc: 로 시작해도 된다
+ * url = "r2dbc:postgresql://localhost:5432/app"   # A jdbc: URL also works.
  * username = "app"
  * password = "${DB_PASSWORD}"
  *
@@ -21,7 +21,7 @@ public data class DatabaseProperties(
     val username: String? = null,
     val password: String? = null,
     val pool: PoolProperties = PoolProperties(),
-    /** true 면 시작할 때 연결을 확인하고, 실패하면 애플리케이션을 띄우지 않는다. */
+    /** Checks the connection on startup and aborts startup if the check fails. */
     val failFast: Boolean = true,
 )
 
@@ -29,8 +29,8 @@ public data class PoolProperties(
     val initialSize: Int = 2,
     val maxSize: Int = 10,
     val maxIdleTime: Duration = 30.minutes,
-    /** 풀에서 연결을 얻기까지 기다리는 최대 시간. */
+    /** Maximum time to wait for a connection from the pool. */
     val maxAcquireTime: Duration = 5.seconds,
-    /** 연결을 꺼낼 때 실행할 검증 쿼리. 비우면 드라이버의 검증을 쓴다. */
+    /** Query to run when acquiring a connection. If omitted, the pool uses driver validation. */
     val validationQuery: String? = null,
 )

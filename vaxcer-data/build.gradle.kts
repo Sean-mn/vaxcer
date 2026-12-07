@@ -1,4 +1,4 @@
-// PostgreSQL / MySQL / MariaDB 비동기 접근 (R2DBC). 사용할 DB 의 R2DBC 드라이버를 함께 추가한다.
+// Asynchronous PostgreSQL, MySQL, and MariaDB access through R2DBC. Add the driver for the database you use.
 plugins {
     id("vaxcer.kotlin-library")
     id("vaxcer.publish")

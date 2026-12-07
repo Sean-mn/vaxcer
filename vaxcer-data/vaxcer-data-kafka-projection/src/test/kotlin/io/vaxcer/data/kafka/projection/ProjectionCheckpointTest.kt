@@ -7,7 +7,7 @@ import kotlin.test.assertNull
 
 class ProjectionCheckpointTest {
     @Test
-    fun `첫 레코드와 오프셋이 불연속인 레코드는 실제 위치에서 전진한다`() {
+    fun `the checkpoint advances from the record offset even for the first record or after a gap`() {
         assertEquals(43L, ProjectionCheckpoint("worker", null).after("worker", 42))
         val checkpoint = ProjectionCheckpoint("worker", 7)
         assertEquals(8L, checkpoint.after("worker", 7))
@@ -16,7 +16,7 @@ class ProjectionCheckpointTest {
     }
 
     @Test
-    fun `재할당 전 소유자는 저장 위치와 관계없이 쓸 수 없다`() {
+    fun `the previous owner cannot write after reassignment at any offset`() {
         val checkpoint = ProjectionCheckpoint("new-owner", 7)
         assertFailsWith<IllegalStateException> { checkpoint.after("old-owner", 6) }
         assertFailsWith<IllegalStateException> { checkpoint.after("old-owner", 9) }
