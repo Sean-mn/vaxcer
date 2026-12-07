@@ -40,8 +40,17 @@ export default defineConfig({
         items: [
           { text: '의존성 주입', link: '/guide/di' },
           { text: '설정', link: '/guide/configuration' },
-          { text: '데이터베이스', link: '/guide/data' },
+          {
+            text: '데이터',
+            link: '/guide/data',
+            items: [
+              { text: '메시징과 Kafka', link: '/guide/messaging' },
+              { text: 'Kafka SQL projection', link: '/guide/kafka-projection' },
+            ],
+          },
           { text: 'Redis', link: '/guide/redis' },
+          { text: 'Prometheus 메트릭', link: '/guide/metrics' },
+          { text: '인증과 인가', link: '/guide/security' },
           { text: '테스트', link: '/guide/testing' },
         ],
       },

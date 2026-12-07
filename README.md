@@ -10,7 +10,7 @@ vaxcer는 Kotlin 코루틴과 Netty를 사용하는 논블로킹 웹 프레임�
 컨테이너가 관리하는 객체를 Vaxel(백셀)이라고 합니다. 클래스 스캔과 팩토리 메서드 등록은 [의존성 주입 가이드](docs/guide/di.md)에서 설명합니다.
 
 ```kotlin
-implementation("io.github.tmp-it-play:vaxcer:1.1.0")
+implementation("io.github.tmp-it-play:vaxcer:1.2.0")
 ```
 
 ```kotlin

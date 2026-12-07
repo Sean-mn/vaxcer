@@ -29,4 +29,6 @@ JDK 21 이상과 Kotlin 2.4 이상을 지원합니다. KSP와 GraalVM을 쓴다�
 
 [첫 애플리케이션 실행하기](/guide/getting-started)
 
+선택 모듈로 [Redis 연산](/guide/redis), [Kafka 발행·구독](/guide/messaging), [SQL 조회 모델](/guide/kafka-projection), [Prometheus 메트릭](/guide/metrics), [JWT 인증과 인가](/guide/security)를 추가할 수 있습니다.
+
 AI 도구용 문서는 [문서 목록](/llms.txt)과 [전체 본문](/llms-full.txt) 두 가지 형식으로 제공합니다.

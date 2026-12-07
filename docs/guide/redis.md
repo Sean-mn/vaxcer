@@ -6,14 +6,14 @@ description: vaxcer-redis 의 RedisOperations 와 Lettuce 코루틴 API
 
 ```kotlin
 dependencies {
-    implementation("io.github.tmp-it-play:vaxcer-redis:1.1.0")
+    implementation("io.github.tmp-it-play:vaxcer-redis:1.2.0")
 }
 ```
 
-```yaml
-redis:
-  url: redis://localhost:6379/0      # rediss:// 는 TLS, redis://:password@host
-  timeout: 5s
+```toml
+[redis]
+url = "redis://localhost:6379/0"      # rediss:// 는 TLS, redis://:password@host
+timeout = "5s"
 ```
 
 `redis.url`을 설정하면 `Redis`(Lettuce 연결)와 `RedisOperations`가 Vaxel로 등록됩니다. 애플리케이션 시작 시 Redis에 연결하며, 연결에 실패하면 시작을 중단합니다. 여러 스레드에서 같은 Lettuce 연결을 안전하게 사용할 수 있어 애플리케이션 전체가 연결 하나로 여러 명령을 주고받습니다.
@@ -33,16 +33,31 @@ class SessionStore(private val redis: RedisOperations) {
 
 | 종류 | 함수 |
 |---|---|
-| 문자열 | `get`, `set(key, value, ttl)`, `setIfAbsent`, `getMany`, `delete`, `exists`, `expire`, `ttl` |
+| 문자열과 키 | `get`, `set(key, value, ttl)`, `setIfAbsent`, `getMany`, `delete`, `exists`, `expire`, `ttl`, `scanKeys` |
 | 카운터 | `increment(key, by)`, `decrement(key, by)` |
-| 해시 | `hashGet`, `hashSet(key, map)`, `hashGetAll`, `hashDelete` |
-| 리스트 | `pushLeft`, `pushRight`, `popLeft`, `popRight`, `range` |
-| 셋 | `addToSet`, `removeFromSet`, `members`, `isMember` |
-| 정렬 셋 | `addScored`, `score`, `rangeByRank`, `top(key, count)`, `rangeByScore` |
+| 해시 | `hashGet`, `hashGetMany(key, vararg fields)`, `hashIncrement(key, field, by)`, `hashSet(key, map)`, `hashGetAll`, `hashDelete`, `scanHash` |
+| 리스트 | `pushLeft`, `pushRight`, `popLeft`, `popRight`, `listLength`, `range` |
+| 셋 | `addToSet`, `removeFromSet`, `members`, `isMember`, `setSize`, `scanSet` |
+| 정렬 셋 | `addScored`, `removeScored`, `score`, `rangeByRank`, `top(key, count)`, `rangeByScore`, `scanScored` |
+
+### 커서 조회
+
+`scanKeys`, `scanHash`, `scanSet`, `scanScored`는 호출할 때마다 Redis에서 한 페이지를 읽습니다. `match`에는 Redis 글로브 패턴을 지정할 수 있습니다.
+
+```kotlin
+var cursor = "0"
+while (true) {
+    val page = redis.scanKeys(cursor, match = "session:*", count = 100)
+    for (key in page.values) process(key)
+    cursor = page.nextCursor ?: break
+}
+```
+
+`count`는 Redis가 한 번에 조사할 대략적인 항목 수입니다. 결과가 없더라도 `nextCursor`가 있으면 계속 읽으세요. 순회 중 같은 항목을 여러 번 받을 수 있습니다. [Redis SCAN 문서](https://redis.io/docs/latest/commands/scan/)
 
 ## 그 밖의 명령
 
-목록에 없는 명령은 `Redis.commands`로 호출할 수 있습니다. Lettuce의 `RedisCoroutinesCommands<String, String>`은 실험적 API이므로 호출하는 코드에 `@OptIn(ExperimentalLettuceCoroutinesApi::class)`를 붙이세요.
+목록에 없는 일반 명령은 `Redis.commands`로 호출할 수 있습니다. `BLPOP`이나 `XREAD BLOCK`은 응답을 기다리는 동안 같은 연결의 다른 명령도 멈춥니다. 블로킹 읽기나 `WATCH`·`MULTI` 트랜잭션에는 `Redis.client`로 전용 연결을 열고 작업이 끝나면 닫으세요. Lettuce의 `RedisCoroutinesCommands<String, String>`은 실험적 API이므로 호출하는 코드에 `@OptIn(ExperimentalLettuceCoroutinesApi::class)`를 붙이세요.
 
 ```kotlin
 @OptIn(ExperimentalLettuceCoroutinesApi::class)

@@ -37,9 +37,9 @@ plugins {
 }
 
 dependencies {
-    implementation("io.github.tmp-it-play:vaxcer:1.1.0")
+    implementation("io.github.tmp-it-play:vaxcer:1.2.0")
     runtimeOnly("ch.qos.logback:logback-classic:1.6.8") // SLF4J 구현. 다른 구현을 써도 된다
-    testImplementation("io.github.tmp-it-play:vaxcer-test:1.1.0")
+    testImplementation("io.github.tmp-it-play:vaxcer-test:1.2.0")
 }
 ```
 
@@ -94,11 +94,11 @@ curl localhost:8080/greet/kim
 
 ## 설정 파일
 
-`src/main/resources/application.yml`에서 서버 포트를 지정할 수 있습니다.
+Vaxcer는 1.2.0부터 TOML 설정 파일을 읽습니다. `src/main/resources/application.toml`에서 서버 포트를 지정하세요.
 
-```yaml
-server:
-  port: 8080
+```toml
+[server]
+port = 8080
 ```
 
 코드에서도 포트를 지정할 수 있습니다. 같은 설정을 양쪽에 지정하면 코드의 값이 우선합니다. 포트 외에 설정할 수 있는 항목은 [설정 키와 기본값](/reference/configuration)에 정리했습니다.

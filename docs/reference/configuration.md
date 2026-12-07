@@ -63,3 +63,37 @@ description: vaxcer 가 읽는 모든 설정 키와 기본값
 | `redis.url` | | `redis://host:6379/0`, `rediss://`는 TLS, `redis://:password@host`. 없으면 모듈이 꺼집니다 |
 | `redis.timeout` | `5s` | 명령 시간 제한 |
 | `redis.client-name` | 없음 | `CLIENT SETNAME` |
+
+## kafka (vaxcer-data-kafka)
+
+| 키 | 기본값 | 설명 |
+|---|---|---|
+| `kafka.bootstrap-servers` | 없음 | Kafka를 켜고 기본 브로커 주소를 지정합니다. 주소 목록과 쉼표 구분 문자열을 받습니다. |
+| `kafka.shutdown-timeout` | `10s` | 종료 시 진행 중인 핸들러를 기다리는 시간. 이후 취소를 요청하고 정리를 기다립니다. |
+| `kafka.retry-backoff` | `1s` | 핸들러 실패 후 같은 파티션에서 재시도할 때까지의 시간. 0 이상의 유한한 값입니다. |
+| `kafka.client-properties` | 빈 맵 | 공통 Kafka 속성. `"security.protocol" = "SSL"`처럼 원래 이름을 씁니다. |
+| `kafka.producer-properties` | 빈 맵 | 발행자 전용 Kafka 속성. `compression.type`, `linger.ms`, `acks` 등을 지정합니다. 같은 키는 공통 값보다 우선합니다. |
+| `kafka.consumer-properties` | 빈 맵 | 소비자 전용 Kafka 속성. `fetch.min.bytes` 등을 지정합니다. 일반 구독은 `isolation.level`, `auto.offset.reset`도 선택할 수 있습니다. 같은 키는 공통 값보다 우선합니다. |
+
+발행 확인과 관리형 구독의 오프셋 규칙은 [MQ와 Kafka](../guide/messaging)를 참고하세요.
+
+## metrics (vaxcer-matric)
+
+| 키 | 기본값 | 설명 |
+|---|---|---|
+| `metrics.enabled` | `false` | HTTP·메시지 계측과 Prometheus 수집 경로 등록 |
+| `metrics.path` | `/metrics` | 수집기가 읽는 고정 GET 경로 |
+| `metrics.jvm` | `true` | JVM 메모리·가비지 컬렉션·스레드 계측 |
+
+## security (vaxcer-security)
+
+| 키 | 기본값 | 설명 |
+|---|---|---|
+| `security.enabled` | `false` | 실제 매칭한 라우트에 접근 정책 적용 |
+| `security.issuer` | 필수 | 신뢰할 JWT 발급자 |
+| `security.audience` | 필수 | 이 API를 식별하는 대상 값 |
+| `security.jwks-uri` | 필수 | 공개 서명 키를 제공하는 HTTPS 주소 |
+| `security.roles-claim` | `roles` | 역할 목록을 읽을 클레임 이름 |
+| `security.routes` | 빈 목록 | 등록 메서드·경로 패턴별 접근 정책. 목록에 없는 핸들러는 접근을 거부합니다. |
+
+정책 설정 예시는 [인증과 인가](../guide/security)를 참고하세요.
