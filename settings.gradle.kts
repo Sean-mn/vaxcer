@@ -18,6 +18,7 @@ include(
     "vaxcer-redis",
     "vaxcer-messaging",
     "vaxcer-matric",
+    "vaxcer-security",
     "vaxcer-test",
     "vaxcer-ksp",
     "samples:hello",

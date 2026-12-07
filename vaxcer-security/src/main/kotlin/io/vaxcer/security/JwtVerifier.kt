@@ -1,0 +1,67 @@
+package io.vaxcer.security
+
+import com.nimbusds.jose.JOSEObjectType
+import com.nimbusds.jose.JWSAlgorithm
+import com.nimbusds.jose.KeySourceException
+import com.nimbusds.jose.jwk.source.JWKSource
+import com.nimbusds.jose.jwk.source.JWKSourceBuilder
+import com.nimbusds.jose.jwk.source.RateLimitReachedException
+import com.nimbusds.jose.proc.BadJOSEException
+import com.nimbusds.jose.proc.DefaultJOSEObjectTypeVerifier
+import com.nimbusds.jose.proc.JWSVerificationKeySelector
+import com.nimbusds.jose.proc.SecurityContext
+import com.nimbusds.jwt.JWTClaimsSet
+import com.nimbusds.jwt.proc.DefaultJWTClaimsVerifier
+import com.nimbusds.jwt.proc.DefaultJWTProcessor
+import io.vaxcer.runtime.blocking
+import io.vaxcer.web.error.ResponseStatusException
+import io.vaxcer.web.http.HttpStatus
+import java.net.URI
+import java.text.ParseException
+
+internal class JwtVerifier(
+    properties: SecurityProperties,
+    keys: JWKSource<SecurityContext> = remoteKeys(properties.jwksUri),
+) {
+    private val rolesClaim = properties.rolesClaim
+    private val processor = DefaultJWTProcessor<SecurityContext>().apply {
+        setJWSTypeVerifier(DefaultJOSEObjectTypeVerifier(JOSEObjectType("at+jwt"), JOSEObjectType("application/at+jwt")))
+        setJWSKeySelector(JWSVerificationKeySelector(JWSAlgorithm.RS256, keys))
+        setJWTClaimsSetVerifier(DefaultJWTClaimsVerifier(
+            properties.audience,
+            JWTClaimsSet.Builder().issuer(properties.issuer).build(),
+            setOf("sub", "exp"),
+        ))
+    }
+
+    suspend fun verify(token: String): SecurityPrincipal? = blocking {
+        try {
+            val claims = processor.process(token, null)
+            val subject = claims.subject?.takeIf { it.isNotBlank() } ?: return@blocking null
+            if (claims.expirationTime == null) return@blocking null
+            val scopes = claims.getStringClaim("scope").orEmpty().split(' ').filter { it.isNotEmpty() }.toSet()
+            val roles = claims.getStringListClaim(rolesClaim).orEmpty()
+            if (roles.any { it.isNullOrBlank() }) return@blocking null
+            SecurityPrincipal(subject, scopes, roles.toSet())
+        } catch (_: ParseException) {
+            null
+        } catch (_: BadJOSEException) {
+            null
+        } catch (_: RateLimitReachedException) {
+            null
+        } catch (error: KeySourceException) {
+            throw ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, cause = error)
+        }
+    }
+
+    private companion object {
+        fun remoteKeys(address: String): JWKSource<SecurityContext> {
+            val uri = URI.create(address)
+            require(uri.scheme.equals("https", ignoreCase = true) && uri.host != null && uri.userInfo == null && uri.fragment == null) {
+                "security.jwks-uri는 공개 키를 제공하는 HTTPS 주소여야 합니다"
+            }
+            // 미리 갱신하는 스레드 없이, 캐시 만료 또는 새로운 키가 들어올 때 갱신한다.
+            return JWKSourceBuilder.create<SecurityContext>(uri.toURL()).refreshAheadCache(false).build()
+        }
+    }
+}

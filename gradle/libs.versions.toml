@@ -20,9 +20,11 @@ spring-boot = "4.2.0"
 
 kafka = "4.4.0"
 prometheus = "1.10.0"
+nimbus-jose-jwt = "10.11"
 
 [libraries]
 kafka-clients = { module = "org.apache.kafka:kafka-clients", version.ref = "kafka" }
+nimbus-jose-jwt = { module = "com.nimbusds:nimbus-jose-jwt", version.ref = "nimbus-jose-jwt" }
 prometheus-bom = { module = "io.prometheus:prometheus-metrics-bom", version.ref = "prometheus" }
 prometheus-core = { module = "io.prometheus:prometheus-metrics-core" }
 prometheus-formats = { module = "io.prometheus:prometheus-metrics-exposition-formats" }
