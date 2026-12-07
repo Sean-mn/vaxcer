@@ -31,9 +31,6 @@ internal class NettyBodyStream(
     /** Maximum cumulative bytes allowed while discarding. A negative value means no discard limit has been set. */
     private var swallowUntil = -1L
 
-    /** Number of bytes the handler has not yet consumed. */
-    internal val bufferedBytes: Long get() = buffered.get()
-
     /** Whether the full request body has arrived. */
     @Volatile
     var completed: Boolean = false
