@@ -3,7 +3,7 @@ package io.vaxcer.web.mvc
 import io.vaxcer.web.http.HttpRequest
 
 /**
- * 핸들러 파라미터에 값을 넣는 방법을 정한다. 빈으로 등록하면 기본 리졸버보다 먼저 검사된다.
+ * 핸들러 파라미터에 값을 넣는 방법을 정한다. Vaxel로 등록하면 기본 리졸버보다 먼저 검사된다.
  *
  * [binderFor] 는 시작 시점에 파라미터마다 한 번 호출된다. 요청마다 호출되는 것은 반환된 [ArgumentBinder] 뿐이다.
  */

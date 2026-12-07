@@ -1,10 +1,10 @@
 package io.vaxcer.core.container
 
-import io.vaxcer.core.Bean
 import io.vaxcer.core.ConditionalOnProperty
 import io.vaxcer.core.ConfigurationProperties
 import io.vaxcer.core.Profile
 import io.vaxcer.core.Value
+import io.vaxcer.core.Vaxel
 import io.vaxcer.core.env.Environment
 import io.vaxcer.core.Configuration
 import io.vaxcer.core.Primary
@@ -19,78 +19,79 @@ import kotlin.reflect.full.memberFunctions
 import kotlin.reflect.full.primaryConstructor
 import kotlin.reflect.jvm.isAccessible
 
-/** 리플렉션으로 [BeanDefinition] 을 만든다. 시작 시점에만 쓰인다. */
-internal class ReflectiveBeans(private val environment: Environment) {
+/** 리플렉션으로 [VaxelDefinition] 을 만든다. 시작 시점에만 쓰인다. */
+internal class ReflectiveVaxels(private val environment: Environment) {
 
-    fun definitionsFor(type: KClass<*>): List<BeanDefinition> {
+    fun definitionsFor(type: KClass<*>): List<VaxelDefinition> {
         if (!conditionsMatch(type.annotations)) return emptyList()
         val main = forClass(type)
         if (!type.hasAnnotation<Configuration>()) return listOf(main)
-        val beanMethods = type.memberFunctions
-            .filter { it.hasAnnotation<Bean>() && conditionsMatch(it.annotations) }
-            .map { forBeanMethod(main, it) }
-        return listOf(main) + beanMethods
+        val factories = type.memberFunctions.mapNotNull { function ->
+            val factory = function.findAnnotation<Vaxel>() ?: return@mapNotNull null
+            if (!conditionsMatch(function.annotations)) return@mapNotNull null
+            forFactoryMethod(main, function, factory.name.ifBlank { function.name })
+        }
+        return listOf(main) + factories
     }
 
     private fun conditionsMatch(annotations: List<Annotation>): Boolean {
         for (annotation in annotations) {
             when (annotation) {
-                is Profile -> if (!BeanSupport.profileMatches(environment, annotation.value)) return false
+                is Profile -> if (!VaxelSupport.profileMatches(environment, annotation.value)) return false
                 is ConditionalOnProperty ->
-                    if (!BeanSupport.propertyMatches(environment, annotation.name, annotation.havingValue, annotation.matchIfMissing)) return false
+                    if (!VaxelSupport.propertyMatches(environment, annotation.name, annotation.havingValue, annotation.matchIfMissing)) return false
             }
         }
         return true
     }
 
-    private fun forClass(type: KClass<*>): BeanDefinition {
-        if (type.isAbstract || type.java.isInterface) throw BeanCreationException("추상 클래스나 인터페이스는 빈이 될 수 없습니다: ${type.qualifiedName}")
+    private fun forClass(type: KClass<*>): VaxelDefinition {
+        if (type.isAbstract || type.java.isInterface) throw VaxelCreationException("추상 클래스나 인터페이스는 Vaxel이 될 수 없습니다: ${type.qualifiedName}")
         val name = type.componentName() ?: defaultName(type)
         val source = type.qualifiedName ?: type.toString()
 
         type.findAnnotation<ConfigurationProperties>()?.let { annotation ->
-            return BeanDefinition(name, type, primary = type.hasAnnotation<Primary>(), source = source) {
-                BeanSupport.properties(environment, annotation.prefix, type, name)
+            return VaxelDefinition(name, type, primary = type.hasAnnotation<Primary>(), source = source) {
+                VaxelSupport.properties(environment, annotation.prefix, type, name)
             }
         }
 
         type.objectInstance?.let { instance ->
-            return BeanDefinition(name, type, primary = type.hasAnnotation<Primary>(), source = source) { instance }
+            return VaxelDefinition(name, type, primary = type.hasAnnotation<Primary>(), source = source) { instance }
         }
 
         val constructor = type.primaryConstructor
             ?: type.constructors.singleOrNull()
-            ?: throw BeanCreationException("$source: 생성자가 여러 개입니다. 주 생성자(primary constructor)를 하나 두세요")
+            ?: throw VaxelCreationException("$source: 생성자가 여러 개입니다. 주 생성자(primary constructor)를 하나 두세요")
         constructor.isAccessible = true
         val parameters = constructor.parameters.map { it to injectionPointFor(it, "$source 의 생성자 파라미터") }
 
-        return BeanDefinition(name, type, primary = type.hasAnnotation<Primary>(), source = source) { resolver ->
+        return VaxelDefinition(name, type, primary = type.hasAnnotation<Primary>(), source = source) { resolver ->
             constructor.callBy(resolveArguments(resolver, parameters))
         }
     }
 
-    private fun forBeanMethod(configuration: BeanDefinition, function: KFunction<*>): BeanDefinition {
+    private fun forFactoryMethod(configuration: VaxelDefinition, function: KFunction<*>, name: String): VaxelDefinition {
         val source = "${configuration.source}.${function.name}()"
-        if (function.isSuspend) throw BeanCreationException("$source: @Bean 메서드는 suspend 일 수 없습니다")
-        if (function.returnType.isMarkedNullable) throw BeanCreationException("$source: @Bean 메서드는 nullable 타입을 반환할 수 없습니다")
+        if (function.isSuspend) throw VaxelCreationException("$source: 팩토리 메서드는 suspend 일 수 없습니다")
+        if (function.returnType.isMarkedNullable) throw VaxelCreationException("$source: 팩토리 메서드는 nullable 타입을 반환할 수 없습니다")
         val returnType = function.returnType.classifier as? KClass<*>
-            ?: throw BeanCreationException("$source: 반환 타입을 알 수 없습니다")
-        val name = function.findAnnotation<Bean>()!!.name.ifBlank { function.name }
+            ?: throw VaxelCreationException("$source: 반환 타입을 알 수 없습니다")
         function.isAccessible = true
 
         val instanceParameter = function.parameters.first { it.kind == KParameter.Kind.INSTANCE }
         val parameters = function.parameters.filter { it.kind == KParameter.Kind.VALUE }
             .map { it to injectionPointFor(it, "$source 의 파라미터") }
 
-        return BeanDefinition(name, returnType, primary = function.hasAnnotation<Primary>(), source = source) { resolver ->
+        return VaxelDefinition(name, returnType, primary = function.hasAnnotation<Primary>(), source = source) { resolver ->
             val config = resolver.resolve(InjectionPoint(configuration.type, qualifier = configuration.name))!!
             val arguments = resolveArguments(resolver, parameters) + (instanceParameter to config)
-            function.callBy(arguments) ?: throw BeanCreationException("$source 가 null 을 반환했습니다")
+            function.callBy(arguments) ?: throw VaxelCreationException("$source 가 null 을 반환했습니다")
         }
     }
 
     private fun resolveArguments(
-        resolver: BeanResolver,
+        resolver: VaxelResolver,
         parameters: List<Pair<KParameter, InjectionPoint<*>>>,
     ): Map<KParameter, Any?> {
         val arguments = HashMap<KParameter, Any?>()
@@ -111,11 +112,11 @@ internal class ReflectiveBeans(private val environment: Environment) {
         val qualifier = parameter.findAnnotation<Qualifier>()?.value
         val type = parameter.type
         val classifier = type.classifier as? KClass<*>
-            ?: throw BeanCreationException("$description: 타입 변수는 주입할 수 없습니다")
+            ?: throw VaxelCreationException("$description: 타입 변수는 주입할 수 없습니다")
 
         if (classifier in COLLECTION_TYPES) {
             val element = elementClass(type)
-                ?: throw BeanCreationException("$description: 컬렉션의 원소 타입을 알 수 없습니다")
+                ?: throw VaxelCreationException("$description: 컬렉션의 원소 타입을 알 수 없습니다")
             return InjectionPoint(element, qualifier, multiple = true, description = description)
         }
         return InjectionPoint(
@@ -127,14 +128,14 @@ internal class ReflectiveBeans(private val environment: Environment) {
         )
     }
 
-    /** `@Value` 파라미터. 빈이 아니라 설정에서 값을 찾는다. */
+    /** `@Value` 파라미터. Vaxel이 아니라 설정에서 값을 찾는다. */
     private class ValuePoint(val expression: String, description: String) :
         InjectionPoint<Any>(Any::class, description = description)
 
     private fun resolveValue(parameter: KParameter, point: ValuePoint): Any? =
-        BeanSupport.value(environment, point.expression, parameter.type, optional = parameter.isOptional, description = point.description)
+        VaxelSupport.value(environment, point.expression, parameter.type, optional = parameter.isOptional, description = point.description)
 
-    private fun elementClass(type: KType): KClass<*>? = BeanSupport.elementClass(type)
+    private fun elementClass(type: KType): KClass<*>? = VaxelSupport.elementClass(type)
 
     private fun defaultName(type: KClass<*>): String {
         val simple = type.simpleName ?: return type.java.name

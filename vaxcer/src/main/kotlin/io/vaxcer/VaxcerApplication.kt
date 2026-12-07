@@ -1,6 +1,6 @@
 package io.vaxcer
 
-import io.vaxcer.core.container.BeanContainer
+import io.vaxcer.core.container.VaxelContainer
 import io.vaxcer.web.server.HttpServer
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicBoolean
@@ -8,7 +8,7 @@ import kotlin.time.Duration
 
 /** 실행 중인 애플리케이션. [stop] 은 서버를 먼저 멈추고 컨테이너를 닫는다. */
 public class VaxcerApplication internal constructor(
-    public val container: BeanContainer,
+    public val container: VaxelContainer,
     public val server: HttpServer,
     private val gracePeriod: Duration,
 ) {

@@ -9,7 +9,7 @@ import io.vaxcer.web.routing.InvalidPathException
 import io.vaxcer.web.validation.ValidationException
 import org.slf4j.LoggerFactory
 
-/** 처리되지 않은 예외를 응답으로 바꾼다. 같은 타입의 빈을 등록하면 기본 구현을 대체한다. */
+/** 처리되지 않은 예외를 응답으로 바꾼다. 같은 타입의 Vaxel을 등록하면 기본 구현을 대체한다. */
 public fun interface ErrorHandler {
     public suspend fun handle(request: HttpRequest, error: Throwable): HttpResponse
 }

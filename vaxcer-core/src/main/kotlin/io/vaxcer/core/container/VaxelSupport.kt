@@ -7,7 +7,7 @@ import kotlin.reflect.KClass
 import kotlin.reflect.KType
 
 /** 리플렉션 경로와 생성 코드 경로가 함께 쓰는 규칙. 두 경로의 동작이 같아야 한다. */
-internal object BeanSupport {
+internal object VaxelSupport {
     private val SINGLE_PLACEHOLDER = Regex("""^\$\{([^:}]+)(?::(.*))?}$""")
 
     fun profileMatches(environment: Environment, profiles: Array<out String>): Boolean = environment.acceptsProfiles(*profiles)
@@ -34,37 +34,37 @@ internal object BeanSupport {
                 val default = single.groups[2]?.value
                 if (default == null) {
                     if (optional || type.isMarkedNullable) return null
-                    throw BeanCreationException("$description: 설정 '$key' 이 없습니다. 기본값은 \${$key:기본값} 으로 줄 수 있습니다")
+                    throw VaxelCreationException("$description: 설정 '$key' 이 없습니다. 기본값은 \${$key:기본값} 으로 줄 수 있습니다")
                 }
                 return convert(environment.resolvePlaceholders(default), type, description)
             }
             return convert(environment.resolvePlaceholders(expression), type, description)
         } catch (e: ConfigurationException) {
-            throw BeanCreationException("$description: ${e.message}", e)
+            throw VaxelCreationException("$description: ${e.message}", e)
         }
     }
 
     private fun convert(text: String, type: KType, description: String): Any? {
-        val classifier = type.classifier as? KClass<*> ?: throw BeanCreationException("$description: 타입을 알 수 없습니다")
+        val classifier = type.classifier as? KClass<*> ?: throw VaxelCreationException("$description: 타입을 알 수 없습니다")
         if (classifier == List::class || classifier == Set::class || classifier == Collection::class) {
             val element = elementClass(type)?.let { StringConverters.converterFor(it) }
-                ?: throw BeanCreationException("$description: 원소 타입을 문자열에서 바꿀 수 없습니다")
+                ?: throw VaxelCreationException("$description: 원소 타입을 문자열에서 바꿀 수 없습니다")
             val items = text.split(',').map { it.trim() }.filter { it.isNotEmpty() }.map(element)
             return if (classifier == Set::class) items.toSet() else items
         }
         val converter = StringConverters.converterFor(classifier)
-            ?: throw BeanCreationException("$description: ${classifier.simpleName} 은 문자열에서 바꿀 수 없습니다")
+            ?: throw VaxelCreationException("$description: ${classifier.simpleName} 은 문자열에서 바꿀 수 없습니다")
         return try {
             converter(text)
         } catch (e: Exception) {
-            throw BeanCreationException("$description: 값 '$text' 을(를) ${classifier.simpleName} 으로 바꿀 수 없습니다", e)
+            throw VaxelCreationException("$description: 값 '$text' 을(를) ${classifier.simpleName} 으로 바꿀 수 없습니다", e)
         }
     }
 
     fun <T : Any> properties(environment: Environment, prefix: String, type: KClass<T>, name: String): T = try {
         environment.bind(prefix, type)
     } catch (e: ConfigurationException) {
-        throw BeanCreationException("빈 '$name' 설정 바인딩 실패: ${e.message}", e)
+        throw VaxelCreationException("Vaxel '$name' 설정 바인딩 실패: ${e.message}", e)
     }
 
     fun elementClass(type: KType): KClass<*>? = type.arguments.singleOrNull()?.type?.classifier as? KClass<*>

@@ -25,7 +25,7 @@ import kotlin.reflect.jvm.javaMethod
 import kotlin.reflect.jvm.javaType
 
 /**
- * 인터페이스로 선언하는 HTTP 클라이언트. 컨트롤러와 같은 어노테이션을 쓴다. 스캔 패키지 안에 있으면 빈으로 등록된다.
+ * 인터페이스로 선언하는 HTTP 클라이언트. 컨트롤러와 같은 어노테이션을 쓴다. 스캔 패키지 안에 있으면 Vaxel로 등록된다.
  *
  * ```
  * @HttpClient(url = "\${services.user.url}")
@@ -50,7 +50,7 @@ import kotlin.reflect.jvm.javaType
 public annotation class HttpClient(
     /** 기본 URL. `${설정키}` 를 쓸 수 있다. */
     val url: String,
-    /** 빈 이름. 비우면 인터페이스 이름 (첫 글자 소문자). */
+    /** Vaxel 이름. 비우면 인터페이스 이름 (첫 글자 소문자). */
     val name: String = "",
 )
 

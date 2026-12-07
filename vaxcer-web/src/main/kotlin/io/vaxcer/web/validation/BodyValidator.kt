@@ -5,7 +5,7 @@ import io.vaxcer.web.http.HttpStatus
 
 /**
  * `@Valid @RequestBody` 파라미터를 검증한다. hibernate-validator 가 클래스패스에 있으면 기본 구현이 등록된다.
- * 같은 타입의 빈을 등록하면 대체된다.
+ * 같은 타입의 Vaxel을 등록하면 대체된다.
  */
 public fun interface BodyValidator {
     /** 문제가 없으면 빈 리스트. */

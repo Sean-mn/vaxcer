@@ -1,8 +1,8 @@
 package io.vaxcer
 
 import io.vaxcer.core.VaxcerModule
-import io.vaxcer.core.container.BeanContainer
-import io.vaxcer.core.container.BeanDefinition
+import io.vaxcer.core.container.VaxelContainer
+import io.vaxcer.core.container.VaxelDefinition
 import io.vaxcer.core.container.InjectionPoint
 import io.vaxcer.core.env.Environment
 import io.vaxcer.core.env.EnvironmentLoader
@@ -42,7 +42,7 @@ import org.slf4j.LoggerFactory
 import tools.jackson.databind.json.JsonMapper
 
 /**
- * 애플리케이션을 띄운다. [T] 의 패키지 아래를 스캔해서 빈을 만들고, `@RestController` 를 라우터에 등록한 뒤 서버를 시작한다.
+ * 애플리케이션을 띄운다. [T] 의 패키지 아래를 스캔해서 Vaxel을 만들고, `@RestController` 를 라우터에 등록한 뒤 서버를 시작한다.
  *
  * ```
  * class App
@@ -111,7 +111,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
     public val scanPackages: MutableList<String> = mutableListOf()
 
     internal val routeBlocks = mutableListOf<RoutesBuilder.() -> Unit>()
-    internal val beanRegistrations = mutableListOf<BeanContainer.() -> Unit>()
+    internal val vaxelRegistrations = mutableListOf<VaxelContainer.() -> Unit>()
     internal val filters = mutableListOf<WebFilter>()
     private val overrides = LinkedHashMap<String, String>()
     private val activeProfiles = mutableListOf<String>()
@@ -131,7 +131,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
         routeBlocks += block
     }
 
-    /** 빈으로 등록하지 않고 필터를 추가한다. 빈으로 등록한 필터와 함께 `@Order` 순서로 정렬된다. */
+    /** Vaxel로 등록하지 않고 필터를 추가한다. Vaxel로 등록한 필터와 함께 `@Order` 순서로 정렬된다. */
     public fun filter(filter: WebFilter) {
         filters += filter
     }
@@ -141,9 +141,9 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
         filters += CorsFilter(config)
     }
 
-    /** 스캔 외에 빈을 직접 등록한다. 테스트에서 대체 구현을 넣을 때 쓴다. */
-    public fun beans(block: BeanContainer.() -> Unit) {
-        beanRegistrations += block
+    /** 스캔 외에 Vaxel을 직접 등록한다. 테스트에서 대체 구현을 넣을 때 쓴다. */
+    public fun vaxels(block: VaxelContainer.() -> Unit) {
+        vaxelRegistrations += block
     }
 
     /** 코드 > 설정 > 기본값 순서로 정한 최종 값. */
@@ -186,11 +186,11 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
         val settings = resolveSettings()
         BlockingDispatcher.configure(settings.blockingThreads)
 
-        val container = BeanContainer(settings.environment)
+        val container = VaxelContainer(settings.environment)
         registerFrameworkDefaults(container)
         container.scan(*scanPackages.toTypedArray())
         registerHttpClients(container)
-        beanRegistrations.forEach { container.it() }
+        vaxelRegistrations.forEach { container.it() }
 
         val server: HttpServer
         try {
@@ -206,8 +206,8 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
                 // vaxcer.di.mode=reflection 이면 생성 코드를 쓰지 않는다 (비교, 문제 확인용)
                 invokers = if (settings.environment["vaxcer.di.mode"].equals("reflection", ignoreCase = true)) GeneratedInvokers.EMPTY else GeneratedInvokers.load(),
             )
-            container.beansAnnotatedWith(RestController::class).forEach { registrar.register(it) }
-            container.beansAnnotatedWith(ControllerAdvice::class).forEach { registrar.registerAdvice(it) }
+            container.vaxelsAnnotatedWith(RestController::class).forEach { registrar.register(it) }
+            container.vaxelsAnnotatedWith(ControllerAdvice::class).forEach { registrar.registerAdvice(it) }
             routeBlocks.forEach { router.routes(it) }
             if (registrar.generatedHandlerCount > 0) {
                 log.info("핸들러 {}개 중 {}개를 생성된 호출 코드로 부릅니다", registrar.handlerCount, registrar.generatedHandlerCount)
@@ -232,17 +232,17 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
         return app
     }
 
-    /** 사용자가 같은 타입의 빈을 만들면 버려지는 기본 빈들. */
-    private fun registerFrameworkDefaults(container: BeanContainer) {
-        container.register(BeanDefinition("jsonMapper", JsonMapper::class, fallback = true, source = "vaxcer 기본값") { defaultJsonMapper() })
-        container.register(BeanDefinition("jsonCodec", JacksonJsonCodec::class, fallbackFor = JsonCodec::class, source = "vaxcer 기본값") { resolver ->
+    /** 사용자가 같은 타입의 Vaxel을 만들면 버려지는 기본 Vaxel들. */
+    private fun registerFrameworkDefaults(container: VaxelContainer) {
+        container.register(VaxelDefinition("jsonMapper", JsonMapper::class, fallback = true, source = "vaxcer 기본값") { defaultJsonMapper() })
+        container.register(VaxelDefinition("jsonCodec", JacksonJsonCodec::class, fallbackFor = JsonCodec::class, source = "vaxcer 기본값") { resolver ->
             JacksonJsonCodec(resolver.resolve(InjectionPoint(JsonMapper::class))!!)
         })
-        container.register(BeanDefinition("errorHandler", DefaultErrorHandler::class, fallbackFor = ErrorHandler::class, source = "vaxcer 기본값") { resolver ->
+        container.register(VaxelDefinition("errorHandler", DefaultErrorHandler::class, fallbackFor = ErrorHandler::class, source = "vaxcer 기본값") { resolver ->
             DefaultErrorHandler(resolver.resolve(InjectionPoint(JsonCodec::class))!!)
         })
         if (ValidationSupport.isAvailable()) container.register(ValidationSupport.defaultDefinition())
-        container.register(BeanDefinition("webClient", WebClient::class, fallback = true, source = "vaxcer 기본값") { resolver ->
+        container.register(VaxelDefinition("webClient", WebClient::class, fallback = true, source = "vaxcer 기본값") { resolver ->
             WebClient.create(
                 codec = resolver.resolve(InjectionPoint(JsonCodec::class))!!,
                 options = container.environment.bind<HttpClientProperties>("http.client").toOptions(),
@@ -255,13 +255,13 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
         if (modules.isNotEmpty()) log.info("Vaxcer modules: {}", modules.joinToString { it.name })
     }
 
-    /** 스캔 패키지 안의 `@HttpClient` 인터페이스를 프록시 빈으로 등록한다. 기본 [WebClient] 의 연결 풀을 함께 쓴다. */
-    private fun registerHttpClients(container: BeanContainer) {
+    /** 스캔 패키지 안의 `@HttpClient` 인터페이스를 프록시 Vaxel로 등록한다. 기본 [WebClient] 의 연결 풀을 함께 쓴다. */
+    private fun registerHttpClients(container: VaxelContainer) {
         val environment = container.environment
         for (type in container.findInterfaces(HttpClient::class, *scanPackages.toTypedArray())) {
             val annotation = type.findAnnotation<HttpClient>()!!
             val name = annotation.name.ifEmpty { type.simpleName!!.replaceFirstChar { it.lowercase() } }
-            container.register(BeanDefinition(name, type, source = "@HttpClient ${type.qualifiedName}") { resolver ->
+            container.register(VaxelDefinition(name, type, source = "@HttpClient ${type.qualifiedName}") { resolver ->
                 val url = environment.resolvePlaceholders(annotation.url)
                 val client = resolver.resolve(InjectionPoint(WebClient::class))!!
                 HttpInterfaceClients.create(type, client.withBaseUrl(url))

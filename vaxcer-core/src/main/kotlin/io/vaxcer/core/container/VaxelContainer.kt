@@ -6,57 +6,57 @@ import org.slf4j.LoggerFactory
 import kotlin.reflect.KClass
 
 /**
- * 싱글톤 빈 컨테이너.
+ * 싱글톤 Vaxel 컨테이너.
  *
- * 사용 순서: [register] 들 → [refresh] (모든 빈을 즉시 생성) → [get] → [close].
+ * 사용 순서: [register] 들 → [refresh] (모든 Vaxel을 즉시 생성) → [get] → [close].
  * 등록과 refresh 는 시작 스레드 하나에서만 한다. refresh 이후의 조회는 여러 스레드에서 해도 안전하다.
  */
-public class BeanContainer(
+public class VaxelContainer(
     public val environment: Environment = Environment.empty(),
-) : BeanResolver, AutoCloseable {
-    private val definitions = LinkedHashMap<String, BeanDefinition>()
+) : VaxelResolver, AutoCloseable {
+    private val definitions = LinkedHashMap<String, VaxelDefinition>()
     private val instances = HashMap<String, Any>()
     private val creating = LinkedHashSet<String>()
-    private val created = ArrayList<CreatedBean>()
+    private val created = ArrayList<CreatedVaxel>()
 
     @Volatile
     private var state = State.REGISTERING
 
     private enum class State { REGISTERING, REFRESHING, READY, CLOSED }
 
-    private class CreatedBean(val definition: BeanDefinition, val instance: Any, val destroy: List<() -> Unit>)
+    private class CreatedVaxel(val definition: VaxelDefinition, val instance: Any, val destroy: List<() -> Unit>)
 
     init {
-        registerInstance("beanContainer", this)
+        registerInstance("vaxelContainer", this)
         registerInstance("environment", environment)
     }
 
     // ---------- 등록 ----------
 
-    public fun register(definition: BeanDefinition) {
-        check(state == State.REGISTERING) { "refresh 이후에는 빈을 등록할 수 없습니다: $definition" }
+    public fun register(definition: VaxelDefinition) {
+        check(state == State.REGISTERING) { "refresh 이후에는 Vaxel을 등록할 수 없습니다: $definition" }
         val existing = definitions[definition.name]
         when {
             existing == null -> definitions[definition.name] = definition
             existing.fallback && !definition.fallback -> definitions[definition.name] = definition
             !existing.fallback && definition.fallback -> Unit
-            else -> throw BeanCreationException(
-                "빈 이름 '${definition.name}' 이 중복됩니다: ${existing.source} 와 ${definition.source}. " +
-                    "@Component(name = \"...\") 이나 @Bean(name = \"...\") 으로 이름을 바꾸세요",
+            else -> throw VaxelCreationException(
+                "Vaxel 이름 '${definition.name}' 이 중복됩니다: ${existing.source} 와 ${definition.source}. " +
+                    "@Component(name = \"...\") 이나 @Vaxel(name = \"...\") 으로 이름을 바꾸세요",
             )
         }
     }
 
     public fun registerInstance(name: String, instance: Any, fallback: Boolean = false) {
-        register(BeanDefinition(name, instance::class, fallback = fallback, source = "등록된 인스턴스") { instance })
+        register(VaxelDefinition(name, instance::class, fallback = fallback, source = "등록된 인스턴스") { instance })
     }
 
     /**
-     * 클래스 하나를 빈으로 등록한다. @Configuration 이면 @Bean 메서드도 함께 등록한다.
+     * 클래스 하나를 Vaxel로 등록한다. @Configuration 이면 @Vaxel 메서드도 함께 등록한다.
      * `@Profile`, `@ConditionalOnProperty` 가 맞지 않으면 등록하지 않는다.
      */
     public fun registerClass(type: KClass<*>) {
-        ReflectiveBeans(environment).definitionsFor(type).forEach(::register)
+        ReflectiveVaxels(environment).definitionsFor(type).forEach(::register)
     }
 
     /**
@@ -74,13 +74,13 @@ public class BeanContainer(
                 registry.interfaces.any { GeneratedRegistries.inPackages(it.substringBeforeLast('.', ""), packages) }
             }
             if (components.isNotEmpty() || hasGeneratedClients) {
-                val context = GeneratedBeanContext(environment)
+                val context = GeneratedVaxelContext(environment)
                 components.forEach { component -> component.definitions(context).forEach(::register) }
                 definitionMode = "generated"
-                log.info("컴파일 시점에 생성된 빈 정의 {}개를 씁니다 (클래스패스 스캔 생략)", components.size)
+                log.info("컴파일 시점에 생성된 Vaxel 정의 {}개를 씁니다 (클래스패스 스캔 생략)", components.size)
                 return
             }
-            check(mode != "generated") { "vaxcer.di.mode=generated 인데 ${packages.joinToString()} 에 생성된 빈 정의가 없습니다. vaxcer-ksp 를 적용했는지 확인하세요" }
+            check(mode != "generated") { "vaxcer.di.mode=generated 인데 ${packages.joinToString()} 에 생성된 Vaxel 정의가 없습니다. vaxcer-ksp 를 적용했는지 확인하세요" }
         }
         check(!GeneratedRegistries.inNativeImage) {
             "네이티브 이미지에서는 클래스패스 스캔을 할 수 없습니다. ${packages.joinToString()} 의 컴포넌트를 vaxcer-ksp 로 생성하세요"
@@ -89,24 +89,24 @@ public class BeanContainer(
         definitionMode = "reflection"
     }
 
-    /** 마지막 [scan] 이 어떤 방식으로 빈 정의를 만들었는지: generated, reflection. 스캔 전이면 null. */
+    /** 마지막 [scan] 이 어떤 방식으로 Vaxel 정의를 만들었는지: generated, reflection. 스캔 전이면 null. */
     public var definitionMode: String? = null
         private set
 
     /**
-     * [type] 으로 주입받을 수 있는 기존 빈 정의를 모두 지우고 [instance] 를 등록한다.
+     * [type] 으로 주입받을 수 있는 기존 Vaxel 정의를 모두 지우고 [instance] 를 등록한다.
      * 테스트에서 실제 구현 대신 가짜 구현을 넣을 때 쓴다.
      */
     public fun replace(type: KClass<*>, instance: Any, name: String? = null) {
-        check(state == State.REGISTERING) { "refresh 이후에는 빈을 바꿀 수 없습니다" }
+        check(state == State.REGISTERING) { "refresh 이후에는 Vaxel을 바꿀 수 없습니다" }
         require(type.isInstance(instance)) { "${instance::class.simpleName} 은 ${type.simpleName} 타입이 아닙니다" }
-        val removed = definitions.values.filter { type.javaObjectType.isAssignableFrom(it.type.javaObjectType) && it.name != "beanContainer" && it.name != "environment" }
+        val removed = definitions.values.filter { type.javaObjectType.isAssignableFrom(it.type.javaObjectType) && it.name != "vaxelContainer" && it.name != "environment" }
         removed.forEach { definitions.remove(it.name) }
-        val beanName = name ?: removed.firstOrNull()?.name ?: (type.simpleName ?: "bean").replaceFirstChar { it.lowercase() }
-        register(BeanDefinition(beanName, instance::class, source = "replace(${type.simpleName})") { instance })
+        val vaxelName = name ?: removed.firstOrNull()?.name ?: (type.simpleName ?: "vaxel").replaceFirstChar { it.lowercase() }
+        register(VaxelDefinition(vaxelName, instance::class, source = "replace(${type.simpleName})") { instance })
     }
 
-    /** [packages] 아래에서 [annotation] 이 붙은 인터페이스를 찾는다. 선언형 클라이언트처럼 프록시로 빈을 만드는 기능이 쓴다. */
+    /** [packages] 아래에서 [annotation] 이 붙은 인터페이스를 찾는다. 선언형 클라이언트처럼 프록시로 Vaxel을 만드는 기능이 쓴다. */
     public fun findInterfaces(annotation: KClass<out Annotation>, vararg packages: String): List<KClass<*>> {
         if (definitionMode == "generated") {
             val loader = Thread.currentThread().contextClassLoader ?: javaClass.classLoader
@@ -133,10 +133,10 @@ public class BeanContainer(
             throw e
         }
         state = State.READY
-        log.debug("빈 {}개 생성 완료", created.size)
+        log.debug("Vaxel {}개 생성 완료", created.size)
     }
 
-    /** 같은 타입의 사용자 빈이 있으면 프레임워크 기본 빈을 버린다. */
+    /** 같은 타입의 사용자 Vaxel이 있으면 프레임워크 기본 Vaxel을 버린다. */
     private fun dropShadowedFallbacks() {
         val fallbacks = definitions.values.filter { it.fallback }
         for (fallback in fallbacks) {
@@ -147,7 +147,7 @@ public class BeanContainer(
         }
     }
 
-    private fun instanceOf(definition: BeanDefinition): Any {
+    private fun instanceOf(definition: VaxelDefinition): Any {
         instances[definition.name]?.let { return it }
         if (definition.name in creating) {
             val path = (creating.dropWhile { it != definition.name } + definition.name).joinToString(" -> ")
@@ -157,16 +157,16 @@ public class BeanContainer(
         try {
             val instance = try {
                 definition.factory(this)
-            } catch (e: BeanCreationException) {
+            } catch (e: VaxelCreationException) {
                 throw e
             } catch (e: Throwable) {
                 val cause = unwrap(e)
-                if (cause is BeanCreationException) throw cause
-                throw BeanCreationException("빈 $definition 생성 실패: ${cause.message}", cause)
+                if (cause is VaxelCreationException) throw cause
+                throw VaxelCreationException("Vaxel $definition 생성 실패: ${cause.message}", cause)
             }
             val destroy = Lifecycle.invokePostConstructAndCollectDestroy(definition, instance)
             instances[definition.name] = instance
-            created += CreatedBean(definition, instance, destroy)
+            created += CreatedVaxel(definition, instance, destroy)
             return instance
         } finally {
             creating -= definition.name
@@ -176,7 +176,7 @@ public class BeanContainer(
     // ---------- 조회 ----------
 
     override fun <T : Any> resolve(point: InjectionPoint<T>): T? {
-        check(state == State.REFRESHING || state == State.READY) { "refresh 전에는 빈을 조회할 수 없습니다" }
+        check(state == State.REFRESHING || state == State.READY) { "refresh 전에는 Vaxel을 조회할 수 없습니다" }
         val target = point.type.javaObjectType
         val candidates = definitions.values.filter { target.isAssignableFrom(it.type.javaObjectType) }
             .let { all -> if (point.qualifier != null) all.filter { it.name == point.qualifier } else all }
@@ -187,27 +187,27 @@ public class BeanContainer(
         }
 
         val chosen = when (candidates.size) {
-            0 -> if (point.optional) return null else throw NoSuchBeanException(noCandidateMessage(point))
+            0 -> if (point.optional) return null else throw NoSuchVaxelException(noCandidateMessage(point))
             1 -> candidates.single()
             else -> choose(point, candidates)
         }
         return target.cast(instanceOf(chosen))
     }
 
-    private fun choose(point: InjectionPoint<*>, candidates: List<BeanDefinition>): BeanDefinition {
+    private fun choose(point: InjectionPoint<*>, candidates: List<VaxelDefinition>): VaxelDefinition {
         candidates.filter { it.primary }.let { if (it.size == 1) return it.single() }
         candidates.firstOrNull { it.name == point.preferredName }?.let { return it }
-        throw NoUniqueBeanException(
-            "${point.description} 에 주입할 빈이 ${candidates.size}개입니다: ${candidates.joinToString()}. " +
+        throw NoUniqueVaxelException(
+            "${point.description} 에 주입할 Vaxel이 ${candidates.size}개입니다: ${candidates.joinToString()}. " +
                 "@Primary 나 @Qualifier 로 하나를 지정하세요",
         )
     }
 
     private fun noCandidateMessage(point: InjectionPoint<*>): String =
         if (point.qualifier != null) {
-            "${point.description} 에 주입할 이름 '${point.qualifier}' 의 빈이 없습니다"
+            "${point.description} 에 주입할 이름 '${point.qualifier}' 의 Vaxel이 없습니다"
         } else {
-            "${point.description} 에 주입할 빈이 없습니다. 클래스에 @Component/@Service 가 있는지, 스캔 패키지 안에 있는지 확인하세요"
+            "${point.description} 에 주입할 Vaxel이 없습니다. 클래스에 @Component/@Service 가 있는지, 스캔 패키지 안에 있는지 확인하세요"
         }
 
     public fun <T : Any> get(type: KClass<T>, qualifier: String? = null): T =
@@ -225,13 +225,13 @@ public class BeanContainer(
     public inline fun <reified T : Any> getOrNull(qualifier: String? = null): T? = getOrNull(T::class, qualifier)
     public inline fun <reified T : Any> getAll(): List<T> = getAll(T::class)
 
-    /** [annotation] 이 붙은 클래스의 빈들. 생성 순서대로. */
-    public fun beansAnnotatedWith(annotation: KClass<out Annotation>): List<Any> {
-        check(state == State.READY) { "refresh 전에는 빈을 조회할 수 없습니다" }
+    /** [annotation] 이 붙은 클래스의 Vaxel들. 생성 순서대로. */
+    public fun vaxelsAnnotatedWith(annotation: KClass<out Annotation>): List<Any> {
+        check(state == State.READY) { "refresh 전에는 Vaxel을 조회할 수 없습니다" }
         return created.filter { it.instance::class.java.isAnnotationPresent(annotation.java) }.map { it.instance }
     }
 
-    public val beanNames: Set<String> get() = definitions.keys.toSet()
+    public val vaxelNames: Set<String> get() = definitions.keys.toSet()
 
     // ---------- 종료 ----------
 
@@ -242,12 +242,12 @@ public class BeanContainer(
     }
 
     private fun destroyCreated() {
-        for (bean in created.asReversed()) {
-            for (callback in bean.destroy) {
+        for (vaxel in created.asReversed()) {
+            for (callback in vaxel.destroy) {
                 try {
                     callback()
                 } catch (e: Throwable) {
-                    log.warn("빈 {} 종료 중 오류", bean.definition, e)
+                    log.warn("Vaxel {} 종료 중 오류", vaxel.definition, e)
                 }
             }
         }
@@ -256,7 +256,7 @@ public class BeanContainer(
     }
 
     private companion object {
-        private val log = LoggerFactory.getLogger(BeanContainer::class.java)
+        private val log = LoggerFactory.getLogger(VaxelContainer::class.java)
     }
 }
 

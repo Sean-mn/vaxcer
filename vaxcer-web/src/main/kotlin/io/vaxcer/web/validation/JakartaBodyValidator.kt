@@ -5,7 +5,7 @@ import jakarta.validation.Validation
 import jakarta.validation.Validator
 
 /**
- * Jakarta Bean Validation 기반 [BodyValidator].
+ * Jakarta Validation 기반 [BodyValidator].
  * 이 클래스는 jakarta.validation 이 클래스패스에 있을 때만 로드해야 한다.
  */
 public class JakartaBodyValidator(private val validator: Validator) : BodyValidator {

@@ -8,7 +8,7 @@ import tools.jackson.module.kotlin.KotlinModule
 import java.lang.reflect.Type
 import java.util.concurrent.ConcurrentHashMap
 
-/** 요청/응답 본문의 JSON 변환. 같은 타입의 빈을 등록하면 기본 구현(Jackson)을 대체한다. */
+/** 요청/응답 본문의 JSON 변환. 같은 타입의 Vaxel을 등록하면 기본 구현(Jackson)을 대체한다. */
 public interface JsonCodec {
     /** 형식이 잘못된 입력이면 [BindingException]. */
     public fun read(bytes: ByteArray, type: Type): Any?

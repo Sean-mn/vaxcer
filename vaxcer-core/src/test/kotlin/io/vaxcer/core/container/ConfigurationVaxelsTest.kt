@@ -1,6 +1,6 @@
 package io.vaxcer.core.container
 
-import io.vaxcer.core.Bean
+import io.vaxcer.core.Vaxel
 import io.vaxcer.core.ConditionalOnProperty
 import io.vaxcer.core.Configuration
 import io.vaxcer.core.ConfigurationProperties
@@ -16,9 +16,9 @@ import kotlin.test.assertNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
-class ConfigurationBeansTest {
+class ConfigurationVaxelsTest {
     private fun container(env: Environment, vararg types: KClass<*>) =
-        BeanContainer(env).apply { types.forEach(::registerClass); refresh() }
+        VaxelContainer(env).apply { types.forEach(::registerClass); refresh() }
 
     @ConfigurationProperties("payment")
     data class PaymentProperties(val apiUrl: String, val timeout: Duration = 3.seconds)
@@ -26,14 +26,14 @@ class ConfigurationBeansTest {
     class PaymentClient(val props: PaymentProperties)
 
     @Test
-    fun `ConfigurationProperties 빈을 주입한다`() {
+    fun `ConfigurationProperties Vaxel을 주입한다`() {
         val c = container(Environment.of("payment.api-url" to "https://pay", "payment.timeout" to "10s"), PaymentProperties::class, PaymentClient::class)
         assertEquals(PaymentProperties("https://pay", 10.seconds), c.get<PaymentClient>().props)
     }
 
     @Test
     fun `ConfigurationProperties 필수 값이 없으면 키 이름과 함께 실패한다`() {
-        val e = assertFailsWith<BeanCreationException> { container(Environment.of(), PaymentProperties::class) }
+        val e = assertFailsWith<VaxelCreationException> { container(Environment.of(), PaymentProperties::class) }
         assertContains(e.message!!, "payment.api-url")
     }
 
@@ -57,7 +57,7 @@ class ConfigurationBeansTest {
 
     @Test
     fun `Value 의 필수 키가 없으면 실패한다`() {
-        val e = assertFailsWith<BeanCreationException> { container(Environment.of(), Greeter::class) }
+        val e = assertFailsWith<VaxelCreationException> { container(Environment.of(), Greeter::class) }
         assertContains(e.message!!, "app.retries")
     }
 
@@ -94,17 +94,17 @@ class ConfigurationBeansTest {
 
     @Configuration
     class StoreConfig {
-        @Bean
+        @Vaxel
         @Profile("test")
         fun memoryStore() = Store("memory")
 
-        @Bean
+        @Vaxel
         @Profile("!test")
         fun diskStore(@Value("\${store.path:/tmp}") path: String) = Store("disk:$path")
     }
 
     @Test
-    fun `Bean 메서드에도 조건과 Value 를 쓴다`() {
+    fun `Vaxel 메서드에도 조건과 Value 를 쓴다`() {
         assertEquals("memory", container(Environment.of(profiles = listOf("test")), StoreConfig::class).get<Store>().kind)
         assertEquals("disk:/data", container(Environment.of("store.path" to "/data"), StoreConfig::class).get<Store>().kind)
     }

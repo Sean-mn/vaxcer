@@ -1,7 +1,7 @@
 package io.vaxcer.core
 
 /**
- * 설정의 [prefix] 아래 값을 이 클래스의 주 생성자 파라미터에 바인딩한 빈. 컴포넌트 스캔 대상이다.
+ * 설정의 [prefix] 아래 값을 이 클래스의 주 생성자 파라미터에 바인딩한 Vaxel. 컴포넌트 스캔 대상이다.
  *
  * ```
  * @ConfigurationProperties("payment")
@@ -31,8 +31,8 @@ public annotation class ConfigurationProperties(val prefix: String)
 public annotation class Value(val expression: String)
 
 /**
- * 활성 프로필이 하나라도 맞을 때만 빈을 등록한다. `!prod` 는 prod 가 아닐 때.
- * 클래스나 `@Bean` 메서드에 붙인다.
+ * 활성 프로필이 하나라도 맞을 때만 Vaxel을 등록한다. `!prod` 는 prod 가 아닐 때.
+ * 클래스나 `@Vaxel` 메서드에 붙인다.
  */
 @Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.RUNTIME)
@@ -40,7 +40,7 @@ public annotation class Value(val expression: String)
 public annotation class Profile(vararg val value: String)
 
 /**
- * 설정 값이 맞을 때만 빈을 등록한다.
+ * 설정 값이 맞을 때만 Vaxel을 등록한다.
  * [havingValue] 를 비우면 값이 있고 `false` 가 아니면 맞다. [matchIfMissing] 은 키가 없을 때의 결과다.
  */
 @Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION)

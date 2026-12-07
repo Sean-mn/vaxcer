@@ -9,7 +9,7 @@ import kotlin.reflect.full.findAnnotation
 /**
  * 컨트롤러 핸들러 호출을 감싼다. [WebFilter][io.vaxcer.web.filter.WebFilter] 와 달리 라우팅 뒤에 실행되어
  * 어떤 핸들러가 불리는지([HandlerInfo]) 안다. 핸들러의 어노테이션을 보고 인증 같은 처리를 할 때 쓴다.
- * 빈으로 등록하면 자동으로 적용되고, 순서는 `@Order` 나 `Ordered` 로 정한다.
+ * Vaxel로 등록하면 자동으로 적용되고, 순서는 `@Order` 나 `Ordered` 로 정한다.
  *
  * 람다 DSL 라우트에는 적용되지 않는다.
  */

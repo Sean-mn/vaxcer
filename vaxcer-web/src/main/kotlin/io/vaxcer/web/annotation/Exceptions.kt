@@ -18,7 +18,7 @@ import kotlin.reflect.KClass
 @MustBeDocumented
 public annotation class ExceptionHandler(vararg val value: KClass<out Throwable>)
 
-/** 모든 컨트롤러에 적용되는 [ExceptionHandler] 를 담는 빈. */
+/** 모든 컨트롤러에 적용되는 [ExceptionHandler] 를 담는 Vaxel. */
 @Target(AnnotationTarget.CLASS)
 @Retention(AnnotationRetention.RUNTIME)
 @MustBeDocumented

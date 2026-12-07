@@ -12,7 +12,7 @@ import kotlin.time.Duration.Companion.seconds
  *
  * ```
  * startTestApplication<App> {
- *     beans { replace(PaymentGateway::class, FakePaymentGateway()) }
+ *     vaxels { replace(PaymentGateway::class, FakePaymentGateway()) }
  * }.use { app ->
  *     app.client.get("/health").expectStatus(200)
  * }
@@ -29,9 +29,9 @@ public class TestApplication internal constructor(
         application.container.getOrNull<JsonMapper>() ?: JsonMapper.builder().findAndAddModules().build(),
     )
 
-    public fun <T : Any> bean(type: KClass<T>): T = application.container.get(type)
+    public fun <T : Any> vaxel(type: KClass<T>): T = application.container.get(type)
 
-    public inline fun <reified T : Any> bean(): T = bean(T::class)
+    public inline fun <reified T : Any> vaxel(): T = vaxel(T::class)
 
     override fun close() {
         application.stop()

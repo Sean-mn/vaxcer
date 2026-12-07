@@ -31,8 +31,8 @@ public class VaxcerProcessorProvider : SymbolProcessorProvider {
 }
 
 /**
- * 모듈의 `@Component` 계열 클래스(메타 어노테이션 포함)를 찾아 생성자를 직접 호출하는 빈 정의를 만든다.
- * 규칙은 런타임의 리플렉션 경로(ReflectiveBeans)와 같다. 생성 코드로 표현하기 어려운 클래스는
+ * 모듈의 `@Component` 계열 클래스(메타 어노테이션 포함)를 찾아 생성자를 직접 호출하는 Vaxel 정의를 만든다.
+ * 규칙은 런타임의 리플렉션 경로(ReflectiveVaxels)와 같다. 생성 코드로 표현하기 어려운 클래스는
  * 그 클래스만 리플렉션 경로로 넘긴다.
  */
 internal class VaxcerProcessor(
@@ -132,22 +132,24 @@ internal class VaxcerProcessor(
         val main = when {
             properties != null -> {
                 val prefix = properties.argument("prefix") as String
-                "BeanDefinition(${str(name)}, $ref::class, primary = $primary, source = ${str(qualified)}) { ctx.properties(${str(prefix)}, $ref::class, ${str(name)}) }"
+                "VaxelDefinition(${str(name)}, $ref::class, primary = $primary, source = ${str(qualified)}) { ctx.properties(${str(prefix)}, $ref::class, ${str(name)}) }"
             }
             type.classKind == ClassKind.OBJECT ->
-                "BeanDefinition(${str(name)}, $ref::class, primary = $primary, source = ${str(qualified)}) { $ref }"
+                "VaxelDefinition(${str(name)}, $ref::class, primary = $primary, source = ${str(qualified)}) { $ref }"
             else -> {
                 val constructor = type.primaryConstructor ?: type.getConstructors().singleOrNull()
                     ?: throw Fallback("생성자가 여러 개")
                 if (constructor.isPrivate() || constructor.isProtected()) throw Fallback("생성자가 private")
                 val owner = "$qualified 의 생성자 파라미터"
                 val arguments = constructor.parameters.joinToString(", ") { argument(it, owner) }
-                "BeanDefinition(${str(name)}, $ref::class, primary = $primary, source = ${str(qualified)}) { r -> $ref($arguments) }"
+                "VaxelDefinition(${str(name)}, $ref::class, primary = $primary, source = ${str(qualified)}) { r -> $ref($arguments) }"
             }
         }
 
-        val beanMethods = if (type.annotation(CONFIGURATION) != null) {
-            type.getAllFunctions().filter { it.annotation(BEAN) != null }.mapNotNull { beanMethod(type, name, it) }.toList()
+        val factories = if (type.annotation(CONFIGURATION) != null) {
+            type.getAllFunctions().mapNotNull { function ->
+                function.annotation(VAXEL)?.let { factoryMethod(type, name, function, it) }
+            }.toList()
         } else {
             emptyList()
         }
@@ -155,7 +157,7 @@ internal class VaxcerProcessor(
         val body = buildString {
             append("buildList {\n")
             append("                add($main)\n")
-            for ((methodConditions, definition) in beanMethods) {
+            for ((methodConditions, definition) in factories) {
                 if (methodConditions == "true") {
                     append("                add($definition)\n")
                 } else {
@@ -168,27 +170,32 @@ internal class VaxcerProcessor(
         return "GeneratedComponent(${str(type.packageName.asString())}, ${str(qualified)}) { ctx ->\n            $guarded\n        }"
     }
 
-    /** 조건 + 정의 코드. 잘못된 @Bean 은 컴파일 오류. */
-    private fun beanMethod(config: KSClassDeclaration, configName: String, function: KSFunctionDeclaration): Pair<String, String>? {
+    /** 조건 + 정의 코드. 잘못된 팩토리 메서드는 컴파일 오류. */
+    private fun factoryMethod(
+        config: KSClassDeclaration,
+        configName: String,
+        function: KSFunctionDeclaration,
+        annotation: KSAnnotation,
+    ): Pair<String, String>? {
         val source = "${config.qualifiedName!!.asString()}.${function.simpleName.asString()}()"
         if (Modifier.SUSPEND in function.modifiers) {
-            error("$source: @Bean 메서드는 suspend 일 수 없습니다", function)
+            error("$source: 팩토리 메서드는 suspend 일 수 없습니다", function)
             return null
         }
         val returnType = function.returnType?.resolve() ?: throw Fallback("$source 의 반환 타입을 알 수 없음")
         if (returnType.isMarkedNullable) {
-            error("$source: @Bean 메서드는 nullable 타입을 반환할 수 없습니다", function)
+            error("$source: 팩토리 메서드는 nullable 타입을 반환할 수 없습니다", function)
             return null
         }
         if (function.isPrivate() || function.isProtected()) throw Fallback("$source 가 private")
-        val name = (function.annotation(BEAN)!!.argument("name") as? String).orEmpty().ifBlank { function.simpleName.asString() }
+        val name = (annotation.argument("name") as? String).orEmpty().ifBlank { function.simpleName.asString() }
         val primary = function.annotation(PRIMARY) != null
         val owner = "$source 의 파라미터"
         val arguments = function.parameters.joinToString(", ") { argument(it, owner) }
         val configRef = reference(config)
         val configExpr = if (config.classKind == ClassKind.OBJECT) configRef else
-            "ctx.bean(r, $configRef::class, ${str(configName)}, null, ${str(source)})"
-        val definition = "BeanDefinition(${str(name)}, ${classLiteral(returnType, source)}, primary = $primary, source = ${str(source)}) { r -> " +
+            "ctx.vaxel(r, $configRef::class, ${str(configName)}, null, ${str(source)})"
+        val definition = "VaxelDefinition(${str(name)}, ${classLiteral(returnType, source)}, primary = $primary, source = ${str(source)}) { r -> " +
             "$configExpr.${escape(function.simpleName.asString())}($arguments) }"
         return conditions(function) to definition
     }
@@ -210,9 +217,9 @@ internal class VaxcerProcessor(
         val classifier = declaration.qualifiedName?.asString()
         if (classifier in COLLECTIONS) {
             val element = type.arguments.singleOrNull()?.type?.resolve() ?: throw Fallback("컬렉션 원소 타입을 알 수 없음")
-            return "ctx.beans(r, ${classLiteral(element, description)}, $qualifier, ${str(description)})"
+            return "ctx.vaxels(r, ${classLiteral(element, description)}, $qualifier, ${str(description)})"
         }
-        val call = if (type.isMarkedNullable) "beanOrNull" else "bean"
+        val call = if (type.isMarkedNullable) "vaxelOrNull" else "vaxel"
         return "ctx.$call(r, ${classLiteral(type, description)}, $qualifier, ${str(name)}, ${str(description)})"
     }
 
@@ -446,8 +453,8 @@ internal class VaxcerProcessor(
         if (NATIVE_SKIP_PREFIXES.any { qualified.startsWith(it) }) return
         if (declaration.classKind == ClassKind.ANNOTATION_CLASS) return
         types += binaryName(declaration)
-        // @Bean 메서드가 만드는 타입
-        declaration.getDeclaredFunctions().filter { it.annotation(BEAN) != null }.forEach { visit(it.returnType?.resolve()) }
+        // 팩토리 메서드가 만드는 타입
+        declaration.getDeclaredFunctions().filter { it.annotation(VAXEL) != null }.forEach { visit(it.returnType?.resolve()) }
         // 프로퍼티 타입(Jackson, 설정 바인딩)과 봉인 클래스 하위 타입, 동반 객체
         declaration.getAllProperties().forEach { visit(it.type.resolve()) }
         declaration.primaryConstructor?.parameters?.forEach { visit(it.type.resolve()) }
@@ -464,18 +471,18 @@ internal class VaxcerProcessor(
         val moduleId = options["vaxcer.module"]
             ?: commonPackage(declarations.map { it.packageName.asString() }).replace('.', '_').ifEmpty { "root" } +
             "_" + Integer.toHexString(declarations.joinToString { it.qualifiedName!!.asString() }.hashCode())
-        val className = "VaxcerBeans_" + moduleId.filter { it.isLetterOrDigit() || it == '_' }
+        val className = "VaxcerVaxels_" + moduleId.filter { it.isLetterOrDigit() || it == '_' }
         val dependencies = Dependencies(aggregating = true, *files.toTypedArray())
 
         codeGenerator.createNewFile(dependencies, GENERATED_PACKAGE, className).bufferedWriter().use { out ->
             out.write("// vaxcer-ksp 가 만든 파일. 수정하지 마세요.\n")
             out.write("@file:Suppress(\"UNCHECKED_CAST\", \"RemoveRedundantQualifierName\", \"RedundantVisibilityModifier\", \"unused\")\n\n")
             out.write("package $GENERATED_PACKAGE\n\n")
-            out.write("import io.vaxcer.core.container.BeanDefinition\n")
-            out.write("import io.vaxcer.core.container.GeneratedBeanRegistry\n")
+            out.write("import io.vaxcer.core.container.VaxelDefinition\n")
+            out.write("import io.vaxcer.core.container.GeneratedVaxelRegistry\n")
             out.write("import io.vaxcer.core.container.GeneratedComponent\n")
             out.write("import kotlin.reflect.typeOf\n\n")
-            out.write("public class $className : GeneratedBeanRegistry {\n")
+            out.write("public class $className : GeneratedVaxelRegistry {\n")
             out.write("    override val components: List<GeneratedComponent> = listOf(\n")
             rendered.forEach { out.write("        $it,\n") }
             out.write("    )\n")
@@ -489,7 +496,7 @@ internal class VaxcerProcessor(
         codeGenerator.createNewFileByPath(dependencies, "META-INF/services/$REGISTRY", "").bufferedWriter().use {
             it.write("$GENERATED_PACKAGE.$className\n")
         }
-        logger.info("vaxcer-ksp: 빈 정의 ${components.size}개를 $GENERATED_PACKAGE.$className 에 만들었습니다")
+        logger.info("vaxcer-ksp: Vaxel 정의 ${components.size}개를 $GENERATED_PACKAGE.$className 에 만들었습니다")
     }
 
     private fun commonPackage(packages: List<String>): String {
@@ -502,7 +509,7 @@ internal class VaxcerProcessor(
 
     private companion object {
         const val GENERATED_PACKAGE = "io.vaxcer.generated"
-        const val REGISTRY = "io.vaxcer.core.container.GeneratedBeanRegistry"
+        const val REGISTRY = "io.vaxcer.core.container.GeneratedVaxelRegistry"
         const val INVOKER_REGISTRY = "io.vaxcer.web.mvc.GeneratedInvokerRegistry"
         const val MISSING = "io.vaxcer.web.mvc.ArgumentBinder.Missing"
         const val MAX_DEFAULTS = 3
@@ -516,7 +523,7 @@ internal class VaxcerProcessor(
         const val COMPONENT = "io.vaxcer.core.Component"
         const val CONFIGURATION = "io.vaxcer.core.Configuration"
         const val CONFIGURATION_PROPERTIES = "io.vaxcer.core.ConfigurationProperties"
-        const val BEAN = "io.vaxcer.core.Bean"
+        const val VAXEL = "io.vaxcer.core.Vaxel"
         const val PRIMARY = "io.vaxcer.core.Primary"
         const val QUALIFIER = "io.vaxcer.core.Qualifier"
         const val VALUE = "io.vaxcer.core.Value"

@@ -1,7 +1,7 @@
 package io.vaxcer.core
 
 /**
- * 같은 종류의 빈(필터, 인터셉터 등)이 여럿일 때 실행 순서. 작을수록 먼저 실행된다. 기본값은 0.
+ * 같은 종류의 Vaxel(필터, 인터셉터 등)이 여럿일 때 실행 순서. 작을수록 먼저 실행된다. 기본값은 0.
  * 클래스에 [Order] 를 붙이거나 [Ordered] 를 구현한다. 둘 다 있으면 [Ordered] 가 우선한다.
  */
 @Target(AnnotationTarget.CLASS)

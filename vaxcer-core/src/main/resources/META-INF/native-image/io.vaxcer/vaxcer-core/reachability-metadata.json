@@ -559,7 +559,7 @@
       "glob": "META-INF/services/io.vaxcer.core.VaxcerModule"
     },
     {
-      "glob": "META-INF/services/io.vaxcer.core.container.GeneratedBeanRegistry"
+      "glob": "META-INF/services/io.vaxcer.core.container.GeneratedVaxelRegistry"
     }
   ]
 }

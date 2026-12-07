@@ -58,7 +58,7 @@ public class ControllerRegistrar(
     private val resolvers: List<ArgumentResolver> = customResolvers + BuiltinArgumentResolver(codec, validator)
     private val adviceHandlers = mutableListOf<ExceptionHandlerMethod>()
 
-    /** `@ControllerAdvice` 빈의 `@ExceptionHandler` 를 전역 핸들러로 등록한다. */
+    /** `@ControllerAdvice` Vaxel의 `@ExceptionHandler` 를 전역 핸들러로 등록한다. */
     public fun registerAdvice(advice: Any) {
         adviceHandlers += ExceptionHandlerMethod.collect(advice, codec, invokers).onEach { count(it.isGenerated) }
     }

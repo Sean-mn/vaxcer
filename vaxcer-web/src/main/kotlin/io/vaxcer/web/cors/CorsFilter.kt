@@ -35,7 +35,7 @@ public class CorsConfig(
 
 /**
  * CORS 처리 필터. 다른 필터보다 먼저 실행되어 프리플라이트(OPTIONS) 요청에 라우팅 없이 응답한다.
- * `@Bean` 으로 등록하거나 `runVaxcer { cors(CorsConfig(...)) }` 로 켠다.
+ * `@Vaxel` 으로 등록하거나 `runVaxcer { cors(CorsConfig(...)) }` 로 켠다.
  */
 public class CorsFilter(private val config: CorsConfig) : WebFilter, Ordered {
     override val order: Int = Ordered.HIGHEST + 100

@@ -1,12 +1,12 @@
 package io.vaxcer.core.container
 
-import io.vaxcer.core.Bean
 import io.vaxcer.core.Component
 import io.vaxcer.core.Configuration
 import io.vaxcer.core.PostConstruct
 import io.vaxcer.core.PreDestroy
 import io.vaxcer.core.Primary
 import io.vaxcer.core.Qualifier
+import io.vaxcer.core.Vaxel
 import org.junit.jupiter.api.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -15,10 +15,10 @@ import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
-class BeanContainerTest {
+class VaxelContainerTest {
 
     private fun container(vararg types: kotlin.reflect.KClass<*>) =
-        BeanContainer().apply { types.forEach(::registerClass); refresh() }
+        VaxelContainer().apply { types.forEach(::registerClass); refresh() }
 
     // ---------- 기본 주입 ----------
 
@@ -86,7 +86,7 @@ class BeanContainerTest {
 
     @Test
     fun `고를 수 없으면 후보를 나열하며 실패한다`() {
-        val e = assertFailsWith<NoUniqueBeanException> { container(Cache1::class, Cache2::class, Ambiguous::class) }
+        val e = assertFailsWith<NoUniqueVaxelException> { container(Cache1::class, Cache2::class, Ambiguous::class) }
         assertContains(e.message!!, "cache1")
         assertContains(e.message!!, "cache2")
     }
@@ -105,16 +105,16 @@ class BeanContainerTest {
     @Test
     fun `nullable 과 기본값 파라미터는 선택 의존성이다`() {
         val c = container(OptionalDeps::class)
-        val bean = c.get<OptionalDeps>()
-        assertNull(bean.missing)
-        assertEquals("default", bean.label)
+        val vaxel = c.get<OptionalDeps>()
+        assertNull(vaxel.missing)
+        assertEquals("default", vaxel.label)
     }
 
     class NeedsMissing(val missing: Missing)
 
     @Test
     fun `필수 의존성이 없으면 어떤 파라미터인지 알려준다`() {
-        val e = assertFailsWith<NoSuchBeanException> { container(NeedsMissing::class) }
+        val e = assertFailsWith<NoSuchVaxelException> { container(NeedsMissing::class) }
         assertContains(e.message!!, "NeedsMissing")
         assertContains(e.message!!, "missing")
     }
@@ -129,30 +129,30 @@ class BeanContainerTest {
         assertContains(e.message!!, "a -> b -> c -> a")
     }
 
-    // ---------- @Configuration / @Bean ----------
+    // ---------- @Configuration / @Vaxel ----------
 
     class Client(val url: String)
     class Api(val client: Client)
 
     @Configuration
     class ClientConfig {
-        @Bean
+        @Vaxel
         fun client(): Client = Client("http://example")
 
-        @Bean(name = "api")
+        @Vaxel(name = "api")
         fun createApi(client: Client): Api = Api(client)
     }
 
     @Test
-    fun `Bean 메서드가 만든 빈을 주입한다`() {
+    fun `팩토리 메서드의 결과를 다른 팩토리에 주입한다`() {
         val c = container(ClientConfig::class)
         assertEquals("http://example", c.get<Api>().client.url)
-        assertTrue("api" in c.beanNames)
+        assertTrue("api" in c.vaxelNames)
     }
 
     @Configuration
     class CountConfig {
-        @Bean("count")
+        @Vaxel("count")
         fun countValue(): Int = 3
     }
 
@@ -160,7 +160,7 @@ class BeanContainerTest {
 
     @Test
     fun `기본형 팩토리 값을 이름과 상위 타입과 목록으로 주입한다`() {
-        val c = BeanContainer().apply {
+        val c = VaxelContainer().apply {
             registerInstance("defaultCount", 10, fallback = true)
             registerClass(CountConfig::class)
             registerClass(Counts::class)
@@ -172,14 +172,14 @@ class BeanContainerTest {
         assertNull(c.getOrNull<Int>("defaultCount"))
     }
 
-    // ---------- 기본 빈 ----------
+    // ---------- 기본 Vaxel ----------
 
     open class Codec(val name: String)
     class CustomCodec : Codec("custom")
 
     @Test
-    fun `사용자 빈이 있으면 fallback 빈은 버려진다`() {
-        val c = BeanContainer().apply {
+    fun `사용자 Vaxel이 있으면 fallback Vaxel은 버려진다`() {
+        val c = VaxelContainer().apply {
             registerInstance("defaultCodec", Codec("default"), fallback = true)
             registerClass(CustomCodec::class)
             refresh()
@@ -189,8 +189,8 @@ class BeanContainerTest {
     }
 
     @Test
-    fun `사용자 빈이 없으면 fallback 빈을 쓴다`() {
-        val c = BeanContainer().apply {
+    fun `사용자 Vaxel이 없으면 fallback Vaxel을 쓴다`() {
+        val c = VaxelContainer().apply {
             registerInstance("defaultCodec", Codec("default"), fallback = true)
             refresh()
         }
@@ -231,8 +231,8 @@ class BeanContainerTest {
     }
 
     @Test
-    fun `생성자 예외는 빈 이름과 원인을 담는다`() {
-        val e = assertFailsWith<BeanCreationException> { container(Exploding::class) }
+    fun `생성자 예외는 Vaxel 이름과 원인을 담는다`() {
+        val e = assertFailsWith<VaxelCreationException> { container(Exploding::class) }
         assertContains(e.message!!, "exploding")
         assertEquals("boom", e.cause?.message)
     }
@@ -240,6 +240,7 @@ class BeanContainerTest {
     @Test
     fun `컨테이너 자신을 주입받을 수 있다`() {
         val c = container()
-        assertSame(c, c.get<BeanContainer>())
+        assertSame(c, c.get<VaxelContainer>())
+        assertSame(c, c.get<VaxelContainer>("vaxelContainer"))
     }
 }

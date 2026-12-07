@@ -6,7 +6,7 @@ plugins {
 
 dependencies {
     implementation(project(":vaxcer"))
-    ksp(project(":vaxcer-ksp")) // 빈 정의를 컴파일 시점에 만든다 (선택)
+    ksp(project(":vaxcer-ksp")) // Vaxel 정의를 컴파일 시점에 만든다 (선택)
     runtimeOnly(libs.logback.classic)
 }
 

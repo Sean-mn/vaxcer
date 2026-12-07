@@ -18,7 +18,7 @@ import kotlin.reflect.jvm.kotlinFunction
 
 /**
  * 테스트 클래스에서 애플리케이션을 띄운다. 생성자나 테스트 메서드 파라미터로
- * [TestClient], [TestApplication], [VaxcerApplication], 그리고 컨테이너의 빈을 받을 수 있다.
+ * [TestClient], [TestApplication], [VaxcerApplication], 그리고 컨테이너의 Vaxel을 받을 수 있다.
  *
  * 같은 설정(애플리케이션, properties, profiles, configurer)을 쓰는 테스트 클래스들은 애플리케이션 하나를 공유하고,
  * 모든 테스트가 끝나면 종료된다.
@@ -43,7 +43,7 @@ public annotation class VaxcerTest(
     /** `"key=value"` 형식. 가장 높은 우선순위의 설정이다. */
     val properties: Array<String> = [],
     val profiles: Array<String> = [],
-    /** 빈 교체처럼 코드로 하는 설정. 인자 없는 생성자가 있는 클래스나 object. */
+    /** Vaxel 교체처럼 코드로 하는 설정. 인자 없는 생성자가 있는 클래스나 object. */
     val configurer: KClass<out VaxcerTestConfigurer> = VaxcerTestConfigurer.None::class,
 )
 
@@ -51,7 +51,7 @@ public annotation class VaxcerTest(
  * ```
  * class FakePayments : VaxcerTestConfigurer {
  *     override fun configure(builder: VaxcerBuilder) {
- *         builder.beans { replace(PaymentGateway::class, FakePaymentGateway()) }
+ *         builder.vaxels { replace(PaymentGateway::class, FakePaymentGateway()) }
  *     }
  * }
  * ```
@@ -94,12 +94,12 @@ public class VaxcerExtension : BeforeAllCallback, ParameterResolver {
             else -> try {
                 app.application.container.resolve(InjectionPoint(type.kotlin, preferredName = parameterName(parameterContext)))!!
             } catch (e: RuntimeException) {
-                throw ParameterResolutionException("${parameterContext.parameter} 에 주입할 빈을 고를 수 없습니다: ${e.message}", e)
+                throw ParameterResolutionException("${parameterContext.parameter} 에 주입할 Vaxel을 고를 수 없습니다: ${e.message}", e)
             }
         }
     }
 
-    /** 같은 타입의 빈이 여럿이면 파라미터 이름이 같은 빈을 고른다. Kotlin 메타데이터에서 이름을 읽는다. */
+    /** 같은 타입의 Vaxel이 여럿이면 파라미터 이름이 같은 Vaxel을 고른다. Kotlin 메타데이터에서 이름을 읽는다. */
     private fun parameterName(parameterContext: ParameterContext): String? = runCatching {
         val function = when (val executable = parameterContext.declaringExecutable) {
             is Method -> executable.kotlinFunction

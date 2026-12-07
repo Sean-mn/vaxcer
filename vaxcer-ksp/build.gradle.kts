@@ -4,7 +4,7 @@ plugins {
     id("vaxcer.publish")
 }
 
-description = "KSP processor that generates bean definitions, controller method invokers, and GraalVM reachability metadata"
+description = "KSP processor that generates Vaxel definitions, controller method invokers, and GraalVM reachability metadata"
 
 dependencies {
     implementation(libs.ksp.api)
