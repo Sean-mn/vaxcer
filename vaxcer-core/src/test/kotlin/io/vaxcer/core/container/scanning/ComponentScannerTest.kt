@@ -15,12 +15,12 @@ class ComponentScannerTest {
     private val scanPackage = javaClass.packageName
 
     @Test
-    fun `메타 어노테이션이 붙은 구체 클래스를 찾는다`() {
+    fun `finds concrete classes with a meta-annotated stereotype`() {
         assertEquals(listOf(OrderService::class), ComponentScanner.scan(scanPackage))
     }
 
     @Test
-    fun `지정한 어노테이션이 붙은 인터페이스만 찾는다`() {
+    fun `finds only interfaces marked with the requested annotation`() {
         assertEquals(listOf(OrderClient::class), ComponentScanner.interfacesAnnotatedWith(Component::class, arrayOf(scanPackage)))
     }
 }

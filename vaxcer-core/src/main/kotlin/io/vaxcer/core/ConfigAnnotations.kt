@@ -1,17 +1,17 @@
 package io.vaxcer.core
 
 /**
- * 설정의 [prefix] 아래 값을 이 클래스의 주 생성자 파라미터에 바인딩한 Vaxel. 컴포넌트 스캔 대상이다.
+ * Binds properties under [prefix] to the primary constructor. Component scanning registers the resulting Vaxel.
  *
  * ```
  * @ConfigurationProperties("payment")
  * data class PaymentProperties(
- *     val apiUrl: String,                 // payment.api-url (필수)
- *     val timeout: Duration = 3.seconds,  // payment.timeout: 3s (선택)
+ *     val apiUrl: String,                 // payment.api-url (required)
+ *     val timeout: Duration = 3.seconds,  // payment.timeout (optional)
  *     val retry: Retry = Retry(),         // payment.retry.max-attempts ...
  * )
  * ```
- * 키 이름은 `api-url`, `apiUrl`, `API_URL` 을 모두 같은 것으로 본다.
+ * `api-url`, `apiUrl`, and `API_URL` identify the same property.
  */
 @Target(AnnotationTarget.CLASS)
 @Retention(AnnotationRetention.RUNTIME)
@@ -20,7 +20,7 @@ package io.vaxcer.core
 public annotation class ConfigurationProperties(val prefix: String)
 
 /**
- * 생성자 파라미터에 설정 값을 넣는다. `${key}` 나 `${key:기본값}` 을 쓴다. 문자열 안에 섞어 쓸 수도 있다.
+ * Injects a property into a constructor parameter. Use `${key}` or `${key:default}`, alone or inside a string.
  * ```
  * class Greeter(@Value("\${app.greeting:hello}") val greeting: String)
  * ```
@@ -31,8 +31,8 @@ public annotation class ConfigurationProperties(val prefix: String)
 public annotation class Value(val expression: String)
 
 /**
- * 활성 프로필이 하나라도 맞을 때만 Vaxel을 등록한다. `!prod` 는 prod 가 아닐 때.
- * 클래스나 `@Vaxel` 메서드에 붙인다.
+ * Registers the Vaxel if any profile expression matches. `!prod` matches when `prod` is inactive.
+ * Apply this annotation to a class or an `@Vaxel` method.
  */
 @Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.RUNTIME)
@@ -40,8 +40,8 @@ public annotation class Value(val expression: String)
 public annotation class Profile(vararg val value: String)
 
 /**
- * 설정 값이 맞을 때만 Vaxel을 등록한다.
- * [havingValue] 를 비우면 값이 있고 `false` 가 아니면 맞다. [matchIfMissing] 은 키가 없을 때의 결과다.
+ * Registers the Vaxel when the property matches.
+ * An empty [havingValue] matches any present value other than `false`. [matchIfMissing] controls the result for a missing key.
  */
 @Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.RUNTIME)

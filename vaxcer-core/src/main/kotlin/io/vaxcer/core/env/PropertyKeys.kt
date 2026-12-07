@@ -1,8 +1,8 @@
 package io.vaxcer.core.env
 
-/** 설정 키 표기 규칙. */
+/** Naming rules for configuration keys. */
 internal object PropertyKeys {
-    /** `vaxcer.server.max-content-length`와 `VAXCER.SERVER.MAX_CONTENT_LENGTH`를 같은 키로 만든다. */
+    /** Maps `vaxcer.server.max-content-length` and `VAXCER.SERVER.MAX_CONTENT_LENGTH` to the same canonical key. */
     fun canonical(key: String): String {
         val out = StringBuilder(key.length)
         for (c in key) {
@@ -12,7 +12,7 @@ internal object PropertyKeys {
         return out.toString()
     }
 
-    /** `APP_SERVERS_0_HOST` -> `app.servers[0].host`. 형식에 맞지 않는 이름은 null. */
+    /** Converts `APP_SERVERS_0_HOST` to `app.servers[0].host`. Returns null for invalid names. */
     fun fromEnvironmentVariable(name: String): String? {
         if (name.isEmpty() || !name.all { it.isLetterOrDigit() || it == '_' }) return null
         val out = StringBuilder()
@@ -55,7 +55,7 @@ internal object PropertyKeys {
                     if (index != null && index >= 0) {
                         result += Segment.Index(index)
                     } else {
-                        result += Segment.Name(inside) // [some.key] 형태의 맵 키
+                        result += Segment.Name(inside) // A map key written as [some.key].
                     }
                     i = if (end > i) end else key.length
                 }
@@ -67,7 +67,7 @@ internal object PropertyKeys {
         return result
     }
 
-    /** `a.b[0].c[1]` 이 속한 리스트들의 루트: `a.b`, `a.b[0].c` (canonical). */
+    /** Returns canonical list roots for a key. For `a.b[0].c[1]`, these are `a.b` and `a.b[0].c`. */
     fun listRoots(key: String): List<String> {
         if ('[' !in key) return emptyList()
         return BRACKETS.findAll(key)

@@ -26,13 +26,13 @@ class ConfigurationVaxelsTest {
     class PaymentClient(val props: PaymentProperties)
 
     @Test
-    fun `ConfigurationProperties Vaxel을 주입한다`() {
+    fun `injects a ConfigurationProperties Vaxel`() {
         val c = container(Environment.of("payment.api-url" to "https://pay", "payment.timeout" to "10s"), PaymentProperties::class, PaymentClient::class)
         assertEquals(PaymentProperties("https://pay", 10.seconds), c.get<PaymentClient>().props)
     }
 
     @Test
-    fun `ConfigurationProperties 필수 값이 없으면 키 이름과 함께 실패한다`() {
+    fun `reports the missing key for a required ConfigurationProperties value`() {
         val e = assertFailsWith<VaxelCreationException> { container(Environment.of(), PaymentProperties::class) }
         assertContains(e.message!!, "payment.api-url")
     }
@@ -46,7 +46,7 @@ class ConfigurationVaxelsTest {
     )
 
     @Test
-    fun `Value 는 기본값, 타입 변환, 리스트, 섞인 문자열을 지원한다`() {
+    fun `Value supports defaults, conversion, lists, and embedded placeholders`() {
         val greeter = container(Environment.of("app.retries" to "3", "app.name" to "vx"), Greeter::class).get<Greeter>()
         assertEquals("hello", greeter.greeting)
         assertEquals(3, greeter.retries)
@@ -56,7 +56,7 @@ class ConfigurationVaxelsTest {
     }
 
     @Test
-    fun `Value 의 필수 키가 없으면 실패한다`() {
+    fun `Value rejects a missing required key`() {
         val e = assertFailsWith<VaxelCreationException> { container(Environment.of(), Greeter::class) }
         assertContains(e.message!!, "app.retries")
     }
@@ -68,7 +68,7 @@ class ConfigurationVaxelsTest {
     class LogMailer : Mailer
 
     @Test
-    fun `Profile 로 구현을 고른다`() {
+    fun `Profile selects the matching implementation`() {
         assertEquals(SmtpMailer::class, container(Environment.of(profiles = listOf("prod")), SmtpMailer::class, LogMailer::class).get<Mailer>()::class)
         assertEquals(LogMailer::class, container(Environment.of(), SmtpMailer::class, LogMailer::class).get<Mailer>()::class)
     }
@@ -104,13 +104,13 @@ class ConfigurationVaxelsTest {
     }
 
     @Test
-    fun `Vaxel 메서드에도 조건과 Value 를 쓴다`() {
+    fun `Vaxel factory methods support conditions and Value injection`() {
         assertEquals("memory", container(Environment.of(profiles = listOf("test")), StoreConfig::class).get<Store>().kind)
         assertEquals("disk:/data", container(Environment.of("store.path" to "/data"), StoreConfig::class).get<Store>().kind)
     }
 
     @Test
-    fun `Environment 를 주입받는다`() {
+    fun `injects the Environment`() {
         val env = Environment.of("a" to "1")
         assertEquals("1", container(env).get<Environment>()["a"])
     }

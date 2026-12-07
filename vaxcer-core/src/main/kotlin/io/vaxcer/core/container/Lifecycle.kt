@@ -8,9 +8,9 @@ import kotlin.reflect.full.memberFunctions
 import kotlin.reflect.jvm.isAccessible
 
 internal object Lifecycle {
-    /** @PostConstruct 를 호출하고, 종료 시 실행할 콜백 목록을 돌려준다. */
+    /** Calls `@PostConstruct` methods and returns the shutdown callbacks. */
     fun invokePostConstructAndCollectDestroy(definition: VaxelDefinition, instance: Any): List<() -> Unit> {
-        // 컨테이너와 환경은 스스로 관리한다. JVM 기본형 값에는 생명주기 메서드가 없다.
+        // The container and environment manage their own lifecycle. JVM primitives have no lifecycle methods.
         if (instance is VaxelContainer || instance is io.vaxcer.core.env.Environment || instance::class.javaPrimitiveType != null) return emptyList()
 
         val functions = runCatching { instance::class.memberFunctions }.getOrDefault(emptyList())
@@ -34,13 +34,13 @@ internal object Lifecycle {
             function.call(instance)
         } catch (e: Throwable) {
             val cause = unwrap(e)
-            throw VaxelCreationException("Vaxel $definition 의 $kind ${function.name}() 실패: ${cause.message}", cause)
+            throw VaxelCreationException("$kind method ${function.name}() failed for Vaxel $definition: ${cause.message}", cause)
         }
     }
 
     private fun validate(definition: VaxelDefinition, function: KFunction<*>, kind: String) {
         if (function.parameters.size != 1 || function.isSuspend) {
-            throw VaxelCreationException("Vaxel $definition 의 $kind ${function.name}() 는 파라미터가 없는 일반 함수여야 합니다")
+            throw VaxelCreationException("$kind method ${function.name}() on Vaxel $definition must be a non-suspend function with no parameters")
         }
     }
 }

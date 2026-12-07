@@ -4,11 +4,11 @@ import io.vaxcer.core.container.VaxelContainer
 import java.util.ServiceLoader
 
 /**
- * 클래스패스에 있으면 시작 시 자동으로 적용되는 확장 모듈 (vaxcer-data, vaxcer-data-redis 등).
- * `META-INF/services/io.vaxcer.core.VaxcerModule` 에 구현 클래스를 적는다.
+ * An extension module, such as `vaxcer-data`, that the framework loads from the classpath at startup.
+ * Register the implementation class in `META-INF/services/io.vaxcer.core.VaxcerModule`.
  *
- * 모듈은 보통 설정(`container.environment`)을 보고 필요한 Vaxel을 fallback 으로 등록한다.
- * 사용자가 같은 타입의 Vaxel을 만들면 모듈의 Vaxel은 빠진다.
+ * Modules typically read `container.environment` and register fallback Vaxels.
+ * A user-defined Vaxel of the same type replaces the fallback.
  */
 public interface VaxcerModule {
     public val name: String

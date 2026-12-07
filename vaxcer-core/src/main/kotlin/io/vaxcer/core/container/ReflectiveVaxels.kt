@@ -19,7 +19,7 @@ import kotlin.reflect.full.memberFunctions
 import kotlin.reflect.full.primaryConstructor
 import kotlin.reflect.jvm.isAccessible
 
-/** 리플렉션으로 [VaxelDefinition] 을 만든다. 시작 시점에만 쓰인다. */
+/** Builds a [VaxelDefinition] by reflection at startup. */
 internal class ReflectiveVaxels(private val environment: Environment) {
 
     fun definitionsFor(type: KClass<*>): List<VaxelDefinition> {
@@ -46,7 +46,7 @@ internal class ReflectiveVaxels(private val environment: Environment) {
     }
 
     private fun forClass(type: KClass<*>): VaxelDefinition {
-        if (type.isAbstract || type.java.isInterface) throw VaxelCreationException("추상 클래스나 인터페이스는 Vaxel이 될 수 없습니다: ${type.qualifiedName}")
+        if (type.isAbstract || type.java.isInterface) throw VaxelCreationException("Cannot register an abstract class or interface as a Vaxel: ${type.qualifiedName}")
         val name = type.componentName() ?: defaultName(type)
         val source = type.qualifiedName ?: type.toString()
 
@@ -62,9 +62,9 @@ internal class ReflectiveVaxels(private val environment: Environment) {
 
         val constructor = type.primaryConstructor
             ?: type.constructors.singleOrNull()
-            ?: throw VaxelCreationException("$source: 생성자가 여러 개입니다. 주 생성자(primary constructor)를 하나 두세요")
+            ?: throw VaxelCreationException("$source has multiple constructors. Declare a primary constructor")
         constructor.isAccessible = true
-        val parameters = constructor.parameters.map { it to injectionPointFor(it, "$source 의 생성자 파라미터") }
+        val parameters = constructor.parameters.map { it to injectionPointFor(it, "$source constructor parameter") }
 
         return VaxelDefinition(name, type, primary = type.hasAnnotation<Primary>(), source = source) { resolver ->
             constructor.callBy(resolveArguments(resolver, parameters))
@@ -73,20 +73,20 @@ internal class ReflectiveVaxels(private val environment: Environment) {
 
     private fun forFactoryMethod(configuration: VaxelDefinition, function: KFunction<*>, name: String): VaxelDefinition {
         val source = "${configuration.source}.${function.name}()"
-        if (function.isSuspend) throw VaxelCreationException("$source: 팩토리 메서드는 suspend 일 수 없습니다")
-        if (function.returnType.isMarkedNullable) throw VaxelCreationException("$source: 팩토리 메서드는 nullable 타입을 반환할 수 없습니다")
+        if (function.isSuspend) throw VaxelCreationException("$source: factory methods cannot be suspend functions")
+        if (function.returnType.isMarkedNullable) throw VaxelCreationException("$source: factory methods cannot return a nullable type")
         val returnType = function.returnType.classifier as? KClass<*>
-            ?: throw VaxelCreationException("$source: 반환 타입을 알 수 없습니다")
+            ?: throw VaxelCreationException("$source: cannot determine the return type")
         function.isAccessible = true
 
         val instanceParameter = function.parameters.first { it.kind == KParameter.Kind.INSTANCE }
         val parameters = function.parameters.filter { it.kind == KParameter.Kind.VALUE }
-            .map { it to injectionPointFor(it, "$source 의 파라미터") }
+            .map { it to injectionPointFor(it, "$source parameter") }
 
         return VaxelDefinition(name, returnType, primary = function.hasAnnotation<Primary>(), source = source) { resolver ->
             val config = resolver.resolve(InjectionPoint(configuration.type, qualifier = configuration.name))!!
             val arguments = resolveArguments(resolver, parameters) + (instanceParameter to config)
-            function.callBy(arguments) ?: throw VaxelCreationException("$source 가 null 을 반환했습니다")
+            function.callBy(arguments) ?: throw VaxelCreationException("$source returned null")
         }
     }
 
@@ -99,7 +99,7 @@ internal class ReflectiveVaxels(private val environment: Environment) {
             val value = if (point is ValuePoint) resolveValue(parameter, point) else resolver.resolve(point)
             when {
                 value != null -> arguments[parameter] = value
-                parameter.isOptional -> Unit // 기본값 사용
+                parameter.isOptional -> Unit // Use the default argument.
                 else -> arguments[parameter] = null // nullable
             }
         }
@@ -112,11 +112,11 @@ internal class ReflectiveVaxels(private val environment: Environment) {
         val qualifier = parameter.findAnnotation<Qualifier>()?.value
         val type = parameter.type
         val classifier = type.classifier as? KClass<*>
-            ?: throw VaxelCreationException("$description: 타입 변수는 주입할 수 없습니다")
+            ?: throw VaxelCreationException("$description: cannot inject a type variable")
 
         if (classifier in COLLECTION_TYPES) {
             val element = elementClass(type)
-                ?: throw VaxelCreationException("$description: 컬렉션의 원소 타입을 알 수 없습니다")
+                ?: throw VaxelCreationException("$description: cannot determine the collection element type")
             return InjectionPoint(element, qualifier, multiple = true, description = description)
         }
         return InjectionPoint(
@@ -128,7 +128,7 @@ internal class ReflectiveVaxels(private val environment: Environment) {
         )
     }
 
-    /** `@Value` 파라미터. Vaxel이 아니라 설정에서 값을 찾는다. */
+    /** Resolves an `@Value` parameter from configuration. */
     private class ValuePoint(val expression: String, description: String) :
         InjectionPoint<Any>(Any::class, description = description)
 

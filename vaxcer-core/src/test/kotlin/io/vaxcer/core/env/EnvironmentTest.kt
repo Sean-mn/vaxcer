@@ -14,7 +14,7 @@ import kotlin.time.Duration.Companion.seconds
 
 class EnvironmentTest {
     @Test
-    fun `높은 우선순위의 값은 같은 키와 하위 소스의 리스트를 덮어쓴다`() {
+    fun `higher priority values override matching keys and replace lower priority lists`() {
         val high = PropertySource("override", mapOf("app.name" to "custom", "app.servers[0].host" to "primary"))
         val low = PropertySource("base", mapOf(
             "app.name" to "default",
@@ -30,7 +30,7 @@ class EnvironmentTest {
     }
 
     @Test
-    fun `활성 프로필과 부정 조건을 판정한다`() {
+    fun `evaluates active profiles and negated expressions`() {
         val env = Environment.of(profiles = listOf("dev", "local"))
         assertTrue(env.acceptsProfiles("local"))
         assertTrue(env.acceptsProfiles("!prod"))
@@ -38,21 +38,21 @@ class EnvironmentTest {
     }
 
     @Test
-    fun `kebab, camel, snake 표기를 같은 키로 본다`() {
+    fun `treats kebab, camel, and snake case as equivalent keys`() {
         val env = Environment.of("vaxcer.server.max-content-length" to "10MB")
         assertEquals("10MB", env["vaxcer.server.maxContentLength"])
         assertEquals("10MB", env["VAXCER.SERVER.MAX_CONTENT_LENGTH"])
     }
 
     @Test
-    fun `환경변수의 숫자 세그먼트는 리스트 인덱스다`() {
+    fun `treats numeric environment variable segments as list indexes`() {
         assertEquals("app.servers[0].host", PropertyKeys.fromEnvironmentVariable("APP_SERVERS_0_HOST"))
     }
 
-    // ---------- 치환 ----------
+    // ---------- Placeholders ----------
 
     @Test
-    fun `치환은 기본값, 환경변수 이름, 중첩을 지원하고 순환과 누락은 실패한다`() {
+    fun `resolves defaults, environment names, and nested placeholders and rejects cycles and missing keys`() {
         val env = Environment(
             sources = listOf(PropertySource("inline", mapOf(
                 "a" to "\${missing:fallback}",
@@ -68,11 +68,11 @@ class EnvironmentTest {
         assertEquals("fallback", env["a"])
         assertEquals("s3cret", env["b"])
         assertEquals("x-fallback-fallback", env["c"])
-        assertContains(assertFailsWith<ConfigurationException> { env["loop1"] }.message!!, "순환")
+        assertContains(assertFailsWith<ConfigurationException> { env["loop1"] }.message!!, "Circular property reference")
         assertContains(assertFailsWith<ConfigurationException> { env["broken"] }.message!!, "nope")
     }
 
-    // ---------- 바인딩 ----------
+    // ---------- Binding ----------
 
     data class Server(val host: String, val port: Int = 80)
     enum class Mode { READ_ONLY, READ_WRITE }
@@ -90,7 +90,7 @@ class EnvironmentTest {
     )
 
     @Test
-    fun `객체, 리스트, 맵, 기간, 크기, enum 을 바인딩한다`() {
+    fun `binds objects, lists, maps, durations, sizes, and enums`() {
         val env = Environment.of(
             "app.name" to "demo",
             "app.timeout" to "500ms",
@@ -116,13 +116,13 @@ class EnvironmentTest {
     }
 
     @Test
-    fun `문자열 맵의 점 키와 대괄호 키는 설정 우선순위에 따라 병합한다`() {
-        val high = PropertySource("프로필", mapOf(
+    fun `merges dotted and bracketed string map keys by source priority`() {
+        val high = PropertySource("profile", mapOf(
             "options.ssl.protocol" to "\${protocol}",
             "options.[ssl.protocol.version]" to "TLSv1.3",
             "protocol" to "TLS",
         ))
-        val low = PropertySource("기본", mapOf(
+        val low = PropertySource("base", mapOf(
             "options.[ssl.protocol]" to "\${missing}",
             "options.ssl.protocol.version" to "TLSv1.2",
             "options.[client.id]" to "app",
@@ -136,7 +136,7 @@ class EnvironmentTest {
     }
 
     @Test
-    fun `객체 및 리스트 값을 갖는 맵은 하위 키를 타입에 맞게 읽는다`() {
+    fun `binds nested keys in maps of objects and lists`() {
         val env = Environment.of(
             "pools.[east.primary].size" to "2",
             "labels.[east.primary][0]" to "a",
@@ -149,7 +149,7 @@ class EnvironmentTest {
     }
 
     @Test
-    fun `필수 값이 없거나 변환할 수 없으면 전체 키 경로를 알려준다`() {
+    fun `reports the full path for missing properties and conversion failures`() {
         assertContains(
             assertFailsWith<ConfigurationException> { Environment.of().bind<AppProps>("app") }.message!!,
             "app.name",
@@ -162,7 +162,7 @@ class EnvironmentTest {
     }
 
     @Test
-    fun `타입을 지정해 단일 값을 읽는다`() {
+    fun `reads a scalar as the requested type`() {
         val env = Environment.of("a.port" to "8080", "a.list[0]" to "1", "a.list[1]" to "2")
         assertEquals(8080, env.property<Int>("a.port"))
         assertEquals(listOf(1, 2), env.property<List<Int>>("a.list"))

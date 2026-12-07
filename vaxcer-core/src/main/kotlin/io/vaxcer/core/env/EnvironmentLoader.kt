@@ -9,16 +9,16 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 /**
- * 설정을 읽어 [Environment] 를 만든다. 우선순위(높은 것부터):
+ * Loads an [Environment] from these sources, in descending order of priority:
  *
- * 1. [overrides] (코드에서 넘긴 값)
- * 2. 시스템 프로퍼티 (`-Dvaxcer.server.port=9090`)
- * 3. 환경변수 (`VAXCER_SERVER_PORT=9090`)
- * 4. 프로필 파일 `application-{profile}.toml` (뒤에 오는 프로필이 우선)
+ * 1. [overrides] supplied by the application
+ * 2. System properties (`-Dvaxcer.server.port=9090`)
+ * 3. Environment variables (`VAXCER_SERVER_PORT=9090`)
+ * 4. Profile files `application-{profile}.toml` (later profiles take precedence)
  * 5. `application.toml`
  *
- * 각 파일은 classpath, `./`, `./config/` 순서로 읽고 뒤의 것이 우선한다.
- * 활성 프로필은 [profiles]와 설정 `vaxcer.profiles.active` (배열 또는 쉼표 구분 문자열)를 합친 것이다.
+ * Each file is read from the classpath, then `./`, then `./config/`. Later locations take precedence.
+ * Active profiles combine [profiles] with `vaxcer.profiles.active`, supplied as an array or a comma-separated string.
  */
 public class EnvironmentLoader(
     private val overrides: Map<String, String> = emptyMap(),
@@ -30,9 +30,9 @@ public class EnvironmentLoader(
 ) {
     public fun load(): Environment {
         val high = listOf(
-            PropertySource("코드", overrides),
-            PropertySource("시스템 프로퍼티", systemProperties),
-            PropertySource("환경변수", mapEnvironment()),
+            PropertySource("overrides", overrides),
+            PropertySource("system properties", systemProperties),
+            PropertySource("environment variables", mapEnvironment()),
         )
         val base = configFiles("application.toml")
 
@@ -43,7 +43,7 @@ public class EnvironmentLoader(
         val profileFiles = active.flatMap { configFiles("application-$it.toml") }
         val sources = high + profileFiles.asReversed() + base.asReversed()
         val loaded = (base + profileFiles).map { it.name }
-        log.info("설정 파일: {}, 활성 프로필: {}", loaded.ifEmpty { listOf("없음") }, active.ifEmpty { listOf("없음") })
+        log.info("Configuration files: {}, active profiles: {}", loaded.ifEmpty { listOf("none") }, active.ifEmpty { listOf("none") })
         return Environment(sources, active, environmentVariables)
     }
 
@@ -55,7 +55,7 @@ public class EnvironmentLoader(
         return result
     }
 
-    /** 낮은 우선순위부터. */
+    /** Returns sources in ascending order of priority. */
     private fun configFiles(name: String): List<PropertySource> = buildList {
         classLoader.getResourceAsStream(name)?.use { add(parse("classpath:$name", it)) }
         for (directory in listOf(workingDirectory, workingDirectory.resolve("config"))) {
@@ -71,7 +71,7 @@ public class EnvironmentLoader(
             require(!document.hasErrors()) { document.errors().joinToString("\n") }
             flatten("", document, properties)
         } catch (e: Exception) {
-            throw ConfigurationException("설정 파일 '$name' 을 읽을 수 없습니다: ${e.message}", e)
+            throw ConfigurationException("Cannot read configuration file '$name': ${e.message}", e)
         }
         return PropertySource(name, properties)
     }
@@ -79,10 +79,10 @@ public class EnvironmentLoader(
     private fun flatten(prefix: String, value: Any, into: MutableMap<String, String>) {
         when (value) {
             is TomlTable -> for ((key, item) in value.entrySet()) {
-                // 경로 구분자가 들어간 TOML 키도 하나의 맵 키로 유지한다.
+                // Preserve TOML keys with path separators as single map keys.
                 val segment = if (key.isEmpty() || '.' in key || '[' in key) {
                     require(']' !in key) {
-                        "TOML 키 '$key'를 설정 경로의 한 이름으로 표현할 수 없습니다 (${value.inputPositionOf(listOf(key))})"
+                        "TOML key '$key' cannot be represented as one configuration path segment (${value.inputPositionOf(listOf(key))})"
                     }
                     "[$key]"
                 } else key

@@ -31,9 +31,9 @@ public class VaxcerProcessorProvider : SymbolProcessorProvider {
 }
 
 /**
- * 모듈의 `@Component` 계열 클래스(메타 어노테이션 포함)를 찾아 생성자를 직접 호출하는 Vaxel 정의를 만든다.
- * 규칙은 런타임의 리플렉션 경로(ReflectiveVaxels)와 같다. 생성 코드로 표현하기 어려운 클래스는
- * 그 클래스만 리플렉션 경로로 넘긴다.
+ * Finds `@Component` classes, including those marked with meta-annotated stereotypes, and generates Vaxel definitions that call constructors directly.
+ * Generated definitions follow the same rules as ReflectiveVaxels.
+ * Classes that cannot be generated use reflection individually.
  */
 internal class VaxcerProcessor(
     private val codeGenerator: CodeGenerator,
@@ -61,7 +61,7 @@ internal class VaxcerProcessor(
             try {
                 render(component)
             } catch (e: Fallback) {
-                logger.info("vaxcer-ksp: ${component.qualifiedName!!.asString()} 는 리플렉션으로 만듭니다 (${e.message})", component)
+                logger.info("vaxcer-ksp: using reflection to construct ${component.qualifiedName!!.asString()} (${e.message})", component)
                 fallback(component)
             }
         }
@@ -77,10 +77,10 @@ internal class VaxcerProcessor(
         logger.error("vaxcer-ksp: $message", at)
     }
 
-    /** 생성 코드로 표현할 수 없을 때 던진다. 그 클래스는 리플렉션 경로를 쓴다. */
+    /** Signals that a class requires reflection instead of a generated definition. */
     private class Fallback(message: String) : Exception(message)
 
-    // ---------------- 대상 찾기 ----------------
+    // ---------------- Component discovery ----------------
 
     private fun withNested(declaration: KSDeclaration): Sequence<KSDeclaration> =
         if (declaration is KSClassDeclaration) {
@@ -115,7 +115,7 @@ internal class VaxcerProcessor(
         arguments.firstOrNull { it.name?.asString() == name }?.value
             ?: defaultArguments.firstOrNull { it.name?.asString() == name }?.value
 
-    // ---------------- 렌더링 ----------------
+    // ---------------- Rendering ----------------
 
     private fun fallback(type: KSClassDeclaration): String =
         "GeneratedComponent(${str(type.packageName.asString())}, ${str(type.qualifiedName!!.asString())}) { ctx -> ctx.reflective(${str(binaryName(type))}) }"
@@ -138,9 +138,9 @@ internal class VaxcerProcessor(
                 "VaxelDefinition(${str(name)}, $ref::class, primary = $primary, source = ${str(qualified)}) { $ref }"
             else -> {
                 val constructor = type.primaryConstructor ?: type.getConstructors().singleOrNull()
-                    ?: throw Fallback("생성자가 여러 개")
-                if (constructor.isPrivate() || constructor.isProtected()) throw Fallback("생성자가 private")
-                val owner = "$qualified 의 생성자 파라미터"
+                    ?: throw Fallback("multiple constructors")
+                if (constructor.isPrivate() || constructor.isProtected()) throw Fallback("private or protected constructor")
+                val owner = "$qualified constructor parameter"
                 val arguments = constructor.parameters.joinToString(", ") { argument(it, owner) }
                 "VaxelDefinition(${str(name)}, $ref::class, primary = $primary, source = ${str(qualified)}) { r -> $ref($arguments) }"
             }
@@ -170,7 +170,7 @@ internal class VaxcerProcessor(
         return "GeneratedComponent(${str(type.packageName.asString())}, ${str(qualified)}) { ctx ->\n            $guarded\n        }"
     }
 
-    /** 조건 + 정의 코드. 잘못된 팩토리 메서드는 컴파일 오류. */
+    /** Generates conditions and a definition. Invalid factory methods produce compile errors. */
     private fun factoryMethod(
         config: KSClassDeclaration,
         configName: String,
@@ -179,18 +179,18 @@ internal class VaxcerProcessor(
     ): Pair<String, String>? {
         val source = "${config.qualifiedName!!.asString()}.${function.simpleName.asString()}()"
         if (Modifier.SUSPEND in function.modifiers) {
-            error("$source: 팩토리 메서드는 suspend 일 수 없습니다", function)
+            error("$source: factory methods cannot be suspend functions", function)
             return null
         }
-        val returnType = function.returnType?.resolve() ?: throw Fallback("$source 의 반환 타입을 알 수 없음")
+        val returnType = function.returnType?.resolve() ?: throw Fallback("$source: cannot determine the return type")
         if (returnType.isMarkedNullable) {
-            error("$source: 팩토리 메서드는 nullable 타입을 반환할 수 없습니다", function)
+            error("$source: factory methods cannot return a nullable type", function)
             return null
         }
-        if (function.isPrivate() || function.isProtected()) throw Fallback("$source 가 private")
+        if (function.isPrivate() || function.isProtected()) throw Fallback("$source is private or protected")
         val name = (annotation.argument("name") as? String).orEmpty().ifBlank { function.simpleName.asString() }
         val primary = function.annotation(PRIMARY) != null
-        val owner = "$source 의 파라미터"
+        val owner = "$source parameter"
         val arguments = function.parameters.joinToString(", ") { argument(it, owner) }
         val configRef = reference(config)
         val configExpr = if (config.classKind == ClassKind.OBJECT) configRef else
@@ -201,9 +201,9 @@ internal class VaxcerProcessor(
     }
 
     private fun argument(parameter: KSValueParameter, owner: String): String {
-        val name = parameter.name?.asString() ?: throw Fallback("이름 없는 파라미터")
-        if (parameter.hasDefault) throw Fallback("파라미터 '$name' 에 기본값이 있음")
-        if (parameter.isVararg) throw Fallback("vararg 파라미터")
+        val name = parameter.name?.asString() ?: throw Fallback("unnamed parameter")
+        if (parameter.hasDefault) throw Fallback("parameter '$name' has a default value")
+        if (parameter.isVararg) throw Fallback("vararg parameter")
         val type = parameter.type.resolve()
         val description = "$owner '$name: ${typeName(type)}'"
 
@@ -216,7 +216,7 @@ internal class VaxcerProcessor(
         val declaration = actual(type)
         val classifier = declaration.qualifiedName?.asString()
         if (classifier in COLLECTIONS) {
-            val element = type.arguments.singleOrNull()?.type?.resolve() ?: throw Fallback("컬렉션 원소 타입을 알 수 없음")
+            val element = type.arguments.singleOrNull()?.type?.resolve() ?: throw Fallback("cannot determine the collection element type")
             return "ctx.vaxels(r, ${classLiteral(element, description)}, $qualifier, ${str(description)})"
         }
         val call = if (type.isMarkedNullable) "vaxelOrNull" else "vaxel"
@@ -248,12 +248,12 @@ internal class VaxcerProcessor(
         return null
     }
 
-    // ---------------- 타입 ----------------
+    // ---------------- Types ----------------
 
     private fun checkAccessible(type: KSClassDeclaration) {
         var current: KSDeclaration? = type
         while (current != null) {
-            if (current.isPrivate() || current.isProtected()) throw Fallback("${current.simpleName.asString()} 가 private")
+            if (current.isPrivate() || current.isProtected()) throw Fallback("${current.simpleName.asString()} is private or protected")
             current = current.parentDeclaration
         }
     }
@@ -266,15 +266,15 @@ internal class VaxcerProcessor(
 
     private fun classLiteral(type: KSType, where: String): String {
         val declaration = actual(type)
-        if (declaration is KSTypeParameter) throw Fallback("$where: 타입 변수")
-        val classDeclaration = declaration as? KSClassDeclaration ?: throw Fallback("$where: 타입을 알 수 없음")
+        if (declaration is KSTypeParameter) throw Fallback("$where: type parameter")
+        val classDeclaration = declaration as? KSClassDeclaration ?: throw Fallback("$where: cannot determine the type")
         return "${reference(classDeclaration)}::class"
     }
 
     private fun renderType(type: KSType): String {
         val declaration = actual(type)
-        if (declaration is KSTypeParameter) throw Fallback("타입 변수")
-        val base = reference(declaration as? KSClassDeclaration ?: throw Fallback("타입을 알 수 없음"))
+        if (declaration is KSTypeParameter) throw Fallback("type parameter")
+        val base = reference(declaration as? KSClassDeclaration ?: throw Fallback("cannot determine the type"))
         val args = if (type.arguments.isEmpty()) "" else type.arguments.joinToString(", ", "<", ">") { argument ->
             when (argument.variance) {
                 Variance.STAR -> "*"
@@ -288,7 +288,7 @@ internal class VaxcerProcessor(
 
     private fun typeName(type: KSType): String = runCatching { renderType(type) }.getOrElse { type.toString() }
 
-    /** 코드에서 쓰는 이름: 패키지와 클래스 이름을 이어 붙이고 키워드는 백틱으로 감싼다. */
+    /** Returns a qualified source name with Kotlin keywords enclosed in backticks. */
     private fun reference(type: KSClassDeclaration): String {
         val packageName = type.packageName.asString()
         val qualified = type.qualifiedName!!.asString()
@@ -296,7 +296,7 @@ internal class VaxcerProcessor(
         return (packageName.split('.').filter { it.isNotEmpty() } + relative.split('.')).joinToString(".") { escape(it) }
     }
 
-    /** Class.forName 이름: 중첩 클래스는 `$`. */
+    /** Returns the binary name for `Class.forName`, using `$` for nested classes. */
     private fun binaryName(type: KSClassDeclaration): String {
         val packageName = type.packageName.asString()
         val relative = type.qualifiedName!!.asString().removePrefix(if (packageName.isEmpty()) "" else "$packageName.")
@@ -322,14 +322,14 @@ internal class VaxcerProcessor(
         append('"')
     }
 
-    // ---------------- 핸들러 호출 코드 ----------------
+    // ---------------- Handler invokers ----------------
 
     /**
-     * 매핑 어노테이션이나 @ExceptionHandler 가 붙은 함수를 직접 부르는 코드를 만든다.
-     * 키는 런타임의 GeneratedInvokers.key 와 같은 형식: `바이너리클래스이름#함수(파라미터,이름)`.
+     * Generates direct calls to functions with a mapping annotation or `@ExceptionHandler`.
+     * Keys match `GeneratedInvokers.key`: `binaryClassName#function(parameter,names)`.
      */
     private fun generateHandlers(classes: List<KSClassDeclaration>, files: List<KSFile>) {
-        val entries = LinkedHashMap<String, String?>() // 키 -> 코드, 겹치면 null
+        val entries = LinkedHashMap<String, String?>() // A null value marks a duplicate key.
         for (type in classes.sortedBy { it.qualifiedName!!.asString() }) {
             if (type.classKind != ClassKind.CLASS && type.classKind != ClassKind.OBJECT) continue
             if (Modifier.ABSTRACT in type.modifiers || Modifier.INNER in type.modifiers) continue
@@ -342,7 +342,7 @@ internal class VaxcerProcessor(
                 val code = try {
                     invoker(type, function)
                 } catch (e: Fallback) {
-                    logger.info("vaxcer-ksp: $key 는 리플렉션으로 부릅니다 (${e.message})", function)
+                    logger.info("vaxcer-ksp: using reflection to invoke $key (${e.message})", function)
                     null
                 }
                 entries[key] = if (key in entries) null else code
@@ -356,7 +356,7 @@ internal class VaxcerProcessor(
                 Integer.toHexString(rendered.keys.joinToString().hashCode()))).filter { it.isLetterOrDigit() || it == '_' }
         val dependencies = Dependencies(aggregating = true, *files.toTypedArray())
         codeGenerator.createNewFile(dependencies, GENERATED_PACKAGE, className).bufferedWriter().use { out ->
-            out.write("// vaxcer-ksp 가 만든 파일. 수정하지 마세요.\n")
+            out.write("// Generated by vaxcer-ksp. Do not edit.\n")
             out.write("@file:Suppress(\"UNCHECKED_CAST\", \"RemoveRedundantQualifierName\", \"RedundantVisibilityModifier\", \"unused\", \"USELESS_CAST\")\n\n")
             out.write("package $GENERATED_PACKAGE\n\n")
             out.write("import io.vaxcer.web.mvc.GeneratedInvoker\n")
@@ -369,17 +369,17 @@ internal class VaxcerProcessor(
         codeGenerator.createNewFileByPath(dependencies, "META-INF/services/$INVOKER_REGISTRY", "").bufferedWriter().use {
             it.write("$GENERATED_PACKAGE.$className\n")
         }
-        logger.info("vaxcer-ksp: 핸들러 호출 코드 ${rendered.size}개를 $GENERATED_PACKAGE.$className 에 만들었습니다")
+        logger.info("vaxcer-ksp: generated ${rendered.size} handler invokers in $GENERATED_PACKAGE.$className")
     }
 
     private fun invoker(type: KSClassDeclaration, function: KSFunctionDeclaration): String {
-        if (function.isPrivate() || function.isProtected()) throw Fallback("private 함수")
-        if (function.typeParameters.isNotEmpty()) throw Fallback("타입 변수가 있는 함수")
-        if (function.extensionReceiver != null) throw Fallback("확장 함수")
+        if (function.isPrivate() || function.isProtected()) throw Fallback("private or protected function")
+        if (function.typeParameters.isNotEmpty()) throw Fallback("function has type parameters")
+        if (function.extensionReceiver != null) throw Fallback("extension function")
         val parameters = function.parameters
-        if (parameters.any { it.isVararg }) throw Fallback("vararg 파라미터")
+        if (parameters.any { it.isVararg }) throw Fallback("vararg parameter")
         val defaults = parameters.indices.filter { parameters[it].hasDefault }
-        if (defaults.size > MAX_DEFAULTS) throw Fallback("기본값 파라미터가 ${defaults.size}개")
+        if (defaults.size > MAX_DEFAULTS) throw Fallback("${defaults.size} parameters have default values")
 
         val casts = parameters.mapIndexed { index, parameter -> "args[$index] as ${renderType(parameter.type.resolve())}" }
         val names = parameters.map { escape(it.name!!.asString()) }
@@ -388,7 +388,7 @@ internal class VaxcerProcessor(
 
         if (defaults.isEmpty()) return "GeneratedInvoker { target, args -> $call(${casts.joinToString(", ")}) }"
 
-        // 기본값 파라미터마다 값이 없으면(Missing) 인자에서 빼는 분기를 만든다. 이름 있는 인자로 부른다.
+        // Branch on Missing for each default argument and omit it from the named-argument call.
         val mask = defaults.mapIndexed { bit, index -> "(if (args[$index] === $MISSING) ${1 shl bit} else 0)" }.joinToString(" or ")
         val branches = (0 until (1 shl defaults.size)).joinToString("\n") { value ->
             val skipped = defaults.filterIndexed { bit, _ -> value and (1 shl bit) != 0 }.toSet()
@@ -398,12 +398,12 @@ internal class VaxcerProcessor(
         return "GeneratedInvoker { target, args ->\n                when ($mask) {\n$branches\n                    else -> error(\"unreachable\")\n                }\n            }"
     }
 
-    // ---------------- 네이티브 이미지 메타데이터 ----------------
+    // ---------------- Native image metadata ----------------
 
     /**
-     * GraalVM native image 가 리플렉션으로 다룰 앱 클래스를 `META-INF/native-image/.../reachability-metadata.json` 에 적는다.
-     * 컴포넌트, 컨트롤러, 설정 클래스, 핸들러와 `@HttpClient` 시그니처에 나오는 타입(재귀, 프로퍼티와 타입 인자 포함)과
-     * `@HttpClient` 프록시. 프레임워크와 JDK, Kotlin 타입은 각자 jar 의 메타데이터가 맡는다.
+     * Writes application types used through reflection to `META-INF/native-image/.../reachability-metadata.json` for GraalVM Native Image.
+     * Includes components, controllers, configuration classes, handler and `@HttpClient` signature types with their nested properties and type arguments,
+     * and `@HttpClient` proxies. Framework, JDK, and Kotlin types use their own JAR metadata.
      */
     private fun generateNativeMetadata(
         classes: List<KSClassDeclaration>,
@@ -444,7 +444,7 @@ internal class VaxcerProcessor(
                 out.write(entries.joinToString(",\n"))
                 out.write("\n  ]\n}\n")
             }
-        logger.info("vaxcer-ksp: 네이티브 이미지 메타데이터에 타입 ${types.size}개, 프록시 ${interfaces.size}개를 적었습니다")
+        logger.info("vaxcer-ksp: wrote native image metadata for ${types.size} types and ${interfaces.size} proxies")
     }
 
     private fun visitClass(declaration: KSClassDeclaration, types: MutableSet<String>, seen: MutableSet<String>, visit: (KSType?) -> Unit) {
@@ -453,9 +453,9 @@ internal class VaxcerProcessor(
         if (NATIVE_SKIP_PREFIXES.any { qualified.startsWith(it) }) return
         if (declaration.classKind == ClassKind.ANNOTATION_CLASS) return
         types += binaryName(declaration)
-        // 팩토리 메서드가 만드는 타입
+        // Types produced by factory methods.
         declaration.getDeclaredFunctions().filter { it.annotation(VAXEL) != null }.forEach { visit(it.returnType?.resolve()) }
-        // 프로퍼티 타입(Jackson, 설정 바인딩)과 봉인 클래스 하위 타입, 동반 객체
+        // Property types for Jackson and property binding, sealed subclasses, and companion objects.
         declaration.getAllProperties().forEach { visit(it.type.resolve()) }
         declaration.primaryConstructor?.parameters?.forEach { visit(it.type.resolve()) }
         declaration.getSealedSubclasses().forEach { visitClass(it, types, seen, visit) }
@@ -464,7 +464,7 @@ internal class VaxcerProcessor(
 
     private fun json(value: String): String = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
-    // ---------------- 파일 쓰기 ----------------
+    // ---------------- File generation ----------------
 
     private fun write(components: List<KSClassDeclaration>, rendered: List<String>, interfaces: List<KSClassDeclaration>, files: List<KSFile>) {
         val declarations = components.ifEmpty { interfaces }
@@ -475,7 +475,7 @@ internal class VaxcerProcessor(
         val dependencies = Dependencies(aggregating = true, *files.toTypedArray())
 
         codeGenerator.createNewFile(dependencies, GENERATED_PACKAGE, className).bufferedWriter().use { out ->
-            out.write("// vaxcer-ksp 가 만든 파일. 수정하지 마세요.\n")
+            out.write("// Generated by vaxcer-ksp. Do not edit.\n")
             out.write("@file:Suppress(\"UNCHECKED_CAST\", \"RemoveRedundantQualifierName\", \"RedundantVisibilityModifier\", \"unused\")\n\n")
             out.write("package $GENERATED_PACKAGE\n\n")
             out.write("import io.vaxcer.core.container.VaxelDefinition\n")
@@ -496,7 +496,7 @@ internal class VaxcerProcessor(
         codeGenerator.createNewFileByPath(dependencies, "META-INF/services/$REGISTRY", "").bufferedWriter().use {
             it.write("$GENERATED_PACKAGE.$className\n")
         }
-        logger.info("vaxcer-ksp: Vaxel 정의 ${components.size}개를 $GENERATED_PACKAGE.$className 에 만들었습니다")
+        logger.info("vaxcer-ksp: generated ${components.size} Vaxel definitions in $GENERATED_PACKAGE.$className")
     }
 
     private fun commonPackage(packages: List<String>): String {

@@ -15,10 +15,10 @@ import kotlin.time.toKotlinDuration
 import java.time.Duration as JavaDuration
 
 /**
- * 문자열을 단순 타입으로 바꾼다. 요청 파라미터와 설정 값이 같은 규칙을 쓴다.
+ * Converts strings to simple types for request parameters and configuration properties.
  *
- * 지원: String, 숫자, Boolean(true/false/yes/no/on/off/1/0), Char, BigDecimal, BigInteger, UUID, enum(대소문자 무시),
- * java.time 날짜/시각, Duration(`500ms`, `30s`, `5m`, `1h`, `2d`, ISO-8601 `PT30S`), [DataSize](`10MB`).
+ * Supports String, numeric types, Boolean (true/false/yes/no/on/off/1/0), Char, BigDecimal, BigInteger, UUID, case-insensitive enums,
+ * java.time dates and times, Duration (`500ms`, `30s`, `5m`, `1h`, `2d`, ISO-8601 `PT30S`), and [DataSize] (`10MB`).
  */
 public object StringConverters {
     private val converters: Map<KClass<*>, (String) -> Any> = mapOf(
@@ -30,7 +30,7 @@ public object StringConverters {
         Double::class to { s: String -> s.trim().toDouble() },
         Float::class to { s: String -> s.trim().toFloat() },
         Boolean::class to ::parseBoolean,
-        Char::class to { s: String -> s.singleOrNull() ?: throw IllegalArgumentException("한 글자가 아닙니다") },
+        Char::class to { s: String -> s.singleOrNull() ?: throw IllegalArgumentException("Expected a single character") },
         BigDecimal::class to { s: String -> BigDecimal(s.trim()) },
         BigInteger::class to { s: String -> BigInteger(s.trim()) },
         UUID::class to { s: String -> UUID.fromString(s.trim()) },
@@ -56,16 +56,16 @@ public object StringConverters {
     private fun parseBoolean(value: String): Boolean = when (value.trim().lowercase()) {
         "true", "1", "yes", "on" -> true
         "false", "0", "no", "off" -> false
-        else -> throw IllegalArgumentException("boolean 이 아닙니다")
+        else -> throw IllegalArgumentException("Expected a boolean value")
     }
 
     private val DURATION = Regex("""^(-?\d+)\s*(ns|us|ms|s|m|h|d)?$""", RegexOption.IGNORE_CASE)
 
-    /** 단위가 없으면 밀리초. */
+    /** A duration with no unit is in milliseconds. */
     private fun parseJavaDuration(value: String): JavaDuration {
         val text = value.trim()
         if (text.startsWith("P", ignoreCase = true) || text.startsWith("-P", ignoreCase = true)) return JavaDuration.parse(text)
-        val match = DURATION.matchEntire(text) ?: throw IllegalArgumentException("기간 형식이 아닙니다 (예: 500ms, 30s, 5m, 1h, 2d, PT30S)")
+        val match = DURATION.matchEntire(text) ?: throw IllegalArgumentException("Invalid duration. Examples: 500ms, 30s, 5m, 1h, 2d, PT30S")
         val amount = match.groupValues[1].toLong()
         return when (match.groupValues[2].lowercase()) {
             "ns" -> JavaDuration.ofNanos(amount)
@@ -80,18 +80,18 @@ public object StringConverters {
 
     private fun enumConverter(type: Class<*>): (String) -> Any {
         val constants = type.enumConstants.associateBy { (it as Enum<*>).name }
-        // 설정에서는 kebab-case(`read-only`) 도 흔하므로 구분자를 무시하고 비교한다.
+        // Ignore separators so kebab-case property values such as `read-only` match enum constants.
         val loose = type.enumConstants.associateBy { normalize((it as Enum<*>).name) }
         return { value ->
             constants[value.trim()] ?: loose[normalize(value)]
-                ?: throw IllegalArgumentException("허용 값: ${constants.keys.joinToString()}")
+                ?: throw IllegalArgumentException("Allowed values: ${constants.keys.joinToString()}")
         }
     }
 
     private fun normalize(name: String) = name.trim().lowercase().replace("-", "").replace("_", "")
 }
 
-/** 바이트 크기. `512`, `10KB`, `5MB`, `1GB` (1KB = 1024B). */
+/** Size in bytes, for example `512`, `10KB`, `5MB`, or `1GB` (1KB = 1024B). */
 public class DataSize private constructor(public val bytes: Long) : Comparable<DataSize> {
     public val intBytes: Int get() = Math.toIntExact(bytes)
 
@@ -103,12 +103,12 @@ public class DataSize private constructor(public val bytes: Long) : Comparable<D
     public companion object {
         private val PATTERN = Regex("""^(\d+)\s*(B|KB|MB|GB|TB)?$""", RegexOption.IGNORE_CASE)
 
-        public fun ofBytes(bytes: Long): DataSize = DataSize(bytes.also { require(it >= 0) { "음수 크기: $it" } })
+        public fun ofBytes(bytes: Long): DataSize = DataSize(bytes.also { require(it >= 0) { "Negative size: $it" } })
         public fun ofKilobytes(kb: Long): DataSize = ofBytes(kb * 1024)
         public fun ofMegabytes(mb: Long): DataSize = ofBytes(mb * 1024 * 1024)
 
         public fun parse(text: String): DataSize {
-            val match = PATTERN.matchEntire(text.trim()) ?: throw IllegalArgumentException("크기 형식이 아닙니다 (예: 512, 10KB, 5MB)")
+            val match = PATTERN.matchEntire(text.trim()) ?: throw IllegalArgumentException("Invalid size. Examples: 512, 10KB, 5MB")
             val amount = match.groupValues[1].toLong()
             val multiplier = when (match.groupValues[2].uppercase()) {
                 "", "B" -> 1L

@@ -1,8 +1,8 @@
 package io.vaxcer.core
 
 /**
- * 같은 종류의 Vaxel(필터, 인터셉터 등)이 여럿일 때 실행 순서. 작을수록 먼저 실행된다. 기본값은 0.
- * 클래스에 [Order] 를 붙이거나 [Ordered] 를 구현한다. 둘 다 있으면 [Ordered] 가 우선한다.
+ * Sets the execution order among Vaxels of the same kind, such as filters or interceptors. Lower values run first. The default is zero.
+ * Annotate the class with [Order] or implement [Ordered]. [Ordered] takes precedence when both are present.
  */
 @Target(AnnotationTarget.CLASS)
 @Retention(AnnotationRetention.RUNTIME)
@@ -24,5 +24,5 @@ public interface Ordered {
     }
 }
 
-/** [Ordered.orderOf] 기준으로 정렬한다. 순서가 같으면 원래 순서를 유지한다. */
+/** Sorts by [Ordered.orderOf], preserving the original order for ties. */
 public fun <T : Any> Iterable<T>.sortedByOrder(): List<T> = sortedBy { Ordered.orderOf(it) }

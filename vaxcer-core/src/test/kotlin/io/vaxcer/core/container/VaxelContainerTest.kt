@@ -20,14 +20,14 @@ class VaxelContainerTest {
     private fun container(vararg types: kotlin.reflect.KClass<*>) =
         VaxelContainer().apply { types.forEach(::registerClass); refresh() }
 
-    // ---------- 기본 주입 ----------
+    // ---------- Dependency injection ----------
 
     class Repo
     class Service(val repo: Repo)
     class Controller(val service: Service, val repo: Repo)
 
     @Test
-    fun `생성자 주입과 싱글톤`() {
+    fun `constructor injection uses the same singleton`() {
         val c = container(Controller::class, Service::class, Repo::class)
         val controller = c.get<Controller>()
         assertSame(c.get<Service>(), controller.service)
@@ -36,12 +36,12 @@ class VaxelContainerTest {
     }
 
     @Test
-    fun `인터페이스 타입으로 조회`() {
+    fun `looks up a Vaxel by interface type`() {
         val c = container(MemoryStore::class)
         assertSame(c.get<MemoryStore>(), c.get<Store>())
     }
 
-    // ---------- 선택 규칙 ----------
+    // ---------- Candidate selection ----------
 
     interface Store
     class MemoryStore : Store
@@ -50,7 +50,7 @@ class VaxelContainerTest {
     class UsesStore(val store: Store)
 
     @Test
-    fun `후보가 여럿이면 Primary 를 고른다`() {
+    fun `selects the Primary candidate when several Vaxels match`() {
         val c = container(MemoryStore::class, DiskStore::class, UsesStore::class)
         assertTrue(c.get<UsesStore>().store is DiskStore)
     }
@@ -72,20 +72,20 @@ class VaxelContainerTest {
     class LocalStore : Store
 
     @Test
-    fun `조합한 컴포넌트의 이름으로 조회한다`() {
+    fun `looks up a component by its composed annotation name`() {
         val c = container(LocalStore::class)
         assertSame(c.get<LocalStore>(), c.get<Store>("localStore"))
     }
 
     @Test
-    fun `Qualifier 와 파라미터 이름으로 고른다`() {
+    fun `selects candidates by Qualifier and parameter name`() {
         val c = container(Cache1::class, Cache2::class, UsesQualified::class, UsesByName::class)
         assertTrue(c.get<UsesQualified>().store is Cache2)
         assertTrue(c.get<UsesByName>().cache1 is Cache1)
     }
 
     @Test
-    fun `고를 수 없으면 후보를 나열하며 실패한다`() {
+    fun `lists ambiguous candidates in the error`() {
         val e = assertFailsWith<NoUniqueVaxelException> { container(Cache1::class, Cache2::class, Ambiguous::class) }
         assertContains(e.message!!, "cache1")
         assertContains(e.message!!, "cache2")
@@ -94,7 +94,7 @@ class VaxelContainerTest {
     class UsesAll(val stores: List<Store>)
 
     @Test
-    fun `List 파라미터는 모든 후보를 받는다`() {
+    fun `injects all candidates into a List parameter`() {
         val c = container(Cache1::class, Cache2::class, UsesAll::class)
         assertEquals(2, c.get<UsesAll>().stores.size)
     }
@@ -103,7 +103,7 @@ class VaxelContainerTest {
     class OptionalDeps(val missing: Missing?, val label: String = "default")
 
     @Test
-    fun `nullable 과 기본값 파라미터는 선택 의존성이다`() {
+    fun `nullable parameters and parameters with defaults accept missing dependencies`() {
         val c = container(OptionalDeps::class)
         val vaxel = c.get<OptionalDeps>()
         assertNull(vaxel.missing)
@@ -113,7 +113,7 @@ class VaxelContainerTest {
     class NeedsMissing(val missing: Missing)
 
     @Test
-    fun `필수 의존성이 없으면 어떤 파라미터인지 알려준다`() {
+    fun `identifies the parameter whose required dependency is missing`() {
         val e = assertFailsWith<NoSuchVaxelException> { container(NeedsMissing::class) }
         assertContains(e.message!!, "NeedsMissing")
         assertContains(e.message!!, "missing")
@@ -124,7 +124,7 @@ class VaxelContainerTest {
     class C(val a: A)
 
     @Test
-    fun `순환 의존성은 경로와 함께 실패한다`() {
+    fun `reports the path of a circular dependency`() {
         val e = assertFailsWith<CircularDependencyException> { container(A::class, B::class, C::class) }
         assertContains(e.message!!, "a -> b -> c -> a")
     }
@@ -144,7 +144,7 @@ class VaxelContainerTest {
     }
 
     @Test
-    fun `팩토리 메서드의 결과를 다른 팩토리에 주입한다`() {
+    fun `injects the result of one factory method into another`() {
         val c = container(ClientConfig::class)
         assertEquals("http://example", c.get<Api>().client.url)
         assertTrue("api" in c.vaxelNames)
@@ -159,7 +159,7 @@ class VaxelContainerTest {
     class Counts(val count: Int, val counts: List<Int>)
 
     @Test
-    fun `기본형 팩토리 값을 이름과 상위 타입과 목록으로 주입한다`() {
+    fun `injects primitive factory values by name, supertype, and list`() {
         val c = VaxelContainer().apply {
             registerInstance("defaultCount", 10, fallback = true)
             registerClass(CountConfig::class)
@@ -172,13 +172,13 @@ class VaxelContainerTest {
         assertNull(c.getOrNull<Int>("defaultCount"))
     }
 
-    // ---------- 기본 Vaxel ----------
+    // ---------- Fallback Vaxels ----------
 
     open class Codec(val name: String)
     class CustomCodec : Codec("custom")
 
     @Test
-    fun `사용자 Vaxel이 있으면 fallback Vaxel은 버려진다`() {
+    fun `a user Vaxel replaces a matching fallback`() {
         val c = VaxelContainer().apply {
             registerInstance("defaultCodec", Codec("default"), fallback = true)
             registerClass(CustomCodec::class)
@@ -189,7 +189,7 @@ class VaxelContainerTest {
     }
 
     @Test
-    fun `사용자 Vaxel이 없으면 fallback Vaxel을 쓴다`() {
+    fun `uses the fallback when no user Vaxel matches`() {
         val c = VaxelContainer().apply {
             registerInstance("defaultCodec", Codec("default"), fallback = true)
             refresh()
@@ -197,7 +197,7 @@ class VaxelContainerTest {
         assertEquals("default", c.get<Codec>().name)
     }
 
-    // ---------- 생명주기 ----------
+    // ---------- Lifecycle ----------
 
     class Events {
         val log = mutableListOf<String>()
@@ -219,7 +219,7 @@ class VaxelContainerTest {
     }
 
     @Test
-    fun `PostConstruct 는 생성 순서, 종료는 역순`() {
+    fun `calls PostConstruct in creation order and closes in reverse order`() {
         val c = container(Second::class, First::class, Events::class)
         val events = c.get<Events>()
         c.close()
@@ -231,14 +231,14 @@ class VaxelContainerTest {
     }
 
     @Test
-    fun `생성자 예외는 Vaxel 이름과 원인을 담는다`() {
+    fun `a constructor failure includes the Vaxel name and cause`() {
         val e = assertFailsWith<VaxelCreationException> { container(Exploding::class) }
         assertContains(e.message!!, "exploding")
         assertEquals("boom", e.cause?.message)
     }
 
     @Test
-    fun `컨테이너 자신을 주입받을 수 있다`() {
+    fun `injects the container itself`() {
         val c = container()
         assertSame(c, c.get<VaxelContainer>())
         assertSame(c, c.get<VaxelContainer>("vaxelContainer"))

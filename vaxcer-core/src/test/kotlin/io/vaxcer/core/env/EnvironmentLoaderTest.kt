@@ -17,7 +17,7 @@ class EnvironmentLoaderTest {
     data class Endpoint(val port: Int)
 
     @Test
-    fun `TOML 표와 배열을 바인딩하고 따옴표로 묶은 점 키를 보존한다`() {
+    fun `binds TOML tables and arrays and preserves quoted dotted keys`() {
         val env = load("application.toml" to """
             [vaxcer.data.kafka.producer-properties]
             "compression.type" = "lz4"
@@ -38,7 +38,7 @@ class EnvironmentLoaderTest {
     }
 
     @Test
-    fun `뒤 프로필의 값이 우선하고 빈 배열은 기본 목록을 지운다`() {
+    fun `later profiles take precedence and an empty array clears the default list`() {
         val env = load(
             "application.toml" to """
                 names = ["base"]
@@ -60,7 +60,7 @@ class EnvironmentLoaderTest {
     }
 
     @Test
-    fun `TOML 파일만 읽고 외부 config 디렉터리의 값이 우선한다`() {
+    fun `reads only TOML files and prefers the external config directory`() {
         val config = Files.createDirectory(directory.resolve("config"))
         Files.writeString(directory.resolve("application.toml"), "port = 9000\nhost = 'localhost'")
         Files.writeString(config.resolve("application.toml"), "port = 9100")
@@ -78,7 +78,7 @@ class EnvironmentLoaderTest {
     }
 
     @Test
-    fun `TOML 중복 키를 읽으면 파일 이름과 위치를 보고한다`() {
+    fun `reports the file and position of a duplicate TOML key`() {
         val error = assertFailsWith<ConfigurationException> {
             load("application.toml" to "port = 80\nport = 81")
         }
@@ -87,7 +87,7 @@ class EnvironmentLoaderTest {
     }
 
     @Test
-    fun `TOML 맵에서 특수 키를 보존하고 표현할 수 없는 키는 위치를 보고한다`() {
+    fun `preserves special map keys and reports the position of unrepresentable keys`() {
         val env = load("application.toml" to """
             [labels]
             "" = "empty"
