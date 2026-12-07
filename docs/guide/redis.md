@@ -38,12 +38,14 @@ class SessionStore(private val redis: RedisOperations) {
 
 | 종류 | 함수 |
 |---|---|
-| 문자열과 키 | `get`, `set(key, value, ttl)`, `setIfAbsent`, `getMany`, `delete`, `exists`, `expire`, `ttl`, `scanKeys` |
+| 문자열과 키 | `get`, `set(key, value, ttl)`, `setIfAbsent`, `getMany`, `setMany`, `getAndDelete`, `delete`, `exists`, `expire`, `ttl`, `scanKeys` |
 | 카운터 | `increment(key, by)`, `decrement(key, by)` |
 | 해시 | `hashGet`, `hashGetMany(key, vararg fields)`, `hashIncrement(key, field, by)`, `hashSet(key, map)`, `hashGetAll`, `hashDelete`, `scanHash` |
 | 리스트 | `pushLeft`, `pushRight`, `popLeft`, `popRight`, `listLength`, `range` |
 | 셋 | `addToSet`, `removeFromSet`, `members`, `isMember`, `setSize`, `scanSet` |
 | 정렬 셋 | `addScored`, `removeScored`, `score`, `rangeByRank`, `top(key, count)`, `rangeByScore`, `scanScored` |
+
+`setMany(map)`은 여러 키를 한 번에 저장합니다. 기존 키를 덮어쓰면 그 키의 만료 시간도 해제합니다. `getAndDelete(key)`는 문자열 값을 읽고 같은 명령에서 키를 삭제합니다. 이미 삭제된 키를 읽으면 `null`을 반환합니다. Redis 6.2 이상에서 사용할 수 있습니다. [MSET](https://redis.io/docs/latest/commands/mset/) · [GETDEL](https://redis.io/docs/latest/commands/getdel/)
 
 `set`과 `setIfAbsent`에 TTL을 지정할 때는 유한한 양수를 사용하세요. 양수 TTL은 밀리초 단위로 올림합니다. `expire`에 0이나 음수를 주면 키를 즉시 삭제합니다.
 

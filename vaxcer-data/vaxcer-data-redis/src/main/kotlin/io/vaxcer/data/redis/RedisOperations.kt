@@ -39,6 +39,9 @@ public class RedisOperations(redis: Redis) {
 
     public suspend fun get(key: String): String? = commands.get(key)
 
+    /** Reads and deletes a string in one command. Requires Redis 6.2 or later. */
+    public suspend fun getAndDelete(key: String): String? = commands.getdel(key)
+
     /** Sets the expiration when [ttl] is supplied. Rounds a positive, finite TTL up to a whole millisecond. */
     public suspend fun set(key: String, value: String, ttl: Duration? = null) {
         if (ttl == null) commands.set(key, value) else commands.set(key, value, SetArgs().px(ttl.toRedisTtlMillis()))
@@ -48,6 +51,11 @@ public class RedisOperations(redis: Redis) {
     public suspend fun setIfAbsent(key: String, value: String, ttl: Duration? = null): Boolean {
         val args = SetArgs().nx().apply { ttl?.let { px(it.toRedisTtlMillis()) } }
         return commands.set(key, value, args) == "OK"
+    }
+
+    /** Atomically writes all entries and clears any previous expiration on these keys. */
+    public suspend fun setMany(values: Map<String, String>) {
+        if (values.isNotEmpty()) commands.mset(values)
     }
 
     public suspend fun getMany(vararg keys: String): Map<String, String?> {
