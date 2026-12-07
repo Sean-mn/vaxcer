@@ -4,10 +4,12 @@ description: 메시지 발행과 구독, Kafka 소비자 그룹과 오프셋
 
 # MQ와 Kafka
 
-`vaxcer-messaging`은 메시지, 발행기, 구독 계약을 제공합니다. `vaxcer-data-kafka`를 추가하면 이 계약과 Kafka 클라이언트를 함께 사용할 수 있습니다.
+`vaxcer-core`는 `io.vaxcer.messaging` 패키지에 메시지 형식과 발행·구독 인터페이스를 제공합니다. 메트릭 모듈도 이 API로 처리 결과와 지연을 관측합니다. Kafka 발행·구독을 쓰는 앱은 `vaxcer-data-kafka` 하나만 추가하면 공통 API와 Kafka 클라이언트를 함께 사용할 수 있습니다.
+
+아래 예제는 `v1.2.0` 이후 소스 트리를 기준으로 합니다. 공통 API를 쓰려고 `vaxcer-messaging`에 직접 의존하던 라이브러리는 해당 의존성을 `vaxcer-core`로 바꾸세요.
 
 ```kotlin
-implementation("io.github.tmp-it-play:vaxcer-data-kafka:1.2.0")
+implementation(project(":vaxcer-data:vaxcer-data-kafka"))
 ```
 
 실행 디렉터리의 `config/application.toml`에 브로커 주소를 지정하면 Kafka가 켜집니다. 나머지 값은 필요한 것만 추가하세요.

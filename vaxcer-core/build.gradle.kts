@@ -3,7 +3,7 @@ plugins {
     id("vaxcer.publish")
 }
 
-description = "Dependency injection, application profiles, and configuration property binding"
+description = "Dependency injection, application profiles, configuration binding, and messaging contracts"
 
 dependencies {
     api(libs.kotlin.reflect)

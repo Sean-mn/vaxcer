@@ -16,7 +16,6 @@ include(
     "vaxcer-data:vaxcer-data-kafka",
     "vaxcer-data:vaxcer-data-kafka-projection",
     "vaxcer-data:vaxcer-data-redis",
-    "vaxcer-messaging",
     "vaxcer-matric",
     "vaxcer-security",
     "vaxcer-test",
