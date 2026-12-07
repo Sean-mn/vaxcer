@@ -17,17 +17,17 @@ import kotlin.reflect.KParameter
 import kotlin.reflect.jvm.kotlinFunction
 
 /**
- * 테스트 클래스에서 애플리케이션을 띄운다. 생성자나 테스트 메서드 파라미터로
- * [TestClient], [TestApplication], [VaxcerApplication], 그리고 컨테이너의 Vaxel을 받을 수 있다.
+ * Starts an application for a test class. Constructors and test methods can receive
+ * [TestClient], [TestApplication], [VaxcerApplication], and Vaxels from the container.
  *
- * 같은 설정(애플리케이션, properties, profiles, configurer)을 쓰는 테스트 클래스들은 애플리케이션 하나를 공유하고,
- * 모든 테스트가 끝나면 종료된다.
+ * Test classes with the same application, properties, profiles, and configurer share one instance.
+ * The extension stops it after all tests finish.
  *
  * ```
  * @VaxcerTest(App::class, properties = ["feature.enabled=true"])
  * class UserApiTest(private val client: TestClient, private val users: UserRepository) {
  *     @Test
- *     fun `사용자 조회`() {
+ *     fun `finds a user`() {
  *         client.get("/users/1").expectStatus(200).expectJson("/name", "kim")
  *     }
  * }
@@ -36,14 +36,14 @@ import kotlin.reflect.jvm.kotlinFunction
 @Target(AnnotationTarget.CLASS)
 @Retention(AnnotationRetention.RUNTIME)
 @MustBeDocumented
-@java.lang.annotation.Inherited // 공통 부모 테스트 클래스에 붙여도 된다
+@java.lang.annotation.Inherited // Test classes can inherit this annotation from a common base class.
 @ExtendWith(VaxcerExtension::class)
 public annotation class VaxcerTest(
     val application: KClass<*>,
-    /** `"key=value"` 형식. 가장 높은 우선순위의 설정이다. */
+    /** Properties in `"key=value"` format. These take the highest precedence. */
     val properties: Array<String> = [],
     val profiles: Array<String> = [],
-    /** Vaxel 교체처럼 코드로 하는 설정. 인자 없는 생성자가 있는 클래스나 object. */
+    /** Configures the application in code, for example to replace a Vaxel. Supply an object or a class with a no-argument constructor. */
     val configurer: KClass<out VaxcerTestConfigurer> = VaxcerTestConfigurer.None::class,
 )
 
@@ -72,7 +72,7 @@ public class VaxcerExtension : BeforeAllCallback, ParameterResolver {
         val configurer: KClass<*>,
     )
 
-    /** 시작 실패를 첫 테스트가 아니라 클래스 단위로 보고한다. */
+    /** Reports startup failures at the test class level. */
     override fun beforeAll(context: ExtensionContext) {
         application(context)
     }
@@ -94,12 +94,12 @@ public class VaxcerExtension : BeforeAllCallback, ParameterResolver {
             else -> try {
                 app.application.container.resolve(InjectionPoint(type.kotlin, preferredName = parameterName(parameterContext)))!!
             } catch (e: RuntimeException) {
-                throw ParameterResolutionException("${parameterContext.parameter} 에 주입할 Vaxel을 고를 수 없습니다: ${e.message}", e)
+                throw ParameterResolutionException("Cannot resolve a Vaxel for ${parameterContext.parameter}: ${e.message}", e)
             }
         }
     }
 
-    /** 같은 타입의 Vaxel이 여럿이면 파라미터 이름이 같은 Vaxel을 고른다. Kotlin 메타데이터에서 이름을 읽는다. */
+    /** When several Vaxels have the same type, match the parameter name from Kotlin metadata. */
     private fun parameterName(parameterContext: ParameterContext): String? = runCatching {
         val function = when (val executable = parameterContext.declaringExecutable) {
             is Method -> executable.kotlinFunction
@@ -110,7 +110,7 @@ public class VaxcerExtension : BeforeAllCallback, ParameterResolver {
 
     private fun application(context: ExtensionContext): TestApplication {
         val annotation = findAnnotation(context.requiredTestClass)
-            ?: throw IllegalStateException("${context.requiredTestClass.name} 에 @VaxcerTest 가 없습니다")
+            ?: throw IllegalStateException("Missing @VaxcerTest on ${context.requiredTestClass.name}")
         val key = Key(
             annotation.application,
             annotation.properties.sorted(),
@@ -123,7 +123,7 @@ public class VaxcerExtension : BeforeAllCallback, ParameterResolver {
 
     private fun findAnnotation(testClass: Class<*>): VaxcerTest? {
         var current: Class<*>? = testClass
-        while (current != null) { // @Nested 클래스는 바깥 클래스의 설정을 쓴다
+        while (current != null) { // @Nested classes inherit the enclosing class's settings.
             AnnotationSupport.findAnnotation(current, VaxcerTest::class.java).orElse(null)?.let { return it }
             current = current.enclosingClass
         }
@@ -135,7 +135,7 @@ public class VaxcerExtension : BeforeAllCallback, ParameterResolver {
             ?: key.configurer.java.getDeclaredConstructor().apply { isAccessible = true }.newInstance() as VaxcerTestConfigurer
         val properties = key.properties.map { entry ->
             val separator = entry.indexOf('=')
-            require(separator > 0) { "@VaxcerTest properties 는 \"key=value\" 형식이어야 합니다: '$entry'" }
+            require(separator > 0) { "Expected a key=value entry in @VaxcerTest properties, got '$entry'" }
             entry.substring(0, separator).trim() to entry.substring(separator + 1).trim()
         }
         return startTestApplication(key.application) {

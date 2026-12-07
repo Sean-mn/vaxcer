@@ -8,7 +8,7 @@ import kotlin.reflect.KClass
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * 테스트용으로 띄운 애플리케이션. 빈 포트에서 시작하고 종료 훅을 걸지 않는다.
+ * An application started for a test. By default it uses an ephemeral port and does not install a shutdown hook.
  *
  * ```
  * startTestApplication<App> {
@@ -23,7 +23,7 @@ public class TestApplication internal constructor(
 ) : AutoCloseable {
     public val port: Int get() = application.port
 
-    /** 이 애플리케이션을 부르는 클라이언트. 애플리케이션의 JsonMapper 로 본문을 변환한다. */
+    /** Client for this application. It uses the application's JsonMapper to encode and decode bodies. */
     public val client: TestClient = TestClient(
         "http://127.0.0.1:${application.port}",
         application.container.getOrNull<JsonMapper>() ?: JsonMapper.builder().findAndAddModules().build(),
@@ -41,7 +41,7 @@ public class TestApplication internal constructor(
 public inline fun <reified T : Any> startTestApplication(noinline configure: VaxcerBuilder.() -> Unit = {}): TestApplication =
     startTestApplication(T::class, configure)
 
-/** 기본값: 빈 포트, 종료 훅 없음, 종료 대기 1초, 바인드 주소 127.0.0.1. [configure] 에서 바꿀 수 있다. */
+/** Defaults to an ephemeral port on 127.0.0.1, no shutdown hook, and a one-second shutdown grace period. Override these in [configure]. */
 public fun startTestApplication(application: KClass<*>, configure: VaxcerBuilder.() -> Unit = {}): TestApplication =
     TestApplication(
         runVaxcer(application) {

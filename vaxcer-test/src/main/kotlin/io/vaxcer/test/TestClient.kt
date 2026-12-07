@@ -14,7 +14,7 @@ import kotlin.reflect.javaType
 import kotlin.reflect.typeOf
 
 /**
- * 테스트에서 애플리케이션을 부르는 동기 클라이언트. 응답을 받을 때까지 기다리므로 테스트 코드에서만 쓴다.
+ * Synchronous HTTP client for tests. Each call waits for the response.
  *
  * ```
  * client.post("/users", CreateUser("kim"))
@@ -33,7 +33,7 @@ public class TestClient(
     public fun delete(path: String, configure: TestRequest.() -> Unit = {}): TestResponse = request("DELETE", path, null, configure)
     public fun head(path: String, configure: TestRequest.() -> Unit = {}): TestResponse = request("HEAD", path, null, configure)
 
-    /** [body] 는 JSON 으로 보낸다. 문자열을 그대로 보내려면 [TestRequest.rawBody]. */
+    /** Sends [body] as JSON. Use [TestRequest.rawBody] to send a string verbatim. */
     public fun post(path: String, body: Any? = null, configure: TestRequest.() -> Unit = {}): TestResponse =
         request("POST", path, body, configure)
 
@@ -88,16 +88,16 @@ public class TestResponse internal constructor(
     private val request: String,
     public val status: Int,
     private val headers: Map<String, List<String>>,
-    /** 본문 문자열. */
+    /** The response body as a string. */
     public val body: String,
     @PublishedApi internal val mapper: JsonMapper,
 ) {
-    /** 본문 JSON. */
+    /** The response body as JSON. */
     public val json: JsonNode by lazy {
         try {
             mapper.readTree(body)
         } catch (e: Exception) {
-            throw AssertionFailedError("$request 응답 본문이 JSON 이 아닙니다: $body", e)
+            throw AssertionFailedError("Response body for $request is not JSON: $body", e)
         }
     }
 
@@ -110,28 +110,28 @@ public class TestResponse internal constructor(
     }
 
     public fun expectStatus(expected: Int): TestResponse = apply {
-        if (status != expected) throw AssertionFailedError("$request 응답 상태가 다릅니다. 본문: ${body.take(500)}", expected, status)
+        if (status != expected) throw AssertionFailedError("Unexpected response status for $request. Body: ${body.take(500)}", expected, status)
     }
 
     public fun expectHeader(name: String, expected: String): TestResponse = apply {
         val actual = header(name)
-        if (actual != expected) throw AssertionFailedError("$request 응답 헤더 '$name' 이 다릅니다", expected, actual)
+        if (actual != expected) throw AssertionFailedError("Unexpected value for response header '$name' on $request", expected, actual)
     }
 
     /**
-     * [pointer] 위치의 JSON 값을 비교한다. JSON Pointer 형식: `/name`, `/items/0/id`.
-     * [expected] 는 JSON 으로 변환해서 비교하므로 숫자 타입 차이(Int, Long)는 무시된다. data class 나 리스트도 된다.
+     * Compares the value at JSON Pointer [pointer], such as `/name` or `/items/0/id`.
+     * Converts [expected] to JSON before comparing. This supports data classes and lists and treats equivalent numeric values as equal.
      */
     public fun expectJson(pointer: String, expected: Any?): TestResponse = apply {
         val actual = json.at(pointer)
-        if (actual.isMissingNode) throw AssertionFailedError("$request 응답 JSON 에 '$pointer' 가 없습니다. 본문: ${body.take(500)}")
+        if (actual.isMissingNode) throw AssertionFailedError("Response JSON for $request has no value at '$pointer'. Body: ${body.take(500)}")
         val expectedNode: JsonNode = mapper.valueToTree(expected)
         if (!sameJson(expectedNode, actual)) {
-            throw AssertionFailedError("$request 응답 JSON '$pointer' 값이 다릅니다", expectedNode.toString(), actual.toString())
+            throw AssertionFailedError("Unexpected JSON value at '$pointer' in the response to $request", expectedNode.toString(), actual.toString())
         }
     }
 
-    /** 본문 JSON 전체를 비교한다. */
+    /** Compares the entire JSON response body. */
     public fun expectBody(expected: Any?): TestResponse = expectJson("", expected)
 
     override fun toString(): String = "$request -> $status $body"
