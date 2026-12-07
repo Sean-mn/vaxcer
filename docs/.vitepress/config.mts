@@ -44,11 +44,11 @@ export default defineConfig({
             text: '데이터',
             link: '/guide/data',
             items: [
+              { text: 'Redis', link: '/guide/redis' },
               { text: '메시징과 Kafka', link: '/guide/messaging' },
               { text: 'Kafka SQL projection', link: '/guide/kafka-projection' },
             ],
           },
-          { text: 'Redis', link: '/guide/redis' },
           { text: 'Prometheus 메트릭', link: '/guide/metrics' },
           { text: '인증과 인가', link: '/guide/security' },
           { text: '테스트', link: '/guide/testing' },

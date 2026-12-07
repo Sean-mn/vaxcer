@@ -53,4 +53,4 @@ KSP가 함수 선언에서 찾을 수 없는 타입을 리플렉션으로 사용
 - 클래스패스 스캔을 할 수 없습니다. 생성 정의가 없으면 시작할 때 실패합니다.
 - 네이티브 이미지에서 `server.transport = "auto"`는 NIO를 선택합니다. epoll이나 kqueue를 직접 지정할 수도 있습니다. 이 경우 실행할 때마다 네이티브 라이브러리를 임시 파일로 풀기 때문에 시작 시간이 수백 ms 늘어납니다.
 - logback은 기본 appender(Console, File, RollingFile, Async)를 지원합니다. 다른 appender는 메타데이터가 필요합니다.
-- `vaxcer-data`, `vaxcer-redis`는 네이티브 이미지에서 검증하지 않았습니다.
+- `vaxcer-data`, `vaxcer-data-redis`는 네이티브 이미지에서 검증하지 않았습니다.

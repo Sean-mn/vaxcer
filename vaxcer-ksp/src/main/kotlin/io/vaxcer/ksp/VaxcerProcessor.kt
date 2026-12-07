@@ -519,7 +519,7 @@ internal class VaxcerProcessor(
             "io.vaxcer.web.annotation.ExceptionHandler",
         )
         const val HTTP_CLIENT = "io.vaxcer.web.client.HttpClient"
-        val NATIVE_SKIP_PREFIXES = listOf("kotlin.", "kotlinx.", "java.", "javax.", "jakarta.", "io.vaxcer.web.", "io.vaxcer.core.", "io.vaxcer.data.", "io.vaxcer.redis.", "tools.jackson.", "com.fasterxml.")
+        val NATIVE_SKIP_PREFIXES = listOf("kotlin.", "kotlinx.", "java.", "javax.", "jakarta.", "io.vaxcer.web.", "io.vaxcer.core.", "io.vaxcer.data.", "tools.jackson.", "com.fasterxml.")
         const val COMPONENT = "io.vaxcer.core.Component"
         const val CONFIGURATION = "io.vaxcer.core.Configuration"
         const val CONFIGURATION_PROPERTIES = "io.vaxcer.core.ConfigurationProperties"

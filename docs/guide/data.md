@@ -6,6 +6,8 @@ description: vaxcer-data 로 PostgreSQL, MySQL, MariaDB 에 R2DBC 로 접근
 
 `vaxcer-data`는 R2DBC 커넥션 풀과 SQL 클라이언트를 제공합니다. ORM 없이 SQL을 직접 작성합니다. SQL만 사용하는 앱에는 이 모듈과 DB 드라이버만 추가하면 됩니다.
 
+Redis만 사용하는 앱은 `vaxcer-data-redis`를 추가하면 됩니다. SQL 모듈이나 DB 드라이버를 추가할 필요가 없습니다. [Redis 연결과 연산](./redis)
+
 Kafka 발행·구독에는 `vaxcer-data-kafka`를 사용합니다. Kafka 이벤트를 SQL 조회 테이블에 반영할 때는 `vaxcer-data-kafka-projection`을 추가하세요. 이 모듈은 Kafka와 SQL 모듈을 함께 가져옵니다. [Kafka 발행·구독](./messaging) · [Kafka SQL projection](./kafka-projection)
 
 ```kotlin

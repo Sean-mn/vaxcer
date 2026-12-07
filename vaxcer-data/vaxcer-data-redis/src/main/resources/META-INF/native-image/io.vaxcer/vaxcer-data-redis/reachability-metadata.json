@@ -1,7 +1,7 @@
 {
   "reflection": [
     {
-      "type": "io.vaxcer.redis.RedisProperties",
+      "type": "io.vaxcer.data.redis.RedisProperties",
       "allDeclaredConstructors": true,
       "allPublicConstructors": true,
       "allDeclaredMethods": true,

@@ -280,7 +280,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
             )
         })
 
-        // vaxcer-data, vaxcer-redis 처럼 클래스패스에 있는 확장 모듈
+        // vaxcer-data, vaxcer-data-redis처럼 클래스패스에 있는 확장 모듈
         val modules = VaxcerModule.discover()
         modules.forEach { it.configure(container) }
         if (modules.isNotEmpty()) log.info("Vaxcer modules: {}", modules.joinToString { it.name })

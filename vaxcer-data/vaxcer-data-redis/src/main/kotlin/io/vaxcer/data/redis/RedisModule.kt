@@ -1,4 +1,4 @@
-package io.vaxcer.redis
+package io.vaxcer.data.redis
 
 import io.vaxcer.core.VaxcerModule
 import io.vaxcer.core.container.VaxelContainer
@@ -14,14 +14,14 @@ public class RedisModule : VaxcerModule {
         val environment = container.environment
         if (environment["redis.url"] == null) return
 
-        container.register(VaxelDefinition("redis", Redis::class, fallback = true, source = "vaxcer-redis") {
+        container.register(VaxelDefinition("redis", Redis::class, fallback = true, source = "vaxcer-data-redis") {
             try {
                 Redis(environment.bind<RedisProperties>("redis"))
             } catch (e: IllegalStateException) {
                 throw VaxelCreationException(e.message ?: "Redis 연결 실패", e)
             }
         })
-        container.register(VaxelDefinition("redisOperations", RedisOperations::class, fallback = true, source = "vaxcer-redis") { resolver ->
+        container.register(VaxelDefinition("redisOperations", RedisOperations::class, fallback = true, source = "vaxcer-data-redis") { resolver ->
             RedisOperations(resolver.resolve(InjectionPoint(Redis::class))!!)
         })
     }

@@ -1,12 +1,14 @@
 ---
-description: vaxcer-redis 의 RedisOperations 와 Lettuce 코루틴 API
+description: vaxcer-data-redis의 RedisOperations와 Lettuce 코루틴 API
 ---
 
 # Redis
 
+현재 소스 트리에서는 다음 Gradle 프로젝트를 추가하세요. 새 아티팩트 이름 `io.github.tmp-it-play:vaxcer-data-redis`는 `v1.2.0` 이후에 적용됐습니다.
+
 ```kotlin
 dependencies {
-    implementation("io.github.tmp-it-play:vaxcer-redis:1.2.0")
+    implementation(project(":vaxcer-data:vaxcer-data-redis"))
 }
 ```
 
@@ -23,6 +25,11 @@ timeout = "5s"
 자주 사용하는 Redis 명령은 `suspend` 함수로 호출할 수 있습니다. 저장하는 키와 값의 타입은 `String`입니다.
 
 ```kotlin
+import io.vaxcer.core.Service
+import io.vaxcer.data.redis.RedisOperations
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
 @Service
 class SessionStore(private val redis: RedisOperations) {
     suspend fun save(id: String, json: String) = redis.set("session:$id", json, ttl = 30.minutes)

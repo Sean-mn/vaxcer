@@ -56,7 +56,7 @@ description: vaxcer 가 읽는 모든 설정 키와 기본값
 | `datasource.pool.max-acquire-time` | `5s` | 풀에서 연결을 얻을 때까지 기다리는 최대 시간 |
 | `datasource.pool.validation-query` | 없음 | 연결 검증에 사용할 SQL. 비워 두면 드라이버의 검증 기능을 사용 |
 
-## redis (vaxcer-redis)
+## redis (vaxcer-data-redis)
 
 | 키 | 기본값 | 설명 |
 |---|---|---|

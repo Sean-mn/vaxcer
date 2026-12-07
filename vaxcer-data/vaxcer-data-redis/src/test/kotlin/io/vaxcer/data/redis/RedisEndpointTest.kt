@@ -1,4 +1,4 @@
-package io.vaxcer.redis
+package io.vaxcer.data.redis
 
 import io.lettuce.core.RedisURI
 import org.junit.jupiter.api.Test
