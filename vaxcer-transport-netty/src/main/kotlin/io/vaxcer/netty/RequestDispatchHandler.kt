@@ -18,6 +18,8 @@ import io.netty.handler.codec.http.HttpResponseStatus
 import io.netty.handler.codec.http.HttpUtil
 import io.netty.handler.codec.http.HttpVersion
 import io.netty.handler.codec.http.QueryStringDecoder
+import io.vaxcer.web.HttpExchangeObservation
+import io.vaxcer.web.HttpExchangeObserver
 import io.vaxcer.web.WebHandler
 import io.vaxcer.web.http.HttpHeaders
 import io.vaxcer.web.http.HttpRequest
@@ -49,9 +51,11 @@ import java.io.IOException
 internal class RequestDispatchHandler(
     private val webHandler: WebHandler,
     private val runtime: ServerRuntime,
+    private val observer: HttpExchangeObserver?,
 ) : ChannelInboundHandlerAdapter() {
 
     private var inFlight: Job? = null
+    private var exchange: HttpExchangeObservation? = null
     private var busy = false
     /** [FullHttpRequest] 또는 [StreamingRequest]. */
     private val pending = ArrayDeque<Any>()
@@ -134,7 +138,10 @@ internal class RequestDispatchHandler(
 
     private fun dispatch(ctx: ChannelHandlerContext, request: NettyHttpRequest, keepAlive: Boolean, head: Boolean, body: NettyBodyStream?) {
         val requestId = request.headers[REQUEST_ID_HEADER]?.takeIf { it.isValidRequestId() } ?: runtime.nextRequestId()
-        val context = runtime.requestContext(ctx.channel().eventLoop(), requestId)
+        val baseContext = runtime.requestContext(ctx.channel().eventLoop(), requestId)
+        val observation = observer?.let { HttpExchangeObservation(request.method) }
+        exchange = observation
+        val context = if (observation == null) baseContext else baseContext + observation
 
         // UNDISPATCHED: 첫 suspend 지점까지는 지금 이 호출 안에서 실행된다. 이 구간도 블로킹 감지 대상이다.
         val job = monitored {
@@ -148,6 +155,7 @@ internal class RequestDispatchHandler(
                     log.error("요청 처리 실패: {}", request, e)
                     HttpResponse.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 }
+                observation?.status = response.status.code
                 if (REQUEST_ID_HEADER !in response.headers) response.headers[REQUEST_ID_HEADER] = requestId
                 val stream = response.stream
                 if (stream == null) respond(ctx, response, keepAlive, head, body) else respondStreaming(ctx, response, stream, keepAlive, head, body)
@@ -193,12 +201,23 @@ internal class RequestDispatchHandler(
         headers.set(HttpHeaderNames.CONTENT_LENGTH, response.body.size)
         HttpUtil.setKeepAlive(nettyResponse, keep)
 
-        ctx.writeAndFlush(nettyResponse).addListener(written(ctx))
+        ctx.writeAndFlush(nettyResponse).addListener(written(ctx, keep))
     }
 
-    private fun written(ctx: ChannelHandlerContext) = ChannelFutureListener { future ->
+    private fun reportExchange(completed: Boolean) {
+        val current = exchange ?: return
+        exchange = null
+        try {
+            observer?.finished(current.method, current.route, current.status, completed, System.nanoTime() - current.startedAt)
+        } catch (e: Exception) {
+            log.warn("HTTP 관측 콜백 실패", e)
+        }
+    }
+
+    private fun written(ctx: ChannelHandlerContext, keep: Boolean) = ChannelFutureListener { future ->
+        reportExchange(future.isSuccess)
         if (future.isSuccess) {
-            onResponseWritten(ctx)
+            if (keep) onResponseWritten(ctx) else ctx.close()
         } else {
             log.debug("응답 쓰기 실패", future.cause())
             future.channel().close()
@@ -253,7 +272,7 @@ internal class RequestDispatchHandler(
     private fun finish(ctx: ChannelHandlerContext, keepAlive: Boolean, body: NettyBodyStream?) {
         val keep = keepAliveAfter(keepAlive, body)
         val future = ctx.writeAndFlush(LastHttpContent.EMPTY_LAST_CONTENT)
-        future.addListener(if (keep) written(ctx) else ChannelFutureListener.CLOSE)
+        future.addListener(written(ctx, keep))
     }
 
     private suspend fun ChannelFuture.awaitWritten() {
@@ -277,6 +296,7 @@ internal class RequestDispatchHandler(
     }
 
     override fun channelInactive(ctx: ChannelHandlerContext) {
+        reportExchange(false)
         inFlight?.cancel(CancellationException("클라이언트 연결 종료"))
         while (pending.isNotEmpty()) ReferenceCountUtil.release(pending.removeFirst())
         super.channelInactive(ctx)

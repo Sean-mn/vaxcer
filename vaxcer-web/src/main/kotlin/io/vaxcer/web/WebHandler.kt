@@ -9,6 +9,7 @@ import io.vaxcer.web.http.HttpMethod
 import io.vaxcer.web.http.HttpRequest
 import io.vaxcer.web.http.HttpResponse
 import io.vaxcer.web.http.HttpStatus
+import io.vaxcer.web.routing.RouteAccess
 import io.vaxcer.web.routing.RouteMatch
 import io.vaxcer.web.routing.Router
 import kotlinx.coroutines.CancellationException
@@ -24,8 +25,12 @@ import kotlinx.coroutines.ensureActive
 public class WebHandler(
     public val router: Router,
     private val errorHandler: ErrorHandler,
-    filters: List<WebFilter> = emptyList(),
+    filters: List<WebFilter>,
+    private val access: RouteAccess?,
 ) {
+    public constructor(router: Router, errorHandler: ErrorHandler, filters: List<WebFilter> = emptyList()) :
+        this(router, errorHandler, filters, null)
+
     private val filters: Array<WebFilter> = filters.toTypedArray()
 
     /**
@@ -49,7 +54,11 @@ public class WebHandler(
 
     private suspend fun dispatch(request: HttpRequest): HttpResponse =
         when (val match = router.match(request.method, request.path)) {
-            is RouteMatch.Found -> match.route.handler.handle(RoutedRequest(request, match.pathVariables))
+            is RouteMatch.Found -> {
+                currentCoroutineContext()[HttpExchangeObservation]?.route = match.route.pattern.raw
+                val routed = RoutedRequest(request, match.pathVariables)
+                access?.authorize(routed, match.route) ?: match.route.handler.handle(routed)
+            }
             is RouteMatch.NotFound -> throw ResponseStatusException(HttpStatus.NOT_FOUND)
             is RouteMatch.MethodNotAllowed -> throw MethodNotAllowedException(match.allowed)
         }

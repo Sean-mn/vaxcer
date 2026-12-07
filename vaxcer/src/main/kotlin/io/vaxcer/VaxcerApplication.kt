@@ -1,12 +1,14 @@
 package io.vaxcer
 
+import io.vaxcer.core.ApplicationWorker
 import io.vaxcer.core.container.VaxelContainer
 import io.vaxcer.web.server.HttpServer
+import org.slf4j.LoggerFactory
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
 
-/** 실행 중인 애플리케이션. [stop] 은 서버를 먼저 멈추고 컨테이너를 닫는다. */
+/** 실행 중인 애플리케이션. 워커와 서버가 멈춘 뒤 컨테이너의 자원을 닫는다. */
 public class VaxcerApplication internal constructor(
     public val container: VaxelContainer,
     public val server: HttpServer,
@@ -15,6 +17,19 @@ public class VaxcerApplication internal constructor(
     private val stopped = AtomicBoolean(false)
     private val terminated = CountDownLatch(1)
     private var shutdownHook: Thread? = null
+    private val startedWorkers = mutableListOf<ApplicationWorker>()
+
+    internal fun startWorkers(workers: List<ApplicationWorker>) {
+        try {
+            for (worker in workers) {
+                startedWorkers += worker
+                worker.start()
+            }
+        } catch (e: Throwable) {
+            runCatching { stop() }.onFailure { e.addSuppressed(it) }
+            throw e
+        }
+    }
 
     public val port: Int get() = server.port
 
@@ -22,14 +37,25 @@ public class VaxcerApplication internal constructor(
 
     public fun stop() {
         if (!stopped.compareAndSet(false, true)) return
+        val workers = startedWorkers.asReversed()
         try {
+            workers.forEach { worker -> stopSafely(worker) { worker.beginShutdown() } }
             server.stop(gracePeriod)
         } finally {
+            workers.forEach { worker -> stopSafely(worker) { worker.stop() } }
             container.close()
             shutdownHook?.let { hook ->
                 if (Thread.currentThread() !== hook) runCatching { Runtime.getRuntime().removeShutdownHook(hook) }
             }
             terminated.countDown()
+        }
+    }
+
+    private inline fun stopSafely(worker: ApplicationWorker, action: () -> Unit) {
+        try {
+            action()
+        } catch (e: Throwable) {
+            LoggerFactory.getLogger(VaxcerApplication::class.java).warn("워커 종료 실패: {}", worker.javaClass.name, e)
         }
     }
 

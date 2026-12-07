@@ -12,6 +12,7 @@ import io.netty.handler.codec.http.HttpServerCodec
 import io.netty.handler.codec.http.HttpServerKeepAliveHandler
 import io.vaxcer.runtime.BlockedThreadEvent
 import io.vaxcer.runtime.BlockingMonitor
+import io.vaxcer.web.HttpExchangeObserver
 import io.vaxcer.web.WebHandler
 import io.vaxcer.web.server.HttpServer
 import io.vaxcer.web.server.ServerConfig
@@ -24,12 +25,19 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
 
-public class NettyHttpServer(
+public class NettyHttpServer private constructor(
     private val config: ServerConfig,
     private val webHandler: WebHandler,
-    /** 블로킹 감지 시 호출된다. 기본은 WARN 로그. */
-    onBlocked: (BlockedThreadEvent) -> Unit = BlockingMonitor::logBlocked,
+    onBlocked: (BlockedThreadEvent) -> Unit,
+    private val observer: HttpExchangeObserver?,
 ) : HttpServer {
+    public constructor(
+        config: ServerConfig, webHandler: WebHandler,
+        onBlocked: (BlockedThreadEvent) -> Unit = BlockingMonitor::logBlocked,
+    ) : this(config, webHandler, onBlocked, null)
+
+    public constructor(config: ServerConfig, webHandler: WebHandler, observer: HttpExchangeObserver?) :
+        this(config, webHandler, BlockingMonitor::logBlocked, observer)
 
     private val runtime = ServerRuntime(config.blockedThreadThreshold?.let { BlockingMonitor(it, onBlocked) })
     private val started = AtomicBoolean(false)
@@ -74,7 +82,7 @@ public class NettyHttpServer(
                             .addLast("keepAlive", HttpServerKeepAliveHandler())
                             .addLast("streamingBody", StreamingBodyHandler(webHandler, config.maxStreamingContentLength))
                             .addLast("aggregator", HttpObjectAggregator(config.maxContentLength))
-                            .addLast("dispatcher", RequestDispatchHandler(webHandler, runtime))
+                            .addLast("dispatcher", RequestDispatchHandler(webHandler, runtime, observer))
                     }
                 })
                 .bind(config.host, config.port)

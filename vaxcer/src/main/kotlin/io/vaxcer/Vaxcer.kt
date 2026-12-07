@@ -1,5 +1,6 @@
 package io.vaxcer
 
+import io.vaxcer.core.ApplicationWorker
 import io.vaxcer.core.VaxcerModule
 import io.vaxcer.core.container.VaxelContainer
 import io.vaxcer.core.container.VaxelDefinition
@@ -9,6 +10,7 @@ import io.vaxcer.core.env.EnvironmentLoader
 import io.vaxcer.core.sortedByOrder
 import io.vaxcer.netty.NettyHttpServer
 import io.vaxcer.runtime.BlockingDispatcher
+import io.vaxcer.web.HttpExchangeObserver
 import io.vaxcer.web.WebHandler
 import io.vaxcer.web.annotation.ControllerAdvice
 import io.vaxcer.web.annotation.RestController
@@ -27,6 +29,8 @@ import io.vaxcer.web.mvc.ArgumentResolver
 import io.vaxcer.web.mvc.ControllerRegistrar
 import io.vaxcer.web.mvc.GeneratedInvokers
 import io.vaxcer.web.mvc.HandlerInterceptor
+import io.vaxcer.web.routing.RouteAccess
+import io.vaxcer.web.routing.RouteContributor
 import io.vaxcer.web.routing.Router
 import io.vaxcer.web.routing.RoutesBuilder
 import io.vaxcer.web.routing.VaxcerDsl
@@ -76,7 +80,10 @@ public fun vaxcer(block: VaxcerBuilder.() -> Unit): HttpServer {
     val codec = JacksonJsonCodec(defaultJsonMapper())
     val router = Router().apply { builder.routeBlocks.forEach { routes(it) } }
     BlockingDispatcher.configure(settings.blockingThreads)
-    val webHandler = WebHandler(router, DefaultErrorHandler(codec), (builder.filters + settings.corsFilters).sortedByOrder())
+    val webHandler = WebHandler(
+        router, DefaultErrorHandler(codec), (builder.filters + settings.corsFilters).sortedByOrder(),
+        access = settings.routeAccess(builder.routeAccess),
+    )
     return NettyHttpServer(settings.serverConfig(builder.installShutdownHook), webHandler)
 }
 
@@ -104,6 +111,9 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
     public var blockingDetection: Boolean? = null
     /** `vaxcer.blocking.warn-threshold`, 기본 200ms */
     public var blockedThreadThreshold: Duration? = null
+
+    /** 라우팅 후 적용할 접근 정책. runVaxcer에서는 등록된 RouteAccess Vaxel도 사용할 수 있다. */
+    public var routeAccess: RouteAccess? = null
 
     public var installShutdownHook: Boolean = true
 
@@ -159,6 +169,13 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
             if (builder.blockingDetection ?: blocking.detection) builder.blockedThreadThreshold ?: blocking.warnThreshold else null
         val corsFilters: List<WebFilter> = if (server.cors.enabled) listOf(CorsFilter(server.cors.toConfig())) else emptyList()
 
+        fun routeAccess(access: RouteAccess?): RouteAccess? {
+            check(access != null || environment.property<Boolean>("security.enabled") != true) {
+                "security.enabled=true 에는 vaxcer-security와 runVaxcer 또는 명시적인 routeAccess가 필요합니다"
+            }
+            return access
+        }
+
         fun serverConfig(installHook: Boolean) = ServerConfig(
             host = builder.host ?: server.host,
             port = builder.port ?: server.port,
@@ -187,12 +204,14 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
         BlockingDispatcher.configure(settings.blockingThreads)
 
         val container = VaxelContainer(settings.environment)
+        routeAccess?.let { container.registerInstance("builderRouteAccess", it) }
         registerFrameworkDefaults(container)
         container.scan(*scanPackages.toTypedArray())
         registerHttpClients(container)
         vaxelRegistrations.forEach { container.it() }
 
         val server: HttpServer
+        val workers: List<ApplicationWorker>
         try {
             container.refresh()
             val codec = container.get<JsonCodec>()
@@ -209,6 +228,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
             container.vaxelsAnnotatedWith(RestController::class).forEach { registrar.register(it) }
             container.vaxelsAnnotatedWith(ControllerAdvice::class).forEach { registrar.registerAdvice(it) }
             routeBlocks.forEach { router.routes(it) }
+            container.getAll<RouteContributor>().forEach { router.routes(it::register) }
             if (registrar.generatedHandlerCount > 0) {
                 log.info("핸들러 {}개 중 {}개를 생성된 호출 코드로 부릅니다", registrar.handlerCount, registrar.generatedHandlerCount)
             }
@@ -217,16 +237,27 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
                 router = router,
                 errorHandler = registrar.errorHandler(container.get<ErrorHandler>()),
                 filters = (container.getAll<WebFilter>() + filters + settings.corsFilters).sortedByOrder(),
+                access = settings.routeAccess(routeAccess ?: container.getOrNull<RouteAccess>()),
             )
-            // 종료 훅은 애플리케이션이 직접 건다. 서버를 먼저 멈추고 그 다음 컨테이너를 닫아야 한다.
-            server = NettyHttpServer(settings.serverConfig(installHook = false), webHandler).start()
+            // 워커, 서버와 컨테이너의 종료 순서는 애플리케이션이 관리한다.
+            workers = container.getAll<ApplicationWorker>().sortedByOrder()
+            val observer = container.getOrNull<HttpExchangeObserver>()
+            server = NettyHttpServer(settings.serverConfig(installHook = false), webHandler, observer).start()
         } catch (e: Throwable) {
             container.close()
             throw e
         }
 
         val app = VaxcerApplication(container, server, settings.shutdownGracePeriod)
-        if (installShutdownHook) app.installShutdownHook()
+        app.startWorkers(workers)
+        if (installShutdownHook) {
+            try {
+                app.installShutdownHook()
+            } catch (e: IllegalStateException) {
+                app.stop()
+                throw e
+            }
+        }
         val millis = (System.nanoTime() - startedAt) / 1_000_000
         log.info("Vaxcer application started in {} ms (port {})", millis, server.port)
         return app
