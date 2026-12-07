@@ -65,7 +65,7 @@ public class Router {
 
     private class Search(val method: HttpMethod, val segments: List<String>) {
         var found: RouteMatch.Found? = null
-        var allowed: Set<HttpMethod>? = null
+        var allowed: MutableSet<HttpMethod>? = null
         private val values = ArrayList<String>()
 
         fun walk(node: Node, index: Int): Boolean {
@@ -73,7 +73,9 @@ public class Router {
                 if (node.routes.isEmpty()) return false
                 val route = node.routeFor(method)
                 if (route == null) {
-                    if (allowed == null) allowed = allowedMethods(node)
+                    val methods = allowed ?: mutableSetOf<HttpMethod>().also { allowed = it }
+                    methods.addAll(node.routes.keys)
+                    if (HttpMethod.GET in node.routes) methods.add(HttpMethod.HEAD)
                     return false
                 }
                 found = RouteMatch.Found(route, route.pattern.variableNames.zip(values).toMap())
@@ -86,12 +88,6 @@ public class Router {
             if (walk(variable, index + 1)) return true
             values.removeAt(values.lastIndex)
             return false
-        }
-
-        private fun allowedMethods(node: Node): Set<HttpMethod> {
-            val methods = node.routes.keys.toMutableSet()
-            if (HttpMethod.GET in methods) methods += HttpMethod.HEAD
-            return methods
         }
     }
 }

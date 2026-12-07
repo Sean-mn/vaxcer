@@ -4,6 +4,7 @@ import io.vaxcer.web.http.HttpMethod.DELETE
 import io.vaxcer.web.http.HttpMethod.GET
 import io.vaxcer.web.http.HttpMethod.HEAD
 import io.vaxcer.web.http.HttpMethod.POST
+import io.vaxcer.web.http.HttpMethod.PUT
 import io.vaxcer.web.http.HttpResponse
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
@@ -58,11 +59,12 @@ class RouterTest {
     @Test
     fun `경로가 있지만 메서드가 없으면 405 와 허용 메서드를 돌려준다`() {
         val router = Router()
-        router.add(GET, "/users", ok)
-        router.add(POST, "/users", ok)
+        router.add(GET, "/users/me", ok)
+        router.add(PUT, "/users/me", ok)
+        router.add(POST, "/users/{id}", ok)
 
-        val result = assertIs<RouteMatch.MethodNotAllowed>(router.match(DELETE, "/users"))
-        assertEquals(setOf(GET, HEAD, POST), result.allowed)
+        val result = assertIs<RouteMatch.MethodNotAllowed>(router.match(DELETE, "/users/me"))
+        assertEquals(setOf(GET, HEAD, PUT, POST), result.allowed)
     }
 
     @Test
