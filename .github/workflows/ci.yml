@@ -8,9 +8,6 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        java: [21, 25]
     steps:
       - name: Check Out Source Code
         uses: actions/checkout@v7
@@ -18,7 +15,7 @@ jobs:
         uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: ${{ matrix.java }}
+          java-version: 25
           problem-matcher: true
       - name: Set Up Gradle
         uses: gradle/actions/setup-gradle@v6

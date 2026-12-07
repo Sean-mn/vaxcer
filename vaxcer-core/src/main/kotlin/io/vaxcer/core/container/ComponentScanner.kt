@@ -30,6 +30,8 @@ internal object ComponentScanner {
         require(packages.isNotEmpty()) { "스캔할 패키지가 없습니다" }
         val loader = Thread.currentThread().contextClassLoader ?: ComponentScanner::class.java.classLoader
         ClassGraph()
+            .enableClasspath()
+            .enableNonSystemModules()
             .enableClassInfo()
             .enableAnnotationInfo()
             .acceptPackages(*packages)

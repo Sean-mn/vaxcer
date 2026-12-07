@@ -78,3 +78,5 @@ follow-redirects = true
 ```
 
 `@HttpClient` 인터페이스와 기본 `WebClient`는 설정과 연결 풀을 공유합니다. 별도의 클라이언트가 필요하면 `WebClient.create(baseUrl, codec, WebClientOptions(...))`로 생성하세요.
+
+`read-timeout`은 요청을 보낼 때부터 시간을 잽니다. JDK 25의 기본 HTTP 클라이언트는 응답 헤더를 받을 때까지 이 제한을 적용합니다. JDK 26부터는 응답 본문을 모두 받을 때까지 적용합니다. [JDK의 HTTP 요청 시간 제한](https://docs.oracle.com/en/java/javase/26/docs/api/java.net.http/java/net/http/HttpRequest.Builder.html#timeout(java.time.Duration))

@@ -46,7 +46,11 @@ fun main(args: Array<String>) {
             require(script.exists()) { "$script 이 없습니다. ./gradlew :benchmarks:runner:bench 로 실행하세요" }
             val began = System.nanoTime()
             val process = ProcessBuilder(script.absolutePath)
-                .apply { environment()["PORT"] = port.toString(); environment()["JAVA_OPTS"] = "-Xms1g -Xmx1g" }
+                .apply {
+                    environment()["PORT"] = port.toString()
+                    environment()["JAVA_HOME"] = System.getProperty("java.home")
+                    environment()["JAVA_OPTS"] = "-Xms1g -Xmx1g"
+                }
                 .redirectErrorStream(true)
                 .redirectOutput(File("build/bench-${target.app}.log").apply { parentFile.mkdirs() })
                 .start()

@@ -40,7 +40,7 @@ description: vaxcer 가 읽는 모든 설정 키와 기본값
 | 키 | 기본값 | 설명 |
 |---|---|---|
 | `vaxcer.http.client.connect-timeout` | `5s` | |
-| `vaxcer.http.client.read-timeout` | `30s` | 요청 전체 시간 제한 |
+| `vaxcer.http.client.read-timeout` | `30s` | 요청 시작부터 응답 헤더 수신까지(JDK 25) 또는 본문 수신 완료까지(JDK 26 이상)의 제한 시간 |
 | `vaxcer.http.client.propagate-request-id` | `true` | 요청 처리 중이면 `X-Request-Id` 전달 |
 | `vaxcer.http.client.follow-redirects` | `true` | |
 

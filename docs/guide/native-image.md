@@ -13,6 +13,8 @@ plugins {
     id("org.graalvm.buildtools.native") version "1.1.20"
 }
 
+kotlin { jvmToolchain(25) }
+
 dependencies {
     implementation("io.github.tmp-it-play:vaxcer:1.2.0")
     ksp("io.github.tmp-it-play:vaxcer-ksp:1.2.0")
@@ -30,6 +32,7 @@ graalvmNative {
 
 ```bash
 export GRAALVM_HOME=/path/to/graalvm-jdk-25
+export JAVA_HOME="$GRAALVM_HOME"
 ./gradlew nativeCompile
 ./build/native/nativeCompile/app
 ```

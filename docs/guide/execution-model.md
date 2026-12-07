@@ -70,6 +70,8 @@ suspend fun audit() {
 
 JVM에서 `vaxcer.server.transport`의 기본값 `auto`는 사용 가능한 epoll(Linux) 또는 kqueue(macOS)를 선택하고, 둘 다 사용할 수 없으면 NIO를 사용합니다. `vaxcer`는 Linux와 macOS의 x86_64·aarch64용 네이티브 라이브러리를 기본으로 가져옵니다. io_uring은 `vaxcer.server.transport = "io_uring"`으로 지정하고 `io.netty:netty-transport-native-io_uring`을 추가해야 씁니다. 지정한 방식을 쓸 수 없으면 시작 시 이유와 필요한 의존성을 알립니다.
 
+JDK 25에서 Netty가 네이티브 라이브러리를 로드할 때 `System::load` 경고가 표시될 수 있습니다. 클래스패스로 실행하는 앱에서 네이티브 접근을 허용하려면 JVM 옵션에 `--enable-native-access=ALL-UNNAMED`를 추가하세요. 이 권한은 클래스패스 전체에 적용됩니다. [JDK 네이티브 접근 설정](https://docs.oracle.com/en/java/javase/25/core/restricted-methods.html)
+
 NIO만 쓰는 앱은 `application.toml`에 전송 방식을 지정하세요.
 
 ```toml

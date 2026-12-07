@@ -26,7 +26,7 @@ import java.net.http.HttpRequest as JdkHttpRequest
 
 public data class WebClientOptions(
     val connectTimeout: Duration = 5.seconds,
-    /** 응답 헤더를 받을 때까지 기다리는 시간. 요청마다 [ClientRequest.timeout] 으로 바꿀 수 있다. */
+    /** JDK 25에서는 응답 헤더를 받을 때까지, JDK 26부터는 본문을 다 받을 때까지 적용된다. 요청마다 [ClientRequest.timeout]으로 바꿀 수 있다. */
     val readTimeout: Duration = 30.seconds,
     /** 요청 처리 중에 호출하면 현재 요청의 `X-Request-Id` 를 그대로 보낸다. 서비스 사이 로그를 한 ID 로 추적할 수 있다. */
     val propagateRequestId: Boolean = true,

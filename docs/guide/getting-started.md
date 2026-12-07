@@ -6,9 +6,11 @@ description: 의존성 추가, 첫 애플리케이션, 실행
 
 ## 지원 범위
 
+현재 소스를 빌드하려면 JDK 25를 설치하세요. 이 소스로 빌드한 앱은 Java 25 이상에서 실행할 수 있습니다. Maven Central에 배포된 `1.2.0`은 Java 21 이상에서 실행할 수 있습니다.
+
 | 항목 | 범위 | 확인한 버전 |
 |---|---|---|
-| JDK | 21 이상 | 21, 25 (CI), 27 |
+| Java 런타임 | 25 이상 | 25 (CI), 27 (샘플 앱) |
 | Kotlin (사용하는 프로젝트의 컴파일러) | 2.4 이상 | 2.4.21, 2.5.0. 2.3 이하는 메타데이터 버전이 맞지 않아 컴파일되지 않습니다 |
 | KSP (`vaxcer-ksp`를 쓸 때) | 2.3.x | 2.3.15 |
 | GraalVM (네이티브 이미지) | GraalVM for JDK 25 | Oracle GraalVM 25.0.4 |
@@ -23,8 +25,6 @@ description: 의존성 추가, 첫 애플리케이션, 실행
 | Jackson | 3.3.0 (`tools.jackson`, Jackson 2와 패키지가 다릅니다) |
 | SLF4J | 2.x API. 로깅 구현은 애플리케이션에서 선택합니다 |
 
-JDK 21 이상에서 컴포넌트 스캔과 KSP 코드 생성을 모두 사용할 수 있습니다.
-
 Linux용 epoll과 macOS용 kqueue 네이티브 라이브러리는 각각 x86_64와 aarch64용으로 제공됩니다. 그 밖의 환경에서는 NIO를 사용합니다.
 
 ## 의존성
@@ -35,6 +35,8 @@ plugins {
     kotlin("jvm") version "2.5.0"
     application
 }
+
+kotlin { jvmToolchain(25) }
 
 dependencies {
     implementation("io.github.tmp-it-play:vaxcer:1.2.0")

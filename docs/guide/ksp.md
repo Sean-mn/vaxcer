@@ -18,6 +18,8 @@ plugins {
     id("com.google.devtools.ksp") version "2.3.15"
 }
 
+kotlin { jvmToolchain(25) }
+
 dependencies {
     implementation("io.github.tmp-it-play:vaxcer:1.2.0")
     ksp("io.github.tmp-it-play:vaxcer-ksp:1.2.0")
