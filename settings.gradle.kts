@@ -14,6 +14,7 @@ include(
     "vaxcer-transport-netty",
     "vaxcer-data",
     "vaxcer-data:vaxcer-data-kafka",
+    "vaxcer-data:vaxcer-data-kafka-projection",
     "vaxcer-redis",
     "vaxcer-messaging",
     "vaxcer-test",
