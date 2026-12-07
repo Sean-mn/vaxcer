@@ -13,17 +13,19 @@ import kotlin.time.toJavaDuration
 
 /**
  * `redis.*` 설정.
- * ```yaml
- * redis:
- *   url: redis://localhost:6379/0     # rediss:// 는 TLS, redis://:password@host 로 비밀번호
- *   timeout: 5s
+ * ```toml
+ * [redis]
+ * url = "redis://localhost:6379/0"     # rediss:// 는 TLS, redis://:password@host 로 비밀번호
+ * timeout = "5s"
  * ```
  */
 public data class RedisProperties(
     val url: String,
     val timeout: Duration = 5.seconds,
     val clientName: String? = null,
-)
+) {
+    override fun toString(): String = "RedisProperties(timeout=$timeout)"
+}
 
 /**
  * Redis 연결. Lettuce 연결 하나는 스레드 안전하고 여러 요청을 다중화하므로 애플리케이션 전체가 공유한다.
@@ -33,8 +35,8 @@ public class Redis(properties: RedisProperties) : AutoCloseable {
     public val client: RedisClient
     public val connection: StatefulRedisConnection<String, String>
 
-    /** 비밀번호를 가린 URL. 로그용. */
-    public val displayUrl: String = properties.url.replace(Regex("//([^@/]*):([^@/]+)@"), "//$1:****@")
+    /** 로그에 기록할 접속 대상. */
+    public val displayUrl: String
 
     init {
         val uri = try {
@@ -42,15 +44,25 @@ public class Redis(properties: RedisProperties) : AutoCloseable {
                 timeout = properties.timeout.toJavaDuration()
                 properties.clientName?.let { clientName = it }
             }
-        } catch (e: IllegalArgumentException) {
-            throw IllegalArgumentException("redis.url 형식이 잘못되었습니다: $displayUrl (예: redis://localhost:6379/0)", e)
+        } catch (_: Exception) {
+            // 파서 예외 메시지에도 원본 URI가 들어갈 수 있다.
+            throw IllegalArgumentException("redis.url 형식이 잘못되었습니다 (예: redis://localhost:6379/0)")
         }
-        client = RedisClient.create(uri)
+        displayUrl = uri.displayEndpoint()
+        client = try {
+            RedisClient.create(uri)
+        } catch (e: Exception) {
+            throw IllegalStateException("Redis 클라이언트를 만들 수 없습니다 ($displayUrl, ${e.javaClass.simpleName})")
+        }
         connection = try {
             client.connect()
         } catch (e: Exception) {
-            client.shutdown()
-            throw IllegalStateException("Redis 에 연결할 수 없습니다 ($displayUrl): ${e.message}", e)
+            try {
+                client.shutdown()
+            } catch (shutdown: Exception) {
+                log.warn("Redis 클라이언트 초기화 후 정리 실패 ({}, {})", displayUrl, shutdown.javaClass.simpleName)
+            }
+            throw IllegalStateException("Redis 에 연결할 수 없습니다 ($displayUrl, ${e.javaClass.simpleName})")
         }
         log.info("Redis connected: {}", displayUrl)
     }
@@ -70,5 +82,17 @@ public class Redis(properties: RedisProperties) : AutoCloseable {
 
     private companion object {
         private val log = LoggerFactory.getLogger(Redis::class.java)
+    }
+}
+
+internal fun RedisURI.displayEndpoint(): String {
+    fun address(uri: RedisURI): String {
+        val host = uri.host?.removeSurrounding("[", "]") ?: return "Unix socket"
+        return if (':' in host) "[$host]:${uri.port}" else "$host:${uri.port}"
+    }
+    return when {
+        sentinels.isNotEmpty() -> "redis-sentinel://${sentinels.joinToString(",") { address(it) }}/$database"
+        socket != null -> "Redis Unix socket (db=$database)"
+        else -> "${if (isSsl) "rediss" else "redis"}://${address(this)}/$database"
     }
 }
