@@ -17,6 +17,7 @@ include(
     "vaxcer-data:vaxcer-data-kafka-projection",
     "vaxcer-redis",
     "vaxcer-messaging",
+    "vaxcer-matric",
     "vaxcer-test",
     "vaxcer-ksp",
     "samples:hello",
