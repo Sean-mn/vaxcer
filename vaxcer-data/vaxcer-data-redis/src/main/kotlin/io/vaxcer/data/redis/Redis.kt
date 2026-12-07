@@ -75,7 +75,6 @@ public class Redis(properties: RedisProperties) : AutoCloseable {
     public val commands: RedisCoroutinesCommands<String, String> get() = connection.coroutines()
 
     override fun close() {
-        connection.close()
         client.shutdown()
         log.info("Redis closed: {}", displayUrl)
     }
