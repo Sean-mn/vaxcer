@@ -53,16 +53,15 @@ class RoleInterceptor(private val auth: AuthService) : HandlerInterceptor {
 
 다음은 지정한 출처에서 보낸 요청을 허용하는 CORS 설정입니다.
 
-```yaml
-server:
-  cors:
-    enabled: true
-    allowed-origins: [https://app.example.com]
-    allowed-methods: [GET, POST, PUT, DELETE]
-    allowed-headers: ["*"]
-    exposed-headers: [X-Request-Id]
-    allow-credentials: true
-    max-age: 30m
+```toml
+[server.cors]
+enabled = true
+allowed-origins = ["https://app.example.com"]
+allowed-methods = ["GET", "POST", "PUT", "DELETE"]
+allowed-headers = ["*"]
+exposed-headers = ["X-Request-Id"]
+allow-credentials = true
+max-age = "30m"
 ```
 
 코드에서 설정하려면 `runVaxcer<App> { cors(CorsConfig(allowedOrigins = setOf("https://app.example.com"))) }`를 사용하세요. CORS 필터는 기본 순서의 필터보다 먼저 실행됩니다. 브라우저가 출처와 `Access-Control-Request-Method` 헤더를 담아 `OPTIONS` 요청을 보내면 CORS 필터가 직접 응답합니다.

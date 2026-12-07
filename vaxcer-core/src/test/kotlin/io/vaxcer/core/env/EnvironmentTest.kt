@@ -116,6 +116,39 @@ class EnvironmentTest {
     }
 
     @Test
+    fun `문자열 맵의 점 키와 대괄호 키는 설정 우선순위에 따라 병합한다`() {
+        val high = PropertySource("프로필", mapOf(
+            "options.ssl.protocol" to "\${protocol}",
+            "options.[ssl.protocol.version]" to "TLSv1.3",
+            "protocol" to "TLS",
+        ))
+        val low = PropertySource("기본", mapOf(
+            "options.[ssl.protocol]" to "\${missing}",
+            "options.ssl.protocol.version" to "TLSv1.2",
+            "options.[client.id]" to "app",
+        ))
+        val env = Environment(listOf(high, low), emptyList(), emptyMap())
+
+        assertEquals(
+            mapOf("ssl.protocol" to "TLS", "ssl.protocol.version" to "TLSv1.3", "client.id" to "app"),
+            env.property<Map<String, String>>("options"),
+        )
+    }
+
+    @Test
+    fun `객체 및 리스트 값을 갖는 맵은 하위 키를 타입에 맞게 읽는다`() {
+        val env = Environment.of(
+            "pools.[east.primary].size" to "2",
+            "labels.[east.primary][0]" to "a",
+            "labels.[east.primary][1]" to "b",
+        )
+
+        assertEquals(mapOf("east.primary" to Pool(size = 2)), env.property<Map<String, Pool>>("pools"))
+        assertEquals(mapOf("east.primary" to listOf("a", "b")), env.property<Map<String, List<String>>>("labels"))
+        assertFailsWith<ConfigurationException> { env.property<Map<String, String>>("labels") }
+    }
+
+    @Test
     fun `필수 값이 없거나 변환할 수 없으면 전체 키 경로를 알려준다`() {
         assertContains(
             assertFailsWith<ConfigurationException> { Environment.of().bind<AppProps>("app") }.message!!,

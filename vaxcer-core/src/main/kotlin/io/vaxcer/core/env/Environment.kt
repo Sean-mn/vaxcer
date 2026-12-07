@@ -17,7 +17,7 @@ public class Environment internal constructor(
     public val activeProfiles: List<String>,
     private val environmentVariables: Map<String, String>,
 ) {
-    internal class Entry(val key: String, val value: String, val source: String)
+    internal class Entry(val key: String, val value: String, val source: String, val order: Int)
 
     private val entries = LinkedHashMap<String, Entry>()
 
@@ -27,10 +27,10 @@ public class Environment internal constructor(
             val definedLists = HashSet<String>()
             for ((key, value) in source.properties) {
                 val canonical = PropertyKeys.canonical(key)
-                if (canonical in entries) continue
-                val roots = PropertyKeys.listRoots(canonical)
-                if (roots.any { it in replacedLists }) continue
-                entries[canonical] = Entry(key, value, source.name)
+                if (canonical in entries || canonical in replacedLists) continue
+                val roots = PropertyKeys.listRoots(key)
+                if (roots.any { it in replacedLists || it in entries }) continue
+                entries[canonical] = Entry(key, value, source.name, entries.size)
                 definedLists += roots
             }
             replacedLists += definedLists
@@ -169,7 +169,8 @@ internal class PropertyNode {
                         is PropertyKeys.Segment.Index -> node.indices.getOrPut(segment.index) { PropertyNode() }
                     }
                 }
-                node.entry = entry
+                // 대괄호 표기가 달라도 같은 노드이면 먼저 읽은 설정이 우선한다.
+                if (node.entry == null) node.entry = entry
             }
             return root
         }

@@ -68,13 +68,13 @@ internal object PropertyKeys {
     }
 
     /** `a.b[0].c[1]` 이 속한 리스트들의 루트: `a.b`, `a.b[0].c` (canonical). */
-    fun listRoots(canonicalKey: String): List<String> {
-        val roots = ArrayList<String>()
-        var index = canonicalKey.indexOf('[')
-        while (index >= 0) {
-            roots += canonicalKey.substring(0, index)
-            index = canonicalKey.indexOf('[', index + 1)
-        }
-        return roots
+    fun listRoots(key: String): List<String> {
+        if ('[' !in key) return emptyList()
+        return BRACKETS.findAll(key)
+            .filter { (it.groupValues[1].toIntOrNull() ?: -1) >= 0 }
+            .map { canonical(key.substring(0, it.range.first).removeSuffix(".")) }
+            .toList()
     }
+
+    private val BRACKETS = Regex("""\[([^]]*)]""")
 }

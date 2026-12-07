@@ -32,7 +32,7 @@ suspend fun file(@PathVariable name: String): ByteArray =
 
 ## 블로킹 감지
 
-이벤트 루프에서 코루틴이 스레드를 양보하지 않고 `vaxcer.blocking.warn-threshold`(기본 200ms) 이상 실행되면 해당 스레드의 스택 트레이스를 경고 로그에 기록합니다. 큐에서 대기한 시간은 제외합니다. 블로킹 감지는 운영 환경에서도 사용할 수 있으며 기본으로 켜져 있습니다. 끄려면 `vaxcer.blocking.detection: false`로 설정하세요.
+이벤트 루프에서 코루틴이 스레드를 양보하지 않고 `vaxcer.blocking.warn-threshold`(기본 200ms) 이상 실행되면 해당 스레드의 스택 트레이스를 경고 로그에 기록합니다. 큐에서 대기한 시간은 제외합니다. 블로킹 감지는 운영 환경에서도 사용할 수 있으며 기본으로 켜져 있습니다. 끄려면 `vaxcer.blocking.detection = false`로 설정하세요.
 
 ## 요청 컨텍스트
 
@@ -66,4 +66,4 @@ suspend fun audit() {
 
 ## 전송 계층
 
-`server.transport` 기본값 `auto`는 Linux에서 epoll, macOS에서 kqueue, 그 밖에는 NIO를 씁니다. `vaxcer` 의존성에 epoll(linux x86_64, aarch64), kqueue(osx x86_64, aarch64) 네이티브 라이브러리가 들어 있습니다. io_uring은 `server.transport: io_uring`으로 지정하고 `io.netty:netty-transport-native-io_uring`을 추가해야 씁니다. 지정한 방식을 쓸 수 없으면 이유와 추가할 의존성을 알려주고 시작하지 않습니다.
+`server.transport` 기본값 `auto`는 Linux에서 epoll, macOS에서 kqueue, 그 밖에는 NIO를 씁니다. `vaxcer` 의존성에 epoll(linux x86_64, aarch64), kqueue(osx x86_64, aarch64) 네이티브 라이브러리가 들어 있습니다. io_uring은 `server.transport = "io_uring"`으로 지정하고 `io.netty:netty-transport-native-io_uring`을 추가해야 씁니다. 지정한 방식을 쓸 수 없으면 이유와 추가할 의존성을 알려주고 시작하지 않습니다.

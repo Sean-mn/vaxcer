@@ -8,6 +8,6 @@ description = "Dependency injection, application profiles, and configuration pro
 dependencies {
     api(libs.kotlin.reflect)
     implementation(libs.classgraph)
-    implementation(libs.snakeyaml.engine)
+    implementation(libs.tomlj)
     implementation(libs.slf4j.api)
 }

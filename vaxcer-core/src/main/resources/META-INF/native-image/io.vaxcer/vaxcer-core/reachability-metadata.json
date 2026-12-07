@@ -529,19 +529,13 @@
   ],
   "resources": [
     {
-      "glob": "application.yml"
+      "glob": "application.toml"
     },
     {
-      "glob": "application.yaml"
+      "glob": "application-*.toml"
     },
     {
       "glob": "application.properties"
-    },
-    {
-      "glob": "application-*.yml"
-    },
-    {
-      "glob": "application-*.yaml"
     },
     {
       "glob": "application-*.properties"

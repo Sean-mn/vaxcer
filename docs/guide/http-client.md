@@ -69,13 +69,12 @@ class PaymentGateway(webClient: WebClient) {
 
 ## 설정
 
-```yaml
-http:
-  client:
-    connect-timeout: 5s
-    read-timeout: 30s          # 요청별로는 timeout(...)
-    propagate-request-id: true
-    follow-redirects: true
+```toml
+[http.client]
+connect-timeout = "5s"
+read-timeout = "30s"          # 요청별로는 timeout(...)
+propagate-request-id = true
+follow-redirects = true
 ```
 
 `@HttpClient` 인터페이스와 기본 `WebClient`는 설정과 연결 풀을 공유합니다. 별도의 클라이언트가 필요하면 `WebClient.create(baseUrl, codec, WebClientOptions(...))`로 생성하세요.

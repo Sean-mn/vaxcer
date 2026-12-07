@@ -6,13 +6,14 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * `datasource.*` 설정.
- * ```yaml
- * datasource:
- *   url: r2dbc:postgresql://localhost:5432/app   # jdbc: 로 시작해도 된다
- *   username: app
- *   password: ${DB_PASSWORD}
- *   pool:
- *     max-size: 20
+ * ```toml
+ * [datasource]
+ * url = "r2dbc:postgresql://localhost:5432/app"   # jdbc: 로 시작해도 된다
+ * username = "app"
+ * password = "${DB_PASSWORD}"
+ *
+ * [datasource.pool]
+ * max-size = 20
  * ```
  */
 public data class DatabaseProperties(

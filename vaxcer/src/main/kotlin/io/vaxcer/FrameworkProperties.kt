@@ -11,14 +11,15 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * `server.*` 설정.
- * ```yaml
- * server:
- *   port: 8080
- *   max-content-length: 10MB
- *   shutdown-grace-period: 10s
- *   cors:
- *     enabled: true
- *     allowed-origins: [https://app.example.com]
+ * ```toml
+ * [server]
+ * port = 8080
+ * max-content-length = "10MB"
+ * shutdown-grace-period = "10s"
+ *
+ * [server.cors]
+ * enabled = true
+ * allowed-origins = ["https://app.example.com"]
  * ```
  */
 internal data class ServerProperties(
@@ -55,13 +56,14 @@ internal data class CorsProperties(
 
 /**
  * `vaxcer.*` 설정.
- * ```yaml
- * vaxcer:
- *   profiles.active: prod
- *   blocking:
- *     threads: 64             # @Blocking 워커 풀 크기
- *     detection: true         # 이벤트루프 블로킹 감지
- *     warn-threshold: 200ms
+ * ```toml
+ * [vaxcer.profiles]
+ * active = "prod"
+ *
+ * [vaxcer.blocking]
+ * threads = 64             # @Blocking 워커 풀 크기
+ * detection = true         # 이벤트루프 블로킹 감지
+ * warn-threshold = "200ms"
  * ```
  */
 internal data class VaxcerProperties(
