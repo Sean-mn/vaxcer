@@ -58,7 +58,7 @@ internal class JwtVerifier(
         fun remoteKeys(address: String): JWKSource<SecurityContext> {
             val uri = URI.create(address)
             require(uri.scheme.equals("https", ignoreCase = true) && uri.host != null && uri.userInfo == null && uri.fragment == null) {
-                "security.jwks-uri는 공개 키를 제공하는 HTTPS 주소여야 합니다"
+                "vaxcer.security.jwks-uri는 공개 키를 제공하는 HTTPS 주소여야 합니다"
             }
             // 미리 갱신하는 스레드 없이, 캐시 만료 또는 새로운 키가 들어올 때 갱신한다.
             return JWKSourceBuilder.create<SecurityContext>(uri.toURL()).refreshAheadCache(false).build()

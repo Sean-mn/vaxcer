@@ -13,18 +13,18 @@ public class MatricModule : VaxcerModule {
 
     override fun configure(container: VaxelContainer) {
         val env = container.environment
-        if (env.property<Boolean>("metrics.enabled") != true) return
+        if (env.property<Boolean>("vaxcer.metrics.enabled") != true) return
 
         // 앱마다 하나를 소유한다. 앱을 재시작해도 JVM 수집기나 사용자 지표가 겹치지 않는다.
         val registry = PrometheusRegistry()
         container.registerInstance("prometheusRegistry", registry)
         container.register(VaxelDefinition("vaxcerMetrics", VaxcerMetrics::class) {
-            if (env.property<Boolean>("metrics.jvm") != false) {
+            if (env.property<Boolean>("vaxcer.metrics.jvm") != false) {
                 JvmMemoryMetrics.builder().register(registry)
                 JvmThreadsMetrics.builder().register(registry)
                 JvmGarbageCollectorMetrics.builder().register(registry)
             }
-            VaxcerMetrics(registry, env.getOrDefault("metrics.path", "/metrics"))
+            VaxcerMetrics(registry, env.getOrDefault("vaxcer.metrics.path", "/metrics"))
         })
     }
 }

@@ -26,7 +26,7 @@ public class Database(properties: DatabaseProperties) : AutoCloseable {
             }.build()
         } catch (_: IllegalArgumentException) {
             // 파서 예외 메시지에도 원본 URL이 들어갈 수 있다.
-            throw IllegalArgumentException("datasource.url 형식이 잘못되었습니다 (예: r2dbc:postgresql://localhost:5432/app)")
+            throw IllegalArgumentException("vaxcer.data.datasource.url 형식이 잘못되었습니다 (예: r2dbc:postgresql://localhost:5432/app)")
         }
         val driver = options.getRequiredValue(ConnectionFactoryOptions.DRIVER).toString()
         dialect = Dialect.fromDriver(driver)

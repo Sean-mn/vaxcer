@@ -13,7 +13,7 @@ public data class SecurityProperties(
 ) {
     init {
         require(issuer.isNotBlank() && audience.isNotBlank() && rolesClaim.isNotBlank()) {
-            "security.issuer, audience, roles-claim은 비어 있을 수 없습니다"
+            "vaxcer.security의 issuer, audience, roles-claim은 비어 있을 수 없습니다"
         }
     }
 }

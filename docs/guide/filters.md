@@ -54,7 +54,7 @@ class RoleInterceptor(private val auth: AuthService) : HandlerInterceptor {
 다음은 지정한 출처에서 보낸 요청을 허용하는 CORS 설정입니다.
 
 ```toml
-[server.cors]
+[vaxcer.server.cors]
 enabled = true
 allowed-origins = ["https://app.example.com"]
 allowed-methods = ["GET", "POST", "PUT", "DELETE"]

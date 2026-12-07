@@ -10,14 +10,14 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * `server.*` 설정.
+ * `vaxcer.server.*` 설정.
  * ```toml
- * [server]
+ * [vaxcer.server]
  * port = 8080
  * max-content-length = "10MB"
  * shutdown-grace-period = "10s"
  *
- * [server.cors]
+ * [vaxcer.server.cors]
  * enabled = true
  * allowed-origins = ["https://app.example.com"]
  * ```
@@ -76,7 +76,7 @@ internal data class BlockingProperties(
     val warnThreshold: Duration = BlockingMonitor.DEFAULT_THRESHOLD,
 )
 
-/** `http.client.*`: 기본 [io.vaxcer.web.client.WebClient] 와 `@HttpClient` 인터페이스가 쓰는 설정. */
+/** `vaxcer.http.client.*`: 기본 [io.vaxcer.web.client.WebClient] 와 `@HttpClient` 인터페이스가 쓰는 설정. */
 internal data class HttpClientProperties(
     val connectTimeout: Duration = 5.seconds,
     val readTimeout: Duration = 30.seconds,

@@ -24,15 +24,15 @@ class KafkaPropertiesTest {
     @Test
     fun `공통 속성을 상속하고 각 클라이언트의 속성만 덮어쓴다`() {
         val properties = Environment.of(
-            "kafka.bootstrap-servers[0]" to "broker:9092",
-            "kafka.client-properties.[security.protocol]" to "SSL",
-            "kafka.client-properties.[client.id]" to "shared",
-            "kafka.producer-properties.[bootstrap.servers]" to "outbound:9092",
-            "kafka.producer-properties.[client.id]" to "sender",
-            "kafka.producer-properties.[linger.ms]" to "15",
-            "kafka.consumer-properties.[fetch.min.bytes]" to "64",
-            "kafka.retry-backoff" to "250ms",
-        ).bind<KafkaProperties>("kafka")
+            "vaxcer.data.kafka.bootstrap-servers[0]" to "broker:9092",
+            "vaxcer.data.kafka.client-properties.[security.protocol]" to "SSL",
+            "vaxcer.data.kafka.client-properties.[client.id]" to "shared",
+            "vaxcer.data.kafka.producer-properties.[bootstrap.servers]" to "outbound:9092",
+            "vaxcer.data.kafka.producer-properties.[client.id]" to "sender",
+            "vaxcer.data.kafka.producer-properties.[linger.ms]" to "15",
+            "vaxcer.data.kafka.consumer-properties.[fetch.min.bytes]" to "64",
+            "vaxcer.data.kafka.retry-backoff" to "250ms",
+        ).bind<KafkaProperties>("vaxcer.data.kafka")
 
         val producer = properties.producerSettings()
         val consumer = properties.consumerSettings(subscription)

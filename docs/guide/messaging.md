@@ -15,19 +15,19 @@ implementation(project(":vaxcer-data:vaxcer-data-kafka"))
 실행 디렉터리의 `config/application.toml`에 브로커 주소를 지정하면 Kafka가 켜집니다. 나머지 값은 필요한 것만 추가하세요.
 
 ```toml
-[kafka]
+[vaxcer.data.kafka]
 bootstrap-servers = ["localhost:9092"]
 retry-backoff = "250ms"
 
-[kafka.producer-properties]
+[vaxcer.data.kafka.producer-properties]
 "compression.type" = "lz4"
 "linger.ms" = 10
 
-[kafka.consumer-properties]
+[vaxcer.data.kafka.consumer-properties]
 "auto.offset.reset" = "latest"
 ```
 
-`kafka.bootstrap-servers`는 주소 목록이나 쉼표로 구분한 문자열을 받습니다. 공통 TLS·SASL 설정은 `kafka.client-properties`에 둡니다. 발행자와 소비자가 서로 다른 자격 증명, 브로커 주소 또는 클라이언트 ID를 쓰면 각 역할의 속성 맵에 Kafka 키를 지정하세요. 같은 키는 역할별 값이 우선합니다. 프로필 파일에서는 바꿀 항목만 지정하면 됩니다.
+`vaxcer.data.kafka.bootstrap-servers`는 주소 목록이나 쉼표로 구분한 문자열을 받습니다. 공통 TLS·SASL 설정은 `vaxcer.data.kafka.client-properties`에 둡니다. 발행자와 소비자가 서로 다른 자격 증명, 브로커 주소 또는 클라이언트 ID를 쓰면 각 역할의 속성 맵에 Kafka 키를 지정하세요. 같은 키는 역할별 값이 우선합니다. 프로필 파일에서는 바꿀 항목만 지정하면 됩니다.
 
 발행기는 Kafka 기본값인 `acks=all`과 멱등 발행을 사용합니다. 리더의 확인만 기다리려면 `producer-properties`에 `acks = 1`을 넣으세요. 이 설정에서는 Kafka가 기본 멱등 발행을 끕니다. `"enable.idempotence" = true`를 명시하려면 `acks=all` 등 Kafka의 멱등 발행 조건을 충족해야 합니다. [Kafka 발행자 설정](https://kafka.apache.org/44/configuration/producer-configs/)
 
@@ -77,7 +77,7 @@ class OrderListener(private val orders: Orders) : MessageSubscription {
 
 소비자는 HTTP 서버가 시작된 뒤 동작합니다. 각 구독은 한 번에 한 레코드를 처리합니다. 핸들러가 실행되는 동안에도 그룹 재할당을 확인합니다. 일반 구독은 핸들러가 정상 반환한 뒤 다음 오프셋을 커밋합니다.
 
-핸들러가 실패하면 해당 파티션을 `kafka.retry-backoff` 동안 멈춘 뒤 같은 레코드를 다시 읽습니다. 기본 대기 시간은 1초입니다. 이 시간에도 다른 파티션의 레코드를 처리하고 커밋할 수 있습니다. 실패한 파티션의 후속 레코드는 앞선 레코드가 성공해야 처리됩니다. 재시도 중 파티션을 반납하면 새 소유자가 저장된 위치에서 재개합니다. 처리 직후 프로세스 종료나 재할당이 발생하면 같은 레코드를 다시 처리할 수 있으므로, 결제 같은 외부 작업에는 중복을 판별할 키가 필요합니다.
+핸들러가 실패하면 해당 파티션을 `vaxcer.data.kafka.retry-backoff` 동안 멈춘 뒤 같은 레코드를 다시 읽습니다. 기본 대기 시간은 1초입니다. 이 시간에도 다른 파티션의 레코드를 처리하고 커밋할 수 있습니다. 실패한 파티션의 후속 레코드는 앞선 레코드가 성공해야 처리됩니다. 재시도 중 파티션을 반납하면 새 소유자가 저장된 위치에서 재개합니다. 처리 직후 프로세스 종료나 재할당이 발생하면 같은 레코드를 다시 처리할 수 있으므로, 결제 같은 외부 작업에는 중복을 판별할 키가 필요합니다.
 
 네트워크 장애나 커밋 시점의 재할당은 재접속해 처리합니다. 잘못된 인증·인가, 복구할 수 없는 오프셋, 지원하지 않는 브로커 버전은 해당 구독을 정지하고 오류를 기록합니다. 원인을 바로잡은 뒤 앱을 다시 시작하세요.
 

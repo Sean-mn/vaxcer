@@ -68,12 +68,12 @@ suspend fun audit() {
 
 `v1.2.0` 이후 소스에서는 `vaxcer`가 Netty 서버 구현을 제공합니다. `io.vaxcer.netty.NettyHttpServer`를 직접 생성하는 앱은 `vaxcer-transport-netty` 의존성을 `vaxcer`로 바꾸세요.
 
-JVM에서 `server.transport`의 기본값 `auto`는 사용 가능한 epoll(Linux) 또는 kqueue(macOS)를 선택하고, 둘 다 사용할 수 없으면 NIO를 사용합니다. `vaxcer`는 Linux와 macOS의 x86_64·aarch64용 네이티브 라이브러리를 기본으로 가져옵니다. io_uring은 `server.transport = "io_uring"`으로 지정하고 `io.netty:netty-transport-native-io_uring`을 추가해야 씁니다. 지정한 방식을 쓸 수 없으면 시작 시 이유와 필요한 의존성을 알립니다.
+JVM에서 `vaxcer.server.transport`의 기본값 `auto`는 사용 가능한 epoll(Linux) 또는 kqueue(macOS)를 선택하고, 둘 다 사용할 수 없으면 NIO를 사용합니다. `vaxcer`는 Linux와 macOS의 x86_64·aarch64용 네이티브 라이브러리를 기본으로 가져옵니다. io_uring은 `vaxcer.server.transport = "io_uring"`으로 지정하고 `io.netty:netty-transport-native-io_uring`을 추가해야 씁니다. 지정한 방식을 쓸 수 없으면 시작 시 이유와 필요한 의존성을 알립니다.
 
 NIO만 쓰는 앱은 `application.toml`에 전송 방식을 지정하세요.
 
 ```toml
-[server]
+[vaxcer.server]
 transport = "nio"
 ```
 

@@ -19,7 +19,7 @@ class EnvironmentLoaderTest {
     @Test
     fun `TOML 표와 배열을 바인딩하고 따옴표로 묶은 점 키를 보존한다`() {
         val env = load("application.toml" to """
-            [kafka.producer-properties]
+            [vaxcer.data.kafka.producer-properties]
             "compression.type" = "lz4"
             [pools."eu.west"]
             port = 9092
@@ -31,7 +31,7 @@ class EnvironmentLoaderTest {
             greeting = "port=${'$'}{endpoints[1].port}"
         """)
 
-        assertEquals(mapOf("compression.type" to "lz4"), env.property<Map<String, String>>("kafka.producer-properties"))
+        assertEquals(mapOf("compression.type" to "lz4"), env.property<Map<String, String>>("vaxcer.data.kafka.producer-properties"))
         assertEquals(mapOf("eu.west" to Endpoint(9092)), env.property<Map<String, Endpoint>>("pools"))
         assertEquals(listOf(Endpoint(80), Endpoint(443)), env.property<List<Endpoint>>("endpoints"))
         assertEquals("port=443", env["app.greeting"])

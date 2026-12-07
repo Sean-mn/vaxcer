@@ -1,13 +1,15 @@
 # Prometheus 메트릭
 
+아래 설정을 사용하려면 `v1.2.0` 이후 소스 트리에서 메트릭 모듈을 추가하세요.
+
 ```kotlin
-implementation("io.github.tmp-it-play:vaxcer-matric:1.2.0")
+implementation(project(":vaxcer-matric"))
 ```
 
 모듈을 추가한 뒤 `runVaxcer`로 시작합니다. 메트릭은 기본으로 꺼져 있습니다.
 
 ```toml
-[metrics]
+[vaxcer.metrics]
 enabled = true
 path = "/metrics"
 jvm = true

@@ -1,4 +1,4 @@
-[server]
+[vaxcer.server]
 port = 8080
 shutdown-grace-period = "10s"
 

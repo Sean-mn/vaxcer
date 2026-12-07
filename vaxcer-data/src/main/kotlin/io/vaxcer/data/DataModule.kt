@@ -11,16 +11,16 @@ import kotlinx.coroutines.reactive.awaitSingle
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 
-/** `datasource.url` 이 있으면 [Database] 와 [DatabaseClient] Vaxel을 등록한다. */
+/** `vaxcer.data.datasource.url` 이 있으면 [Database] 와 [DatabaseClient] Vaxel을 등록한다. */
 public class DataModule : VaxcerModule {
     override val name: String = "data"
 
     override fun configure(container: VaxelContainer) {
         val environment = container.environment
-        if (environment["datasource.url"] == null) return
+        if (environment["vaxcer.data.datasource.url"] == null) return
 
         container.register(VaxelDefinition("database", Database::class, fallback = true, source = "vaxcer-data") {
-            val properties = environment.bind<DatabaseProperties>("datasource")
+            val properties = environment.bind<DatabaseProperties>("vaxcer.data.datasource")
             val database = Database(properties)
             if (properties.failFast) verify(database, properties)
             database

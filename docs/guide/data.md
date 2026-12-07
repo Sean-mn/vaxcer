@@ -10,9 +10,11 @@ Redis만 사용하는 앱은 `vaxcer-data-redis`를 추가하면 됩니다. SQL 
 
 Kafka 발행·구독에는 `vaxcer-data-kafka`를 사용합니다. Kafka 이벤트를 SQL 조회 테이블에 반영할 때는 `vaxcer-data-kafka-projection`을 추가하세요. 이 모듈은 Kafka와 SQL 모듈을 함께 가져옵니다. [Kafka 발행·구독](./messaging) · [Kafka SQL projection](./kafka-projection)
 
+아래 예제는 `v1.2.0` 이후의 소스 트리를 기준으로 합니다. 데이터 모듈은 `application.toml`의 `vaxcer.data` 아래에서 각자의 설정을 읽습니다.
+
 ```kotlin
 dependencies {
-    implementation("io.github.tmp-it-play:vaxcer-data:1.2.0")
+    implementation(project(":vaxcer-data"))
     runtimeOnly("org.postgresql:r2dbc-postgresql:1.1.3.RELEASE")   // 또는 아래 중 하나
     // runtimeOnly("io.asyncer:r2dbc-mysql:1.4.3")
     // runtimeOnly("org.mariadb:r2dbc-mariadb:1.4.2")
@@ -20,16 +22,16 @@ dependencies {
 ```
 
 ```toml
-[datasource]
+[vaxcer.data.datasource]
 url = "r2dbc:postgresql://localhost:5432/app"    # jdbc:postgresql://... 도 된다
 username = "app"
 password = "${DB_PASSWORD}"
 
-[datasource.pool]
+[vaxcer.data.datasource.pool]
 max-size = 20
 ```
 
-`datasource.url`을 설정하면 `Database`(커넥션 풀)와 `DatabaseClient`가 Vaxel로 등록됩니다. 기본 설정에서는 애플리케이션이 시작할 때 DB 연결을 확인합니다. 시작 시 연결 확인을 끄려면 `datasource.fail-fast`를 `false`로 설정하세요. [데이터베이스 설정 목록](/reference/configuration#datasource-vaxcer-data)에는 커넥션 풀의 크기와 대기 시간도 나와 있습니다.
+`vaxcer.data.datasource.url`을 설정하면 `Database`(커넥션 풀)와 `DatabaseClient`가 Vaxel로 등록됩니다. 기본 설정에서는 애플리케이션이 시작할 때 DB 연결을 확인합니다. 시작 시 연결 확인을 끄려면 `vaxcer.data.datasource.fail-fast`를 `false`로 설정하세요. 풀의 크기와 대기 시간도 설정할 수 있습니다. [데이터베이스 설정 목록](/reference/configuration#data-datasource)
 
 ## 조회
 

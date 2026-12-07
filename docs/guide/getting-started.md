@@ -94,10 +94,10 @@ curl localhost:8080/greet/kim
 
 ## 설정 파일
 
-Vaxcer는 1.2.0부터 TOML 설정 파일을 읽습니다. `src/main/resources/application.toml`에서 서버 포트를 지정하세요.
+`src/main/resources/application.toml`에서 서버 포트를 지정할 수 있습니다. 다음 예제의 `vaxcer.server` 설정은 `v1.2.0` 이후 소스에 적용됩니다. 배포된 `v1.2.0`의 설정은 [해당 버전의 설정 레퍼런스](https://github.com/tmp-it-play/vaxcer/blob/v1.2.0/docs/reference/configuration.md)를 참고하세요.
 
 ```toml
-[server]
+[vaxcer.server]
 port = 8080
 ```
 
@@ -138,4 +138,4 @@ fun main() {
 
 ## 종료
 
-서버는 `SIGTERM`을 받으면 새 연결 수락을 중단합니다. 처리 중인 요청이 끝날 때까지 기다린 뒤 컨테이너를 닫습니다. 최대 대기 시간은 `server.shutdown-grace-period`로 지정하며 기본값은 10초입니다. 코드에서 애플리케이션을 종료하려면 `application.stop()`을 호출하세요.
+서버는 `SIGTERM`을 받으면 새 연결 수락을 중단합니다. 처리 중인 요청이 끝날 때까지 기다린 뒤 컨테이너를 닫습니다. 최대 대기 시간은 `vaxcer.server.shutdown-grace-period`로 지정하며 기본값은 10초입니다. 코드에서 애플리케이션을 종료하려면 `application.stop()`을 호출하세요.

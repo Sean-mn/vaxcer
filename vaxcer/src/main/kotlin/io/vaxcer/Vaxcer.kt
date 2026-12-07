@@ -89,21 +89,21 @@ public fun vaxcer(block: VaxcerBuilder.() -> Unit): HttpServer {
 
 /**
  * 애플리케이션 구성. 서버 설정 값은 코드에서 지정하면 코드가 우선하고, 지정하지 않으면 설정 파일/환경변수
- * (`server.port`, `SERVER_PORT` 등), 그것도 없으면 기본값을 쓴다.
+ * (`vaxcer.server.port`, `VAXCER_SERVER_PORT` 등), 그것도 없으면 기본값을 쓴다.
  */
 @VaxcerDsl
 public class VaxcerBuilder @PublishedApi internal constructor() {
-    /** `server.host`, 기본 0.0.0.0 */
+    /** `vaxcer.server.host`, 기본 0.0.0.0 */
     public var host: String? = null
-    /** `server.port`, 기본 8080. 0 이면 빈 포트를 고른다. */
+    /** `vaxcer.server.port`, 기본 8080. 0 이면 빈 포트를 고른다. */
     public var port: Int? = null
-    /** `server.io-threads`, 기본 0 (CPU 코어 수의 2배) */
+    /** `vaxcer.server.io-threads`, 기본 0 (CPU 코어 수의 2배) */
     public var ioThreads: Int? = null
-    /** `server.max-content-length`, 기본 10MB */
+    /** `vaxcer.server.max-content-length`, 기본 10MB */
     public var maxContentLength: Int? = null
-    /** `server.shutdown-grace-period`, 기본 10s */
+    /** `vaxcer.server.shutdown-grace-period`, 기본 10s */
     public var shutdownGracePeriod: Duration? = null
-    /** `server.transport`, 기본 AUTO (Linux 는 epoll, macOS 는 kqueue, native 의존성이 없으면 nio) */
+    /** `vaxcer.server.transport`, 기본 AUTO (Linux 는 epoll, macOS 는 kqueue, native 의존성이 없으면 nio) */
     public var transport: Transport? = null
     /** `vaxcer.blocking.threads`, 기본 64 */
     public var blockingThreads: Int? = null
@@ -170,8 +170,8 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
         val corsFilters: List<WebFilter> = if (server.cors.enabled) listOf(CorsFilter(server.cors.toConfig())) else emptyList()
 
         fun routeAccess(access: RouteAccess?): RouteAccess? {
-            check(access != null || environment.property<Boolean>("security.enabled") != true) {
-                "security.enabled=true 에는 vaxcer-security와 runVaxcer 또는 명시적인 routeAccess가 필요합니다"
+            check(access != null || environment.property<Boolean>("vaxcer.security.enabled") != true) {
+                "vaxcer.security.enabled=true 에는 vaxcer-security와 runVaxcer 또는 명시적인 routeAccess가 필요합니다"
             }
             return access
         }
@@ -192,7 +192,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
         val environment = EnvironmentLoader(overrides = overrides, profiles = activeProfiles).load()
         return Settings(
             environment = environment,
-            server = environment.bind<ServerProperties>("server"),
+            server = environment.bind<ServerProperties>("vaxcer.server"),
             builder = this,
             blocking = environment.bind<VaxcerProperties>("vaxcer").blocking,
         )
@@ -276,7 +276,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
         container.register(VaxelDefinition("webClient", WebClient::class, fallback = true, source = "vaxcer 기본값") { resolver ->
             WebClient.create(
                 codec = resolver.resolve(InjectionPoint(JsonCodec::class))!!,
-                options = container.environment.bind<HttpClientProperties>("http.client").toOptions(),
+                options = container.environment.bind<HttpClientProperties>("vaxcer.http.client").toOptions(),
             )
         })
 

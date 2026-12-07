@@ -100,9 +100,9 @@ class Cache {
 | `JsonMapper` | Kotlin 모듈을 넣은 Jackson 3 매퍼 |
 | `JsonCodec` | `JacksonJsonCodec` |
 | `ErrorHandler` | `DefaultErrorHandler` |
-| `WebClient` | `http.client.*` 설정을 쓰는 클라이언트 |
-| `Database`, `DatabaseClient` | `vaxcer-data`, `datasource.url`이 있을 때 |
-| `Redis`, `RedisOperations` | `vaxcer-redis`, `redis.url`이 있을 때 |
+| `WebClient` | `vaxcer.http.client.*` 설정을 쓰는 클라이언트 |
+| `Database`, `DatabaseClient` | `vaxcer-data`, `vaxcer.data.datasource.url`이 있을 때 |
+| `Redis`, `RedisOperations` | `vaxcer-data-redis`, `vaxcer.data.redis.url`이 있을 때 |
 
 ## 코드로 등록
 

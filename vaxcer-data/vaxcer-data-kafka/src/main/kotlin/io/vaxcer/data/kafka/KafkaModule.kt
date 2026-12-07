@@ -12,8 +12,8 @@ public class KafkaModule : VaxcerModule {
     override val name: String = "kafka"
 
     override fun configure(container: VaxelContainer) {
-        if (!container.environment.containsKey("kafka.bootstrap-servers")) return
-        val properties = container.environment.bind<KafkaProperties>("kafka")
+        if (!container.environment.containsKey("vaxcer.data.kafka.bootstrap-servers")) return
+        val properties = container.environment.bind<KafkaProperties>("vaxcer.data.kafka")
         container.register(VaxelDefinition("kafkaPublisher", KafkaPublisher::class, fallbackFor = MessagePublisher::class, source = "vaxcer-data-kafka") {
             KafkaPublisher(properties)
         })

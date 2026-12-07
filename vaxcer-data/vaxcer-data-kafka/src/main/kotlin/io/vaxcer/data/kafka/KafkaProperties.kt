@@ -15,9 +15,9 @@ public class KafkaProperties(
     public val retryBackoff: Duration = 1.seconds,
 ) {
     init {
-        require(bootstrapServers.isNotEmpty() && bootstrapServers.none { it.isBlank() }) { "kafka.bootstrap-servers에 주소가 필요합니다" }
-        require(shutdownTimeout.isPositive() && shutdownTimeout.isFinite()) { "kafka.shutdown-timeout은 유한한 양수여야 합니다" }
-        require(retryBackoff >= Duration.ZERO && retryBackoff.isFinite()) { "kafka.retry-backoff는 0 이상의 유한한 시간이어야 합니다" }
+        require(bootstrapServers.isNotEmpty() && bootstrapServers.none { it.isBlank() }) { "vaxcer.data.kafka.bootstrap-servers에 주소가 필요합니다" }
+        require(shutdownTimeout.isPositive() && shutdownTimeout.isFinite()) { "vaxcer.data.kafka.shutdown-timeout은 유한한 양수여야 합니다" }
+        require(retryBackoff >= Duration.ZERO && retryBackoff.isFinite()) { "vaxcer.data.kafka.retry-backoff는 0 이상의 유한한 시간이어야 합니다" }
     }
 
     private fun settings(overrides: Map<String, String>): MutableMap<String, Any> =

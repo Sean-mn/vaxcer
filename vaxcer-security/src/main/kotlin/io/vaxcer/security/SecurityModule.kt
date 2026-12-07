@@ -10,9 +10,9 @@ public class SecurityModule : VaxcerModule {
 
     override fun configure(container: VaxelContainer) {
         val environment = container.environment
-        if (environment.property<Boolean>("security.enabled") != true) return
+        if (environment.property<Boolean>("vaxcer.security.enabled") != true) return
         container.register(VaxelDefinition("jwtRouteAccess", JwtRouteAccess::class, fallbackFor = RouteAccess::class, source = "vaxcer-security") {
-            JwtRouteAccess(environment.bind<SecurityProperties>("security"))
+            JwtRouteAccess(environment.bind<SecurityProperties>("vaxcer.security"))
         })
     }
 }

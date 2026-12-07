@@ -2,7 +2,7 @@ package io.vaxcer.core.env
 
 /** 설정 키 표기 규칙. */
 internal object PropertyKeys {
-    /** `Server.Max-Connections`, `server.maxConnections`, `server.max_connections` 를 같은 키로 만든다. */
+    /** `vaxcer.server.max-content-length`와 `VAXCER.SERVER.MAX_CONTENT_LENGTH`를 같은 키로 만든다. */
     fun canonical(key: String): String {
         val out = StringBuilder(key.length)
         for (c in key) {

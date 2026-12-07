@@ -18,7 +18,7 @@ dependencies {
     compileOnly(libs.netty.classes.epoll)
     compileOnly(libs.netty.classes.kqueue)
     compileOnly(libs.netty.classes.io.uring)
-    // server.transport=auto 가 바로 native transport 를 쓰도록 주요 플랫폼의 native 라이브러리를 함께 넣는다 (각 100KB 안팎)
+    // vaxcer.server.transport=auto 가 바로 native transport 를 쓰도록 주요 플랫폼의 native 라이브러리를 함께 넣는다 (각 100KB 안팎)
     runtimeOnly(variantOf(libs.netty.native.epoll) { classifier("linux-x86_64") })
     runtimeOnly(variantOf(libs.netty.native.epoll) { classifier("linux-aarch_64") })
     runtimeOnly(variantOf(libs.netty.native.kqueue) { classifier("osx-aarch_64") })

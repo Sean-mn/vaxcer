@@ -4,33 +4,35 @@ description: JWT 액세스 토큰과 라우트별 접근 정책
 
 # 인증과 인가
 
-외부 인증 서버에서 받은 액세스 토큰으로 API를 보호할 때 `vaxcer-security`를 추가합니다.
+외부 인증 서버에서 받은 액세스 토큰으로 API를 보호할 때 `vaxcer-security`를 추가합니다. 아래 설정은 `v1.2.0` 이후 소스 트리에 적용됩니다.
+
+인증·인가 모듈은 기본적으로 꺼져 있습니다. 기존 앱을 업데이트할 때는 활성화 값과 라우트 규칙을 함께 `vaxcer.security` 아래로 옮기세요.
 
 ```kotlin
-implementation("io.github.tmp-it-play:vaxcer-security:1.2.0")
+implementation(project(":vaxcer-security"))
 ```
 
-`runVaxcer<App>()`에서 `security.enabled`를 켜면 아래 설정이 적용됩니다. 경량 `vaxcer { }`에서는 빌더에 `routeAccess = JwtRouteAccess(properties)`를 직접 지정합니다. 클라이언트는 HTTPS로 `Authorization: Bearer <access-token>` 헤더를 보냅니다. Vaxcer를 HTTP로 실행할 때는 앞단 프록시에서 TLS를 종료합니다.
+`runVaxcer<App>()`에서 `vaxcer.security.enabled`를 켜면 아래 설정이 적용됩니다. 경량 `vaxcer { }`에서는 빌더에 `routeAccess = JwtRouteAccess(properties)`를 직접 지정합니다. 클라이언트는 HTTPS로 `Authorization: Bearer <access-token>` 헤더를 보냅니다. Vaxcer를 HTTP로 실행할 때는 앞단 프록시에서 TLS를 종료합니다.
 
 ```toml
-[security]
+[vaxcer.security]
 enabled = true
 issuer = "https://id.example.com"
 audience = "orders-api"
 jwks-uri = "https://id.example.com/.well-known/jwks.json"
 roles-claim = "roles"
 
-[[security.routes]]
+[[vaxcer.security.routes]]
 method = "GET"
 path = "/health"
 access = "PUBLIC"
 
-[[security.routes]]
+[[vaxcer.security.routes]]
 method = "GET"
 path = "/me"
 access = "AUTHENTICATED"
 
-[[security.routes]]
+[[vaxcer.security.routes]]
 method = "GET"
 path = "/orders/{id}"
 access = "REQUIRE"

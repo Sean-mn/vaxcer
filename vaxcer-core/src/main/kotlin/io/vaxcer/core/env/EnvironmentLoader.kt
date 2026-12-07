@@ -12,8 +12,8 @@ import java.nio.file.Path
  * 설정을 읽어 [Environment] 를 만든다. 우선순위(높은 것부터):
  *
  * 1. [overrides] (코드에서 넘긴 값)
- * 2. 시스템 프로퍼티 (`-Dserver.port=9090`)
- * 3. 환경변수 (`SERVER_PORT=9090`)
+ * 2. 시스템 프로퍼티 (`-Dvaxcer.server.port=9090`)
+ * 3. 환경변수 (`VAXCER_SERVER_PORT=9090`)
  * 4. 프로필 파일 `application-{profile}.toml` (뒤에 오는 프로필이 우선)
  * 5. `application.toml`
  *

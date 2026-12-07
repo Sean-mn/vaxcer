@@ -5,14 +5,14 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * `datasource.*` 설정.
+ * `vaxcer.data.datasource.*` 설정.
  * ```toml
- * [datasource]
+ * [vaxcer.data.datasource]
  * url = "r2dbc:postgresql://localhost:5432/app"   # jdbc: 로 시작해도 된다
  * username = "app"
  * password = "${DB_PASSWORD}"
  *
- * [datasource.pool]
+ * [vaxcer.data.datasource.pool]
  * max-size = 20
  * ```
  */

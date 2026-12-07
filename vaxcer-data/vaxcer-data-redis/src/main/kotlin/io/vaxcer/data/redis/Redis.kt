@@ -12,9 +12,9 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toJavaDuration
 
 /**
- * `redis.*` 설정.
+ * `vaxcer.data.redis.*` 설정.
  * ```toml
- * [redis]
+ * [vaxcer.data.redis]
  * url = "redis://localhost:6379/0"     # rediss:// 는 TLS, redis://:password@host 로 비밀번호
  * timeout = "5s"
  * ```
@@ -46,7 +46,7 @@ public class Redis(properties: RedisProperties) : AutoCloseable {
             }
         } catch (_: Exception) {
             // 파서 예외 메시지에도 원본 URI가 들어갈 수 있다.
-            throw IllegalArgumentException("redis.url 형식이 잘못되었습니다 (예: redis://localhost:6379/0)")
+            throw IllegalArgumentException("vaxcer.data.redis.url 형식이 잘못되었습니다 (예: redis://localhost:6379/0)")
         }
         displayUrl = uri.displayEndpoint()
         client = try {

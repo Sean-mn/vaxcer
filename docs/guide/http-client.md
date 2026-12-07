@@ -70,7 +70,7 @@ class PaymentGateway(webClient: WebClient) {
 ## 설정
 
 ```toml
-[http.client]
+[vaxcer.http.client]
 connect-timeout = "5s"
 read-timeout = "30s"          # 요청별로는 timeout(...)
 propagate-request-id = true

@@ -28,7 +28,7 @@ internal object Transports {
             val reason = unavailableReason(requested)
             if (reason != null) {
                 throw IllegalStateException(
-                    "server.transport=${requested.name.lowercase()} 을 쓸 수 없습니다: $reason. ${hint(requested)}",
+                    "vaxcer.server.transport=${requested.name.lowercase()} 을 쓸 수 없습니다: $reason. ${hint(requested)}",
                 )
             }
             load(requested)

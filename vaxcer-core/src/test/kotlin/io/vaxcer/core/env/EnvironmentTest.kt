@@ -39,9 +39,9 @@ class EnvironmentTest {
 
     @Test
     fun `kebab, camel, snake 표기를 같은 키로 본다`() {
-        val env = Environment.of("server.max-connections" to "10")
-        assertEquals("10", env["server.maxConnections"])
-        assertEquals("10", env["SERVER.MAX_CONNECTIONS"])
+        val env = Environment.of("vaxcer.server.max-content-length" to "10MB")
+        assertEquals("10MB", env["vaxcer.server.maxContentLength"])
+        assertEquals("10MB", env["VAXCER.SERVER.MAX_CONTENT_LENGTH"])
     }
 
     @Test

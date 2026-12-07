@@ -4,13 +4,15 @@ description: 설정 파일 위치, 프로필, 우선순위, @ConfigurationProper
 
 # 설정
 
+`v1.2.0` 이후 소스에서는 프레임워크 설정을 모두 `vaxcer` 아래에 둡니다. 애플리케이션이 정의한 `app`, `payment` 등의 설정은 원하는 경로에 둘 수 있습니다.
+
 ## 소스와 우선순위
 
 같은 키에 여러 값을 지정하면 다음 순서로 값을 선택합니다.
 
 1. 코드: `runVaxcer<App> { port = 9090 }`, `properties("key" to value)`
-2. 시스템 프로퍼티: `-Dserver.port=9090`
-3. 환경 변수: `SERVER_PORT=9090`
+2. 시스템 프로퍼티: `-Dvaxcer.server.port=9090`
+3. 환경 변수: `VAXCER_SERVER_PORT=9090`
 4. 프로필 파일 `application-{profile}.toml`. 여러 프로필을 활성화하면 나중에 지정한 프로필의 값이 우선합니다.
 5. `application.toml`
 
@@ -26,7 +28,7 @@ description: 설정 파일 위치, 프로필, 우선순위, @ConfigurationProper
 
 ## 키 이름
 
-설정 파일에서는 `max-content-length`, `maxContentLength`, `MAX_CONTENT_LENGTH`를 같은 키로 읽습니다. 환경 변수에서는 `.`을 `_`로 바꾸고 하이픈을 뺀 뒤 대문자로 씁니다. 예를 들어 `server.max-content-length`는 `SERVER_MAXCONTENTLENGTH`입니다. `SERVER_MAX_CONTENT_LENGTH`는 `server.max.content.length`로 읽습니다. TOML에서 문자열 목록은 `hosts = ["a", "b"]`로 지정합니다. 객체 목록은 원소마다 `[[servers]]` 테이블을 추가합니다. 코드에서 첫 원소의 호스트를 조회할 때는 `servers[0].host`를 사용합니다.
+설정 파일에서는 `max-content-length`, `maxContentLength`, `MAX_CONTENT_LENGTH`를 같은 키로 읽습니다. 환경 변수에서는 `.`을 `_`로 바꾸고 하이픈을 뺀 뒤 대문자로 씁니다. 예를 들어 `vaxcer.server.max-content-length`는 `VAXCER_SERVER_MAXCONTENTLENGTH`입니다. `VAXCER_SERVER_MAX_CONTENT_LENGTH`는 `vaxcer.server.max.content.length`로 읽습니다. TOML에서 문자열 목록은 `hosts = ["a", "b"]`로 지정합니다. 객체 목록은 원소마다 `[[servers]]` 테이블을 추가합니다. 코드에서 첫 원소의 호스트를 조회할 때는 `servers[0].host`를 사용합니다.
 
 Vaxcer 설정 경로에서 대괄호는 인덱스와 맵 키를 구분합니다. `"items[0]"`처럼 경로에서 하나의 이름으로 표현할 수 없는 TOML 키를 쓰면 시작 시 파일과 오류 위치를 표시합니다.
 
@@ -35,7 +37,7 @@ Vaxcer 설정 경로에서 대괄호는 인덱스와 맵 키를 구분합니다.
 값 안에서 `${key}`나 `${key:기본값}`으로 다른 키나 환경 변수를 참조합니다.
 
 ```toml
-[datasource]
+[vaxcer.data.datasource]
 password = "${DB_PASSWORD}"
 
 [app]
@@ -91,7 +93,7 @@ class Greeter(
 코드에서 값을 읽으려면 `application.environment`나 주입받은 `Environment`에서 키를 조회하세요.
 
 ```kotlin
-val port: String? = environment["server.port"]
+val port: String? = environment["vaxcer.server.port"]
 ```
 
 ## 서버 설정은 코드가 우선
