@@ -4,6 +4,6 @@ plugins {
 }
 
 kotlin {
-    // 프레임워크 공개 API 는 전부 명시적으로 선언한다.
+    // Require explicit declarations for all public framework APIs.
     explicitApi()
 }

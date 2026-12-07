@@ -1,17 +1,17 @@
 import com.vanniktech.maven.publish.KotlinJvm
 
-// Maven Central(Central Portal) 배포 설정. 배포하는 모듈만 이 플러그인을 적용한다.
+// Apply this plugin to modules published to Maven Central through the Central Portal.
 //
-// 필요한 값 (~/.gradle/gradle.properties 또는 ORG_GRADLE_PROJECT_ 환경변수):
-//   mavenCentralUsername, mavenCentralPassword       Central Portal 의 사용자 토큰
-//   signingInMemoryKey, signingInMemoryKeyPassword   ASCII armored GPG 비밀키와 암호
+// Set these properties in ~/.gradle/gradle.properties or through ORG_GRADLE_PROJECT_ environment variables.
+//   mavenCentralUsername, mavenCentralPassword       Central Portal user token
+//   signingInMemoryKey, signingInMemoryKeyPassword   ASCII-armored GPG private key and passphrase
 plugins {
     id("com.vanniktech.maven.publish")
 }
 
 mavenPublishing {
     configure(KotlinJvm())
-    publishToMavenCentral(automaticRelease = false) // 업로드 후 Central Portal 에서 확인하고 공개한다
+    publishToMavenCentral(automaticRelease = false) // Review and publish the upload in the Central Portal.
     if (providers.gradleProperty("signingInMemoryKey").isPresent) {
         signAllPublications()
     }

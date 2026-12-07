@@ -71,7 +71,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
       - name: Build and Test
         run: ./gradlew build
-      # Central Portal에 업로드한 뒤 직접 공개합니다.
+      # Publish the uploaded artifacts manually in the Central Portal.
       - name: Upload Artifacts to Maven Central
         run: ./gradlew publishToMavenCentral -PreleaseVersion="${GITHUB_REF_NAME#v}" --no-configuration-cache
         env:
