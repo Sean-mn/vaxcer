@@ -35,7 +35,7 @@ suspend fun find(id: Long): User =
 @ControllerAdvice
 class ApiErrors {
     @ExceptionHandler
-    @ResponseStatus(409)
+    @ResponseStatus(status = StandardHttpStatus.CONFLICT)
     fun conflict(e: DuplicateKeyException): Map<String, String> = mapOf("error" to "duplicate", "key" to e.key)
 
     @ExceptionHandler(IllegalArgumentException::class, IllegalStateException::class)

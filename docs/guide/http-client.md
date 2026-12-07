@@ -31,6 +31,7 @@ class SignupService(private val users: UserClient)
 ```
 
 - 인터페이스의 요청 메서드는 모두 `suspend`로 선언하세요. 선언이 잘못되면 애플리케이션 시작 시 오류가 발생합니다.
+- `@RequestMapping(methods = [HttpMethod.GET])`처럼 메서드를 하나만 지정할 수 있습니다. 헤더 이름에는 `@RequestHeader(header = HttpHeader.AUTHORIZATION)`처럼 enum을 쓸 수 있습니다.
 - `url`에는 설정값을 참조하는 `${...}` 표현식을 쓸 수 있습니다. Vaxel 이름은 `name`으로 지정합니다. 생략하면 인터페이스 이름의 첫 글자를 소문자로 바꾼 이름을 사용합니다.
 
 | 반환 타입 | 동작 |

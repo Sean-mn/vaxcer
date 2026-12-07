@@ -1,6 +1,7 @@
 package io.vaxcer.web.client
 
 import io.vaxcer.runtime.currentRequestContextOrNull
+import io.vaxcer.web.http.HttpHeader
 import io.vaxcer.web.http.HttpHeaders
 import io.vaxcer.web.http.HttpMethod
 import io.vaxcer.web.http.HttpStatus
@@ -59,6 +60,8 @@ public class WebClient private constructor(
     /** 같은 연결 풀을 공유하면서 모든 요청에 [name] 헤더를 붙이는 클라이언트. 인증 토큰 등에 쓴다. */
     public fun withHeader(name: String, value: String): WebClient =
         WebClient(http, false, baseUrl, codec, defaultHeaders + (name to value), options)
+
+    public fun withHeader(header: HttpHeader, value: String): WebClient = withHeader(header.fieldName, value)
 
     /** [uriVariables] 는 경로의 `{이름}` 자리를 순서대로 채운다. 값은 인코딩된다. */
     public fun get(uri: String, vararg uriVariables: Any): ClientRequest = method(HttpMethod.GET, uri, *uriVariables)
@@ -155,6 +158,7 @@ public class ClientRequest internal constructor(
         private set
 
     public fun header(name: String, value: String): ClientRequest = apply { headers[name] = value }
+    public fun header(header: HttpHeader, value: String): ClientRequest = header(header.fieldName, value)
 
     /** 쿼리 파라미터. null 이면 넣지 않고, 컬렉션이면 같은 이름으로 여러 번 넣는다. */
     public fun query(name: String, value: Any?): ClientRequest = apply {

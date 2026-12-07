@@ -8,8 +8,10 @@ import io.vaxcer.web.annotation.PostMapping
 import io.vaxcer.web.annotation.PutMapping
 import io.vaxcer.web.annotation.RequestBody
 import io.vaxcer.web.annotation.RequestHeader
+import io.vaxcer.web.annotation.resolveName
 import io.vaxcer.web.annotation.RequestMapping
 import io.vaxcer.web.annotation.RequestParam
+import io.vaxcer.web.annotation.resolveMethods
 import io.vaxcer.web.http.HttpMethod
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.Method
@@ -167,7 +169,7 @@ public object HttpInterfaceClients {
                 function.findAnnotation<PatchMapping>()?.let { return HttpMethod.PATCH to it.path }
                 function.findAnnotation<DeleteMapping>()?.let { return HttpMethod.DELETE to it.path }
                 function.findAnnotation<RequestMapping>()?.let { mapping ->
-                    val method = mapping.method.singleOrNull()?.let { HttpMethod.resolve(it) }
+                    val method = mapping.resolveMethods { throw IllegalArgumentException("${function.name}: $it") }.singleOrNull()
                         ?: throw IllegalArgumentException("${function.name}: @RequestMapping 에는 메서드를 하나만 지정하세요")
                     return method to mapping.path
                 }
@@ -178,7 +180,7 @@ public object HttpInterfaceClients {
                 val name = parameter.name ?: "arg${parameter.index}"
                 parameter.findAnnotation<PathVariable>()?.let { return Arg.Path(it.name.ifEmpty { name }) }
                 parameter.findAnnotation<RequestParam>()?.let { return Arg.Query(it.name.ifEmpty { name }) }
-                parameter.findAnnotation<RequestHeader>()?.let { return Arg.Header(it.name.ifEmpty { name }) }
+                parameter.findAnnotation<RequestHeader>()?.let { return Arg.Header(it.resolveName { name }) }
                 parameter.findAnnotation<RequestBody>()?.let { return Arg.Body }
                 throw IllegalArgumentException(
                     "$where: 파라미터 '$name' 에 @PathVariable, @RequestParam, @RequestHeader, @RequestBody 중 하나를 붙이세요",

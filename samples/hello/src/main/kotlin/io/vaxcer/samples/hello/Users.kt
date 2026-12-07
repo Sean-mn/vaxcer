@@ -14,6 +14,7 @@ import io.vaxcer.web.annotation.ResponseStatus
 import io.vaxcer.web.annotation.RestController
 import io.vaxcer.web.error.ResponseStatusException
 import io.vaxcer.web.http.HttpStatus
+import io.vaxcer.web.http.StandardHttpStatus
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
@@ -54,7 +55,7 @@ class UserController(private val userService: UserService) {
     suspend fun get(@PathVariable id: Long): User = userService.find(id)
 
     @PostMapping
-    @ResponseStatus(201)
+    @ResponseStatus(status = StandardHttpStatus.CREATED)
     suspend fun create(@RequestBody req: CreateUserRequest): User = userService.create(req)
 
     @DeleteMapping("/{id}")

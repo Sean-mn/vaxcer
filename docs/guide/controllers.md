@@ -17,7 +17,7 @@ class OrderController(private val orders: OrderService) {
     suspend fun get(@PathVariable id: Long): Order = orders.get(id)
 
     @PostMapping
-    @ResponseStatus(201)
+    @ResponseStatus(status = StandardHttpStatus.CREATED)
     suspend fun create(@RequestBody @Valid request: CreateOrder): Order = orders.create(request)
 
     @DeleteMapping("/{id}")
@@ -35,9 +35,10 @@ class OrderController(private val orders: OrderService) {
 | `@PutMapping(path)` | PUT |
 | `@PatchMapping(path)` | PATCH |
 | `@DeleteMapping(path)` | DELETE |
-| `@RequestMapping(path, method = ["GET", "POST"])` | 지정한 메서드. 클래스에 붙이면 경로 접두사 |
+| `@RequestMapping(path, methods = [HttpMethod.GET, HttpMethod.POST])` | 지정한 메서드. 클래스에 붙이면 경로 접두사 |
 
 - 경로 변수 `{name}`은 경로의 한 세그먼트에 해당합니다.
+- 문자열로 메서드를 지정할 때는 `method = ["GET", "POST"]`를 사용합니다.
 - 끝 슬래시와 빈 세그먼트는 무시합니다. `/a/`와 `/a`는 같은 경로입니다.
 - 같은 HTTP 메서드와 경로를 두 번 등록하면 애플리케이션이 시작할 때 오류가 발생합니다.
 - 경로는 있지만 요청의 HTTP 메서드를 지원하지 않으면 405로 응답하고 `Allow` 헤더에 허용하는 메서드를 담습니다. 경로가 없으면 404로 응답합니다.
@@ -48,7 +49,8 @@ class OrderController(private val orders: OrderService) {
 |---|---|
 | `@PathVariable id: Long` | 경로 변수. 이름을 바꾸려면 `@PathVariable("orderId")` |
 | `@RequestParam q: String` | 쿼리 파라미터. `List<T>`면 같은 이름의 값 전부 |
-| `@RequestHeader("X-Tenant") tenant: String` | 요청 헤더 |
+| `@RequestHeader(header = HttpHeader.AUTHORIZATION) token: String` | `Authorization` 헤더 |
+| `@RequestHeader("X-Tenant") tenant: String` | 직접 지정한 이름의 헤더 |
 | `@RequestBody body: T` | JSON 본문 (Jackson). `@Valid`를 붙이면 검증 |
 | `request: HttpRequest` | 요청 전체 |
 | `headers: HttpHeaders` | 요청 헤더 |
@@ -91,7 +93,9 @@ class OrderController(private val orders: OrderService) {
 | `HttpResponse` | 그대로 |
 | `Flow<T>` | [스트리밍 응답](./streaming#응답). 각 요소가 준비되는 대로 전송 |
 
-기본 응답 상태는 200입니다. `@ResponseStatus(201)`처럼 다른 상태 코드를 지정할 수 있습니다. 204와 304 응답에는 본문이 없습니다.
+기본 응답 상태는 200입니다. `@ResponseStatus(status = StandardHttpStatus.CREATED)`와 `@ResponseStatus(201)`은 모두 201을 반환합니다. 사용자 정의 코드는 `@ResponseStatus(499)`처럼 100~599 범위의 숫자로 지정합니다. 204와 304 응답에는 본문이 없습니다.
+
+`v1.2.0` 이후 소스에서 어노테이션에 enum을 지정할 수 있습니다. `StandardHttpStatus`, `HttpMethod`, `HttpHeader`는 모두 `io.vaxcer.web.http` 패키지에 있습니다. 응답 객체에서는 기존의 `HttpStatus.CREATED`를 쓰거나 `StandardHttpStatus.CREATED.httpStatus`를 전달하세요.
 
 ```kotlin
 @PostMapping

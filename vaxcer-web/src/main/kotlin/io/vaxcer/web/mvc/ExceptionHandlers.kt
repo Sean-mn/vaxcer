@@ -5,6 +5,7 @@ import io.vaxcer.runtime.currentRequestContext
 import io.vaxcer.web.annotation.Blocking
 import io.vaxcer.web.annotation.ExceptionHandler
 import io.vaxcer.web.annotation.ResponseStatus
+import io.vaxcer.web.annotation.resolveStatus
 import io.vaxcer.web.error.ErrorHandler
 import io.vaxcer.web.error.ResponseStatusException
 import io.vaxcer.web.http.HttpHeaders
@@ -67,7 +68,7 @@ internal class ExceptionHandlerMethod(target: Any, function: KFunction<*>, codec
 
         val offload = function.hasAnnotation<Blocking>() || target::class.hasAnnotation<Blocking>()
         invoker = MethodInvoker(target, function, offload, invokers.find(target, function))
-        val status = function.findAnnotation<ResponseStatus>()?.let { HttpStatus.valueOf(it.code) } ?: HttpStatus.OK
+        val status = function.findAnnotation<ResponseStatus>()?.resolveStatus() ?: HttpStatus.OK
         writer = ReturnValueWriter(codec, status, function.returnType)
     }
 

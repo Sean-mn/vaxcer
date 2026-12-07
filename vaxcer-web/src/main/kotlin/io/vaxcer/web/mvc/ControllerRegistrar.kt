@@ -9,7 +9,9 @@ import io.vaxcer.web.annotation.PostMapping
 import io.vaxcer.web.annotation.PutMapping
 import io.vaxcer.web.annotation.RequestBody
 import io.vaxcer.web.annotation.RequestMapping
+import io.vaxcer.web.annotation.resolveMethods
 import io.vaxcer.web.annotation.ResponseStatus
+import io.vaxcer.web.annotation.resolveStatus
 import io.vaxcer.web.http.HttpMethod
 import io.vaxcer.web.http.HttpStatus
 import io.vaxcer.web.error.ErrorHandler
@@ -114,7 +116,7 @@ public class ControllerRegistrar(
         val offload = classBlocking || function.hasAnnotation<Blocking>()
         val invoker = MethodInvoker(controller, function, offload, invokers.find(controller, function))
         count(invoker.isGenerated)
-        val status = function.findAnnotation<ResponseStatus>()?.let { HttpStatus.valueOf(it.code) } ?: HttpStatus.OK
+        val status = function.findAnnotation<ResponseStatus>()?.resolveStatus() ?: HttpStatus.OK
         val writer = ReturnValueWriter(codec, status, function.returnType)
 
         val invoke = HandlerChain { request ->
@@ -160,10 +162,8 @@ public class ControllerRegistrar(
             function.findAnnotation<PatchMapping>()?.let { add(Mapping(listOf(HttpMethod.PATCH), it.path)) }
             function.findAnnotation<DeleteMapping>()?.let { add(Mapping(listOf(HttpMethod.DELETE), it.path)) }
             function.findAnnotation<RequestMapping>()?.let { annotation ->
-                check(annotation.method.isNotEmpty()) { "$owner.${function.name}(): @RequestMapping 에는 method 를 지정하세요" }
-                val methods = annotation.method.map {
-                    HttpMethod.resolve(it) ?: throw IllegalStateException("$owner.${function.name}(): 알 수 없는 HTTP 메서드 '$it'")
-                }
+                val methods = annotation.resolveMethods { error("$owner.${function.name}(): $it") }
+                check(methods.isNotEmpty()) { "$owner.${function.name}(): @RequestMapping 에 처리할 메서드를 지정하세요" }
                 add(Mapping(methods, annotation.path))
             }
         }

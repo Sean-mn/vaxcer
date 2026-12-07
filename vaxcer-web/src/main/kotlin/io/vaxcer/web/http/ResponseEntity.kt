@@ -9,6 +9,7 @@ public class ResponseEntity<out T>(
     public val headers: HttpHeaders = HttpHeaders(),
 ) {
     public fun header(name: String, value: String): ResponseEntity<T> = apply { headers.add(name, value) }
+    public fun header(header: HttpHeader, value: String): ResponseEntity<T> = header(header.fieldName, value)
 
     public companion object {
         public fun <T> ok(body: T): ResponseEntity<T> = ResponseEntity(body)

@@ -8,10 +8,13 @@ public class HttpHeaders private constructor(
     public constructor() : this(LinkedHashMap(), HashMap())
 
     public operator fun get(name: String): String? = entries[key(name)]?.firstOrNull()
+    public operator fun get(header: HttpHeader): String? = get(header.fieldName)
 
     public fun getAll(name: String): List<String> = entries[key(name)]?.toList() ?: emptyList()
+    public fun getAll(header: HttpHeader): List<String> = getAll(header.fieldName)
 
     public operator fun contains(name: String): Boolean = key(name) in entries
+    public operator fun contains(header: HttpHeader): Boolean = contains(header.fieldName)
 
     /** 기존 값을 지우고 [value] 하나로 바꾼다. */
     public operator fun set(name: String, value: String) {
@@ -19,15 +22,21 @@ public class HttpHeaders private constructor(
         originalNames[key(name)] = name
     }
 
+    public operator fun set(header: HttpHeader, value: String): Unit = set(header.fieldName, value)
+
     public fun add(name: String, value: String) {
         entries.getOrPut(key(name)) { mutableListOf() }.add(value)
         originalNames.putIfAbsent(key(name), name)
     }
 
+    public fun add(header: HttpHeader, value: String): Unit = add(header.fieldName, value)
+
     public fun remove(name: String) {
         entries.remove(key(name))
         originalNames.remove(key(name))
     }
+
+    public fun remove(header: HttpHeader): Unit = remove(header.fieldName)
 
     public val names: Set<String> get() = entries.keys.mapTo(LinkedHashSet()) { originalNames[it] ?: it }
 

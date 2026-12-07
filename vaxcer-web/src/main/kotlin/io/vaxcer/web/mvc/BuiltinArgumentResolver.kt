@@ -6,6 +6,7 @@ import io.vaxcer.runtime.RequestContext
 import io.vaxcer.web.annotation.PathVariable
 import io.vaxcer.web.annotation.RequestBody
 import io.vaxcer.web.annotation.RequestHeader
+import io.vaxcer.web.annotation.resolveName
 import io.vaxcer.web.annotation.RequestParam
 import io.vaxcer.web.error.BindingException
 import io.vaxcer.web.error.ResponseStatusException
@@ -49,7 +50,7 @@ internal class BuiltinArgumentResolver(
             return requestParam(parameter, type, annotation.name.ifBlank { parameter.name })
         }
         parameter.annotation<RequestHeader>()?.let { annotation ->
-            val name = annotation.name.ifBlank { toHeaderName(parameter.name) }
+            val name = annotation.resolveName { toHeaderName(parameter.name) }
             return if (type in COLLECTIONS) {
                 multiple(parameter, "헤더 '$name'") { it.headers.getAll(name) }
             } else {
