@@ -7,7 +7,7 @@ import kotlin.test.assertFailsWith
 
 class NamedSqlTest {
     private fun render(sql: String, dialect: Dialect, vararg values: Pair<String, Any>) =
-        NamedSql(sql).render(dialect, values.associate { (k, v) -> k to Binding.Value(v) })
+        NamedSql(sql, dialect).render(values.associate { (k, v) -> k to Binding.Value(v) })
 
     @Test
     fun `placeholders follow the SQL dialect`() {
@@ -35,15 +35,32 @@ class NamedSqlTest {
     }
 
     @Test
-    fun `colons in literals identifiers comments and casts remain unchanged`() {
+    fun `PostgreSQL keeps literals casts and nested comments intact`() {
         val sql = """
-            select ':no', 'it''s :no', "col:no", `b:no`, x::int, '\':no' -- :no
-            /* :no */ from t where y = :yes
+            select ':no', 'it''s :no', "col:no", ':path\', e'\':no', x::int,
+                   /* outer /* inner */ :no */ :yes --:no
         """.trimIndent()
-        val r = render(sql, Dialect.POSTGRESQL, "yes" to 1)
-        assertEquals(setOf("yes"), NamedSql(sql).names)
-        assertEquals(1, r.arguments.size)
-        assertEquals(sql.replace(":yes", "\$1"), r.sql)
+        assertEquals(sql.replace(":yes", "\$1"), render(sql, Dialect.POSTGRESQL, "yes" to 1).sql)
+    }
+
+    @Test
+    fun `PostgreSQL matches dollar quote tags and allows dollar signs inside identifiers`() {
+        val sql = "select \$\$:no\$\$, \$body\$\$x\$:no\$x\$\$body\$, col\$tag\$, :yes"
+        assertEquals(sql.replace(":yes", "\$1"), render(sql, Dialect.POSTGRESQL, "yes" to 1).sql)
+    }
+
+    @Test
+    fun `MySQL and MariaDB distinguish line comments from subtraction`() {
+        val sql = """
+            select 'it\'s :no', `col:no`, 3--:amount # :no
+            from t -- :no
+            where id = :id
+        """.trimIndent()
+        for (dialect in listOf(Dialect.MYSQL, Dialect.MARIADB)) {
+            val query = render(sql, dialect, "amount" to 2, "id" to 5)
+            assertEquals(sql.replace(":amount", "?").replace(":id", "?"), query.sql)
+            assertEquals(listOf(2, 5), query.arguments.map { (it as Binding.Value).value })
+        }
     }
 
     @Test

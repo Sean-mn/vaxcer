@@ -39,7 +39,7 @@ import kotlin.reflect.KClass
 public class DatabaseClient(private val database: Database) {
     public val dialect: Dialect get() = database.dialect
 
-    public fun sql(sql: String): Query = Query(this, NamedSql(sql))
+    public fun sql(sql: String): Query = Query(this, NamedSql(sql, dialect))
 
     /**
      * Runs all queries in [block] in one transaction. On failure, rolls back and rethrows the exception.
@@ -155,7 +155,7 @@ public class Query internal constructor(
     }
 
     private fun statement(connection: Connection): Statement {
-        val rendered = named.render(client.dialect, bindings)
+        val rendered = named.render(bindings)
         val statement = connection.createStatement(rendered.sql)
         rendered.arguments.forEachIndexed { index, binding ->
             when (binding) {

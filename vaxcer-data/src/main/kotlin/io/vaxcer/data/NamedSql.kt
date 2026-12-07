@@ -1,16 +1,11 @@
 package io.vaxcer.data
 
-/**
- * SQL with `:name` parameters. Parsing preserves string literals, quoted identifiers, comments, and PostgreSQL `::` casts.
- */
-internal class NamedSql(val sql: String) {
-    sealed interface Part {
-        data class Text(val text: String) : Part
-        data class Param(val name: String) : Part
-    }
+/** SQL with named parameters and the lexical rules of the selected database. */
+internal class NamedSql(val sql: String, private val dialect: Dialect) {
+    private data class Parameter(val name: String, val start: Int, val end: Int)
 
-    val parts: List<Part> = parse(sql)
-    val names: Set<String> = parts.filterIsInstance<Part.Param>().mapTo(LinkedHashSet()) { it.name }
+    private val parameters = parse()
+    private val names = parameters.mapTo(LinkedHashSet()) { it.name }
 
     sealed interface Binding {
         class Value(value: Any) : Binding {
@@ -23,36 +18,33 @@ internal class NamedSql(val sql: String) {
     class Rendered(val sql: String, val arguments: List<Binding>)
 
     /** Expands collection values into separate placeholders. */
-    fun render(dialect: Dialect, bindings: Map<String, Binding>): Rendered {
+    fun render(bindings: Map<String, Binding>): Rendered {
         val missing = names - bindings.keys
         require(missing.isEmpty()) { "Unbound SQL parameters: ${missing.joinToString { ":$it" }} ($sql)" }
         val unknown = bindings.keys - names
         require(unknown.isEmpty()) { "Bindings have no matching SQL parameters: ${unknown.joinToString { ":$it" }} ($sql)" }
 
-        val out = StringBuilder(sql.length + 16)
+        val out = StringBuilder(sql.length)
         val arguments = ArrayList<Binding>()
         val assigned = HashMap<String, String>()
-        for (part in parts) {
-            when (part) {
-                is Part.Text -> out.append(part.text)
-                is Part.Param -> {
-                    if (dialect.reusesPlaceholders) assigned[part.name]?.let { out.append(it); continue }
-                    val placeholders = expand(bindings.getValue(part.name)).joinToString(", ") { binding ->
-                        arguments += binding
-                        dialect.placeholder(arguments.size - 1)
-                    }
-                    assigned[part.name] = placeholders
-                    out.append(placeholders)
-                }
+        var offset = 0
+        for ((name, start, end) in parameters) {
+            out.append(sql, offset, start)
+            val placeholders = assigned[name] ?: expand(bindings.getValue(name)).joinToString(", ") { binding ->
+                arguments += binding
+                dialect.placeholder(arguments.lastIndex)
             }
+            if (dialect.reusesPlaceholders) assigned[name] = placeholders
+            out.append(placeholders)
+            offset = end
         }
+        out.append(sql, offset, sql.length)
         return Rendered(out.toString(), arguments)
     }
 
     private fun expand(binding: Binding): List<Binding> {
         if (binding !is Binding.Value) return listOf(binding)
-        val value = binding.value
-        val items: Collection<*> = when (value) {
+        val items: Collection<*> = when (val value = binding.value) {
             is Collection<*> -> value
             is Array<*> -> value.asList()
             else -> return listOf(binding)
@@ -61,49 +53,86 @@ internal class NamedSql(val sql: String) {
         return items.map { Binding.Value(requireNotNull(it) { "Cannot bind a collection that contains null" }) }
     }
 
-    private companion object {
-        fun parse(sql: String): List<Part> {
-            val parts = ArrayList<Part>()
-            val text = StringBuilder()
-            var i = 0
-            fun skipQuoted(quote: Char) {
-                text.append(sql[i++])
-                while (i < sql.length) {
-                    val c = sql[i]
-                    text.append(c)
-                    i++
-                    if (c == quote) {
-                        if (i < sql.length && sql[i] == quote) { text.append(sql[i++]); continue } // Doubled quote escape.
-                        return
-                    }
-                    if (c == '\\' && quote != '`' && i < sql.length) text.append(sql[i++]) // MySQL backslash escape.
+    private fun parse(): List<Parameter> = buildList {
+        val postgres = dialect == Dialect.POSTGRESQL
+        var i = 0
+        while (i < sql.length) {
+            val c = sql[i]
+            val next = sql.getOrNull(i + 1)
+            i = when {
+                c == '\'' || c == '"' -> quotedEnd(i, backslashEscapes = !postgres)
+                c == '`' && !postgres -> quotedEnd(i, backslashEscapes = false)
+                postgres && (c == 'E' || c == 'e') && next == '\'' -> quotedEnd(i + 1, backslashEscapes = true)
+                postgres && c == '$' -> dollarQuotedEnd(i)
+                postgres && isIdentifierStart(c) -> {
+                    // A dollar sign or an E at the end of an identifier cannot start a string.
+                    var end = i + 1
+                    while (end < sql.length && (isIdentifierPart(sql[end]) || sql[end] == '$')) end++
+                    end
                 }
-            }
-            while (i < sql.length) {
-                val c = sql[i]
-                when {
-                    c == '\'' || c == '"' || c == '`' -> skipQuoted(c)
-                    c == '-' && sql.startsWith("--", i) -> {
-                        val end = sql.indexOf('\n', i).let { if (it < 0) sql.length else it }
-                        text.append(sql, i, end); i = end
-                    }
-                    c == '/' && sql.startsWith("/*", i) -> {
-                        val end = sql.indexOf("*/", i + 2).let { if (it < 0) sql.length else it + 2 }
-                        text.append(sql, i, end); i = end
-                    }
-                    c == ':' && sql.startsWith("::", i) -> { text.append("::"); i += 2 }
-                    c == ':' && i + 1 < sql.length && (sql[i + 1].isLetter() || sql[i + 1] == '_') -> {
-                        var end = i + 1
-                        while (end < sql.length && (sql[end].isLetterOrDigit() || sql[end] == '_')) end++
-                        if (text.isNotEmpty()) { parts += Part.Text(text.toString()); text.clear() }
-                        parts += Part.Param(sql.substring(i + 1, end))
-                        i = end
-                    }
-                    else -> { text.append(c); i++ }
+                (c == '-' && next == '-' && (postgres || isCommentSpace(sql.getOrNull(i + 2)))) ||
+                    (c == '#' && !postgres) -> {
+                    var end = i + 1
+                    while (end < sql.length && sql[end] != '\n' && !(postgres && sql[end] == '\r')) end++
+                    end
                 }
+                c == '/' && next == '*' -> blockCommentEnd(i, nested = postgres)
+                c == ':' && next == ':' -> i + 2
+                c == ':' && next != null && (next.isLetter() || next == '_') -> {
+                    var end = i + 2
+                    while (end < sql.length && (sql[end].isLetterOrDigit() || sql[end] == '_')) end++
+                    add(Parameter(sql.substring(i + 1, end), i, end))
+                    end
+                }
+                else -> i + 1
             }
-            if (text.isNotEmpty()) parts += Part.Text(text.toString())
-            return parts
         }
     }
+
+    private fun quotedEnd(start: Int, backslashEscapes: Boolean): Int {
+        val quote = sql[start]
+        var i = start + 1
+        while (i < sql.length) {
+            when (sql[i++]) {
+                quote -> if (sql.getOrNull(i) == quote) i++ else return i
+                '\\' -> if (backslashEscapes && i < sql.length) i++
+            }
+        }
+        return i
+    }
+
+    private fun dollarQuotedEnd(start: Int): Int {
+        var end = start + 1
+        if (end < sql.length && isIdentifierStart(sql[end])) {
+            end++
+            while (end < sql.length && isIdentifierPart(sql[end])) end++
+        }
+        if (sql.getOrNull(end) != '$') return start + 1
+        val delimiter = sql.substring(start, end + 1)
+        val close = sql.indexOf(delimiter, end + 1)
+        return if (close < 0) sql.length else close + delimiter.length
+    }
+
+    private fun blockCommentEnd(start: Int, nested: Boolean): Int {
+        var depth = 1
+        var i = start + 2
+        while (i < sql.length && depth > 0) {
+            when {
+                sql.startsWith("*/", i) -> {
+                    depth--
+                    i += 2
+                }
+                nested && sql.startsWith("/*", i) -> {
+                    depth++
+                    i += 2
+                }
+                else -> i++
+            }
+        }
+        return i
+    }
+
+    private fun isIdentifierStart(c: Char): Boolean = c in 'A'..'Z' || c in 'a'..'z' || c == '_' || c.code >= 128
+    private fun isIdentifierPart(c: Char): Boolean = isIdentifierStart(c) || c in '0'..'9'
+    private fun isCommentSpace(c: Char?): Boolean = c == null || c <= ' ' || c == '\u007f'
 }
