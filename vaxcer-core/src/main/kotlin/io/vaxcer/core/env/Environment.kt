@@ -17,7 +17,7 @@ public class Environment internal constructor(
     public val activeProfiles: List<String>,
     private val environmentVariables: Map<String, String>,
 ) {
-    internal class Entry(val key: String, val value: String, val source: String, val order: Int)
+    internal class Entry(val key: String, val value: String, val order: Int)
 
     private val entries = LinkedHashMap<String, Entry>()
 
@@ -30,7 +30,7 @@ public class Environment internal constructor(
                 if (canonical in entries || canonical in replacedLists) continue
                 val roots = PropertyKeys.listRoots(key)
                 if (roots.any { it in replacedLists || it in entries }) continue
-                entries[canonical] = Entry(key, value, source.name, entries.size)
+                entries[canonical] = Entry(key, value, entries.size)
                 definedLists += roots
             }
             replacedLists += definedLists
@@ -82,8 +82,6 @@ public class Environment internal constructor(
     internal fun node(key: String): PropertyNode? = if (key.isEmpty()) root else root.find(PropertyKeys.segments(key))
 
     private fun raw(key: String): Entry? = entries[PropertyKeys.canonical(key)]
-
-    internal fun sourceOf(key: String): String? = raw(key)?.source
 
     private fun resolvePlaceholders(text: String, owner: String?, resolving: MutableSet<String> = HashSet()): String {
         if (!text.contains("\${")) return text
