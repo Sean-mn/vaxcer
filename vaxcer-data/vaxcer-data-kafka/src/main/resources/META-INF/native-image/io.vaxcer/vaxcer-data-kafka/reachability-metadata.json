@@ -1,0 +1,10 @@
+{
+  "reflection": [
+    {
+      "type": "io.vaxcer.data.kafka.KafkaProperties",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    }
+  ]
+}
