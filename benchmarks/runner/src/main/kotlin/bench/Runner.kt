@@ -25,7 +25,7 @@ private val SCENARIOS = listOf(
 )
 
 /**
- * 인자: `--duration 10 --warmup 5 --threads 4 --targets vaxcer,ktor --out docs/reference/benchmarks.md`
+ * Arguments: `--duration 10 --warmup 5 --threads 4 --targets vaxcer,ktor --out docs/reference/benchmarks.md`
  */
 fun main(args: Array<String>) {
     val options = args.toList().chunked(2).associate { (k, v) -> k.removePrefix("--") to v }
@@ -43,7 +43,7 @@ fun main(args: Array<String>) {
         for (target in targets) {
             val port = ServerSocket(0).use { it.localPort }
             val script = File("benchmarks/${target.app}/build/install/${target.app}/bin/${target.app}")
-            require(script.exists()) { "$script 이 없습니다. ./gradlew :benchmarks:runner:bench 로 실행하세요" }
+            require(script.exists()) { "Missing $script. Run ./gradlew :benchmarks:runner:bench" }
             val began = System.nanoTime()
             val process = ProcessBuilder(script.absolutePath)
                 .apply {
@@ -57,7 +57,7 @@ fun main(args: Array<String>) {
             try {
                 waitUntilUp(port)
                 startup[target.name] = (System.nanoTime() - began) / 1_000_000
-                println("== ${target.name} (port $port, 기동 ${startup[target.name]}ms)")
+                println("== ${target.name} (port $port, startup ${startup[target.name]} ms)")
                 for (scenario in SCENARIOS) {
                     load.run("127.0.0.1", port, scenario.path, scenario.connections, warmup)
                     val cpuBefore = cpuSeconds(process.pid())
@@ -67,7 +67,7 @@ fun main(args: Array<String>) {
                     println(String.format(Locale.ROOT, "  %-22s %10.0f req/s  p50 %6.2fms  p99 %7.2fms  p99.9 %7.2fms  cpu %5.1fus/req  errors %d",
                         scenario.name, result.rps, result.latency.percentile(0.5), result.latency.percentile(0.99),
                         result.latency.percentile(0.999), cpuPerRequest, result.errors))
-                    result.errorCauses.forEach { (cause, n) -> println("      오류 ${n}건: $cause") }
+                    result.errorCauses.forEach { (cause, n) -> println("      ${n} errors: $cause") }
                 }
                 memory[target.name] = rssKb(process.pid())
             } finally {
@@ -78,7 +78,7 @@ fun main(args: Array<String>) {
     }
     out.parentFile?.mkdirs()
     out.writeText(report(rows, startup, memory, duration, warmup, threads))
-    println("결과: ${out.path}")
+    println("Results: ${out.path}")
 }
 
 private fun waitUntilUp(port: Int) {
@@ -92,10 +92,10 @@ private fun waitUntilUp(port: Int) {
         }
         Thread.sleep(50)
     }
-    error("서버가 60초 안에 뜨지 않았습니다 (port $port)")
+    error("Server on port $port did not start within 60 seconds")
 }
 
-/** 프로세스가 지금까지 쓴 CPU 시간 (user + sys), 초. `ps -o time=` 형식: [[dd-]hh:]mm:ss.ss */
+/** CPU time used by the process in seconds (user + system). The format of `ps -o time=` is [[dd-]hh:]mm:ss.ss. */
 private fun cpuSeconds(pid: Long): Double {
     val text = ProcessBuilder("ps", "-o", "time=", "-p", pid.toString()).start().inputStream.bufferedReader().readText().trim()
     val (days, rest) = if ("-" in text) text.substringBefore("-").toDouble() to text.substringAfter("-") else 0.0 to text
@@ -113,24 +113,24 @@ private fun report(rows: List<Row>, startup: Map<String, Long>, memory: Map<Stri
     val cores = Runtime.getRuntime().availableProcessors()
     val sb = StringBuilder()
     sb.appendLine("---")
-    sb.appendLine("description: vaxcer, Ktor, Spring WebFlux 처리량과 서버 CPU 비교")
+    sb.appendLine("description: Throughput and server CPU usage for Vaxcer, Ktor, and Spring WebFlux")
     sb.appendLine("---")
     sb.appendLine()
-    sb.appendLine("# 벤치마크")
+    sb.appendLine("# Benchmarks")
     sb.appendLine()
-    sb.appendLine("`./gradlew :benchmarks:runner:bench` 로 다시 만들 수 있습니다. 측정일 ${LocalDate.now()}.")
+    sb.appendLine("Run `./gradlew :benchmarks:runner:bench` to reproduce these results. Measurement date: ${LocalDate.now()}.")
     sb.appendLine()
-    sb.appendLine("- 환경: $cpu ($cores 코어), ${System.getProperty("os.name")} ${System.getProperty("os.version")}, JDK ${System.getProperty("java.version")}")
-    sb.appendLine("- 서버 JVM: `-Xms1g -Xmx1g`, 나머지는 각 프레임워크 기본값. 부하 생성기와 서버가 같은 머신에서 돕니다 (CPU 를 나눠 씁니다)")
-    sb.appendLine("- 부하: 자체 Netty 클라이언트 ($threads 스레드), keep-alive 연결마다 응답을 받으면 다음 요청 (closed-loop), 워밍업 ${warmup}s 후 ${duration}s 측정")
-    sb.appendLine("- 각 앱은 그 프레임워크의 관용적인 방식으로 작성: vaxcer 와 WebFlux 는 어노테이션 컨트롤러, Ktor 는 라우팅 DSL. JSON 은 모두 Jackson")
-    sb.appendLine("- Ktor 의 JSON 시나리오는 `ContentNegotiation` + Jackson 조합으로 측정했습니다. Ktor 에서 관용적인 kotlinx.serialization 을 쓰면 결과가 다를 수 있고, 차이의 원인은 조사하지 않았습니다")
-    sb.appendLine("- 서버 CPU / 요청: 측정 구간 동안 서버 프로세스가 쓴 CPU 시간(user+sys, GC 포함)을 처리한 요청 수로 나눈 값. 같은 머신에서는 req/s 가 부하 생성기에 막히기 쉬우므로 이 값이 서버 효율을 더 잘 보여줍니다")
+    sb.appendLine("- Environment: $cpu ($cores cores), ${System.getProperty("os.name")} ${System.getProperty("os.version")}, JDK ${System.getProperty("java.version")}")
+    sb.appendLine("- Server JVM: `-Xms1g -Xmx1g` with each framework's defaults. The load generator and server share the same CPUs.")
+    sb.appendLine("- Load: a Netty client ($threads threads) sends the next request on each keep-alive connection after receiving the response. Warm-up: ${warmup}s. Measurement: ${duration}s.")
+    sb.appendLine("- Vaxcer and WebFlux use annotated controllers. Ktor uses its routing DSL. All three use Jackson for JSON.")
+    sb.appendLine("- The Ktor JSON benchmark uses `ContentNegotiation` with Jackson. Results may differ with kotlinx.serialization.")
+    sb.appendLine("- Server CPU per request is user and system CPU time, including GC, divided by completed requests. The load generator shares the machine and can limit throughput.")
     sb.appendLine()
     for (scenario in SCENARIOS) {
-        sb.appendLine("## ${scenario.name} (`GET ${scenario.path}`, 연결 ${scenario.connections})")
+        sb.appendLine("## ${scenario.name} (`GET ${scenario.path}`, ${scenario.connections} connections)")
         sb.appendLine()
-        sb.appendLine("| 프레임워크 | req/s | p50 | p99 | p99.9 | 서버 CPU / 요청 | 오류 |")
+        sb.appendLine("| Framework | req/s | p50 | p99 | p99.9 | Server CPU per request | Errors |")
         sb.appendLine("|---|---:|---:|---:|---:|---:|---:|")
         for (row in rows.filter { it.scenario == scenario }) {
             val r = row.result
@@ -139,14 +139,14 @@ private fun report(rows: List<Row>, startup: Map<String, Long>, memory: Map<Stri
         }
         sb.appendLine()
     }
-    sb.appendLine("## 기동 시간과 메모리")
+    sb.appendLine("## Startup time and memory")
     sb.appendLine()
-    sb.appendLine("| 프레임워크 | 첫 응답까지 | 측정 후 RSS |")
+    sb.appendLine("| Framework | Time to first response | RSS after measurement |")
     sb.appendLine("|---|---:|---:|")
     for (name in startup.keys) {
         sb.appendLine("| $name | ${startup[name]} ms | ${(memory[name] ?: 0) / 1024} MB |")
     }
     sb.appendLine()
-    sb.appendLine("기동 시간은 프로세스 시작부터 첫 200 응답까지(JVM 기동 포함)입니다.")
+    sb.appendLine("Startup time runs from process launch to the first HTTP 200 response and includes JVM startup.")
     return sb.toString()
 }

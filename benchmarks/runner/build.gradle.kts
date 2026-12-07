@@ -6,7 +6,7 @@ dependencies {
 }
 application { mainClass.set("bench.RunnerKt") }
 
-// ./gradlew :benchmarks:runner:bench  (세 앱을 설치한 뒤 차례로 측정한다)
+// ./gradlew :benchmarks:runner:bench installs the three apps and benchmarks them in sequence.
 tasks.register<JavaExec>("bench") {
     dependsOn(":benchmarks:vaxcer-app:installDist", ":benchmarks:ktor-app:installDist", ":benchmarks:webflux-app:installDist")
     classpath = sourceSets["main"].runtimeClasspath
