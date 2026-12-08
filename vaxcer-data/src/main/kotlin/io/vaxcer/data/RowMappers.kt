@@ -15,7 +15,7 @@ internal object RowMappers {
         String::class, Int::class, Long::class, Short::class, Byte::class, Double::class, Float::class, Boolean::class,
         java.math.BigDecimal::class, java.math.BigInteger::class, java.util.UUID::class, ByteArray::class,
         java.time.LocalDate::class, java.time.LocalDateTime::class, java.time.LocalTime::class,
-        java.time.Instant::class, java.time.OffsetDateTime::class, java.time.ZonedDateTime::class,
+        java.time.Instant::class, java.time.OffsetDateTime::class, java.time.ZonedDateTime::class, SqlJson::class,
     )
 
     private val cache = java.util.concurrent.ConcurrentHashMap<KClass<*>, RowMapper<*>>()
@@ -23,7 +23,7 @@ internal object RowMappers {
     @Suppress("UNCHECKED_CAST")
     fun <T : Any> forType(type: KClass<T>): RowMapper<T> = cache.computeIfAbsent(type) { create(it) } as RowMapper<T>
 
-    private fun <T : Any> create(type: KClass<T>): RowMapper<T> {
+    fun <T : Any> create(type: KClass<T>, json: Map<String, JsonColumns.Codec> = emptyMap()): RowMapper<T> {
         if (type in SIMPLE || type.java.isEnum) {
             return RowMapper { row -> row.getOrNull(0, type) ?: throw IllegalStateException("The first column is NULL") }
         }
@@ -47,7 +47,9 @@ internal object RowMappers {
                         )
                     }
                 }
-                val value = row.getOrNull(name, classifier)
+                val codec = json[name]
+                val value = if (codec == null) row.getOrNull(name, classifier)
+                else row.getOrNull<SqlJson>(name)?.let { codec.decode(it.text) }
                 if (value == null && !parameter.type.isMarkedNullable) {
                     if (parameter.isOptional) continue
                     throw IllegalStateException("The column for non-nullable parameter ${type.simpleName}.$name is NULL")

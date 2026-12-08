@@ -35,6 +35,15 @@ class NamedSqlTest {
     }
 
     @Test
+    fun `an array bound to one table column stays a single driver value`() {
+        val tags = arrayOf("first", "second")
+        val binding = Binding.Value(tags, expandCollections = false)
+        val result = NamedSql("INSERT INTO books (tags) VALUES (:tags)", Dialect.POSTGRESQL).render(mapOf("tags" to binding))
+        assertEquals("INSERT INTO books (tags) VALUES (\$1)", result.sql)
+        assertEquals(listOf(binding), result.arguments)
+    }
+
+    @Test
     fun `PostgreSQL keeps literals casts and nested comments intact`() {
         val sql = """
             select ':no', 'it''s :no', "col:no", ':path\', e'\':no', x::int,

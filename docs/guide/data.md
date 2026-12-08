@@ -4,7 +4,7 @@ description: vaxcer-data 로 PostgreSQL, MySQL, MariaDB 에 R2DBC 로 접근
 
 # 데이터베이스
 
-`vaxcer-data`는 R2DBC 커넥션 풀과 SQL 클라이언트를 제공합니다. ORM 없이 SQL을 직접 작성합니다. SQL만 사용하는 앱에는 이 모듈과 DB 드라이버만 추가하면 됩니다.
+`vaxcer-data`는 R2DBC 커넥션 풀, SQL 클라이언트, 데이터 클래스 기반 CRUD를 제공합니다. 앱에는 이 모듈과 사용할 DB의 드라이버를 추가하세요.
 
 Redis만 사용하는 앱은 `vaxcer-data-redis`를 추가하면 됩니다. SQL 모듈이나 DB 드라이버를 추가할 필요가 없습니다. [Redis 연결과 연산](./redis)
 
@@ -33,7 +33,91 @@ max-size = 20
 
 `vaxcer.data.datasource.url`을 설정하면 `Database`(커넥션 풀)와 `DatabaseClient`가 Vaxel로 등록됩니다. 기본 설정에서는 애플리케이션이 시작할 때 DB 연결을 확인합니다. 시작 시 연결 확인을 끄려면 `vaxcer.data.datasource.fail-fast`를 `false`로 설정하세요. 풀의 크기와 대기 시간도 설정할 수 있습니다. [데이터베이스 설정 목록](/reference/configuration#data-datasource)
 
-## 조회
+## 데이터 클래스로 CRUD
+
+테이블 이름과 기본 키 프로퍼티를 `db.table()`에 전달하세요. 저장소에서 반환값을 한 번 보관하면 각 호출이 같은 매핑을 사용합니다. 다음 예제에서 `books.id`는 DB가 생성하는 기본 키입니다.
+
+```kotlin
+data class Book(val id: Long?, val displayName: String, val subtitle: String?)
+
+@Repository
+class BookRepository(db: DatabaseClient) {
+    private val books = db.table("books", Book::id)
+
+    suspend fun find(id: Long): Book? = books.findById(id)
+    suspend fun create(name: String): Long = books.insert(Book(null, name, null))
+    suspend fun update(book: Book): Long = books.update(book)
+    suspend fun delete(id: Long): Long = books.deleteById(id)
+    fun all(): Flow<Book> = books.findAll()
+    fun named(name: String): Flow<Book> = books.findBy(Book::displayName, name)
+
+    fun withoutSubtitle(size: Int, offset: Long): Flow<Book> = books.find {
+        where(Book::subtitle, null)
+        orderBy(Book::displayName)
+        limit(size, offset)
+    }
+
+    suspend fun rename(id: Long, name: String): Long =
+        books.updateById(id, Book::displayName, name)
+}
+```
+
+- 주 생성자의 프로퍼티 하나를 열 하나에 매핑합니다. 기본 열 이름은 `displayName` → `display_name`입니다. 기존 스키마의 이름이 다르면 `db.table("catalog.books", Book::id, columns = mapOf(Book::displayName to "title"))`처럼 지정하세요. 테이블 이름의 점은 스키마 등 이름의 구성 요소를 구분합니다.
+- `insert`는 ID 값이 있으면 그 값으로 삽입합니다. ID가 `null`이면 해당 열을 생략하고 드라이버가 반환한 생성 키를 사용합니다. 두 경우 모두 반환값은 ID입니다. 전달한 객체를 계속 쓸 때는 `book.copy(id = id)`처럼 반환값을 반영하세요.
+- `update`는 ID로 행을 찾아 키를 제외한 매핑 열을 모두 씁니다. `null` 값도 저장합니다. `update`와 `deleteById`는 드라이버가 보고한 영향받은 행 수를 반환합니다.
+- `updateById`는 지정한 열 하나만 수정합니다. `books.updateById(id, Book::subtitle, null)`처럼 값을 지울 수 있습니다.
+- `find`에서 여러 `where`는 `AND`로 연결됩니다. `null` 조건은 `IS NULL`이 됩니다. `orderBy`는 호출한 순서대로 적용합니다. 내림차순은 `SortOrder.DESC`로 지정하세요. `limit`은 정렬에 기본 키가 없으면 마지막에 추가해 같은 값 사이의 순서를 정합니다.
+- `findAll`과 `find`는 `Flow`를 반환합니다. 트랜잭션 안에서 읽으려면 블록 안에서 수집하세요. 복합 키 작업에는 직접 SQL이나 외부 ORM을 쓸 수 있습니다.
+
+테이블과 제약 조건은 앱이 사용하는 마이그레이션으로 만드세요. 네이티브 이미지를 빌드할 때 리플렉션으로만 접근하는 모델은 주 생성자와 프로퍼티의 리플렉션 메타데이터도 등록해야 합니다. [네이티브 이미지](./native-image)
+
+### 복합 조건과 집계
+
+다음 조회는 이름이 `Kotlin`으로 시작하거나 10권 이상 주문된 책을 찾습니다. 두 조건 모두 부제가 있는 책에만 적용됩니다.
+
+```kotlin
+data class OrderLine(val id: Long, val bookId: Long, val quantity: Int)
+
+val books = db.table("books", Book::id)
+val lines = db.table("order_lines", OrderLine::id)
+
+val eligible: TableWhere<Book>.() -> Unit = {
+    where(Book::subtitle, Comparison.NE, null)
+    anyOf {
+        like(Book::displayName, "Kotlin%")
+        whereIn(Book::id, lines, OrderLine::bookId) {
+            where(OrderLine::quantity, Comparison.GE, 10)
+        }
+    }
+}
+
+val total = books.count(eligible)
+val page = books.find {
+    eligible()
+    orderBy(Book::displayName)
+    limit(20)
+}.toList()
+```
+
+`allOf`, `anyOf`, `not`으로 조건을 중첩할 수 있습니다. 값 목록은 `whereIn(Book::id, ids)`로 전달하세요. 빈 목록은 어떤 행과도 일치하지 않습니다. 목록에 `null`이 있으면 SQL `NULL`인 행도 포함합니다. 서브쿼리는 같은 데이터베이스에서 실행합니다.
+
+### JSON 열
+
+`vaxcer-data`의 `SqlJson`은 직렬화된 JSON 문서 하나를 나타냅니다. 프로퍼티, SQL 파라미터, 결과 타입으로 사용할 수 있습니다. Kotlin `null`은 SQL `NULL`이고 `SqlJson("null")`은 JSON 리터럴입니다. 원문의 유효성은 DB의 JSON 열이 검사합니다.
+
+```kotlin
+data class Event(val id: Long?, val payload: SqlJson?)
+
+val events = db.table("events", Event::id)
+val id = events.insert(Event(null, SqlJson("""{"user":{"name":"Ada"}}""")))
+val matches = events.find { whereJsonText(Event::payload, listOf("user", "name"), "Ada") }.toList()
+val document = db.sql("select payload from events where id = :id")
+    .bind("id", id).mapTo<SqlJson>().one()
+```
+
+`whereJsonText`는 객체 키 경로에서 JSON 문자열을 비교합니다. 키와 검색값은 각각 바인딩됩니다. `listOf("a.b")`는 점을 포함하는 키 하나입니다. 숫자, JSON 리터럴 `null`, 누락된 키는 문자열과 일치하지 않습니다. 배열 인덱스나 DB 전용 JSON 연산자는 직접 SQL로 작성할 수 있습니다.
+
+## SQL로 조회
 
 ```kotlin
 data class User(val id: Long, val userName: String, val email: String?)

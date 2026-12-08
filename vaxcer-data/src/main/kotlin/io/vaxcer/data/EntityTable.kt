@@ -1,0 +1,201 @@
+package io.vaxcer.data
+
+import kotlinx.coroutines.flow.Flow
+import kotlin.reflect.KClass
+import kotlin.reflect.KProperty1
+import kotlin.reflect.full.memberProperties
+import kotlin.reflect.full.primaryConstructor
+import kotlin.reflect.jvm.isAccessible
+
+/** Single-table operations on the supplied client's connection and transaction. */
+public class EntityTable<T : Any, ID : Any> @JvmOverloads @PublishedApi internal constructor(
+    internal val client: DatabaseClient,
+    type: KClass<T>,
+    private val idType: KClass<ID>,
+    name: String,
+    private val id: KProperty1<T, ID?>,
+    columns: Map<out KProperty1<T, *>, String>,
+    json: JsonColumns<T> = JsonColumns(),
+) {
+    internal val mapping = TableMapping(client.dialect, name, type, id, columns, json.codecs)
+    /** Maps a custom SQL projection with constructor property names and this table's JSON codecs. */
+    public val rowMapper: RowMapper<T> = if (json.codecs.isEmpty()) RowMappers.forType(type)
+        else RowMappers.create(type, json.codecs.mapKeys { it.key.name })
+
+    public suspend fun findById(id: ID): T? =
+        client.sql(mapping.selectById).bindColumn("id", id, idType).map(rowMapper).oneOrNull()
+
+    /** Streams all rows in database order. Use an explicit ORDER BY when order matters. */
+    public fun findAll(): Flow<T> = client.sql(mapping.selectAll).map(rowMapper).flow()
+
+    public fun <V> findBy(property: KProperty1<T, V>, value: V): Flow<T> = find { where(property, value) }
+
+    public suspend fun count(filter: TableWhere<T>.() -> Unit = {}): Long {
+        val where = TableWhere(mapping, client.database).apply(filter)
+        val query = client.sql("SELECT COUNT(*) FROM ${mapping.tableSql}" + where.whereSql())
+        where.bindConditions(query::bindColumn)
+        return query.mapTo<Long>().one()
+    }
+
+    /** Streams rows that match all conditions in [configure]. */
+    public fun find(configure: TableSelect<T>.() -> Unit): Flow<T> {
+        val selection = TableSelect(mapping, client.database).apply(configure)
+        val query = client.sql(selection.sql())
+        selection.bind(query::bindColumn)
+        return query.map(rowMapper).flow()
+    }
+
+    /** Inserts one row. A null ID requests a database-generated key. Returns the key in either case. */
+    public suspend fun insert(entity: T): ID {
+        val key = id.get(entity)
+        val query = client.sql(if (key == null) mapping.insertGenerated else mapping.insertAssigned)
+        mapping.forEachValue(entity, query::bindColumn)
+        if (key == null) return query.executeReturningKey(mapping.idColumn, idType)
+        query.bindColumn("id", key, idType).execute()
+        return key
+    }
+
+    /** Writes all non-key constructor properties and returns the driver's affected row count. */
+    public suspend fun update(entity: T): Long {
+        val key = requireNotNull(id.get(entity)) { "Updating a row requires a non-null ID" }
+        val sql = requireNotNull(mapping.updateById) { "Updating a row requires at least one non-key column" }
+        val query = client.sql(sql).bindColumn("id", key, idType)
+        mapping.forEachValue(entity, query::bindColumn)
+        return query.execute()
+    }
+
+    public suspend fun deleteById(id: ID): Long =
+        client.sql(mapping.deleteById).bindColumn("id", id, idType).execute()
+
+    /** Updates one mapped property without reading or rewriting the other columns. */
+    public suspend fun <V> updateById(id: ID, property: KProperty1<T, V>, value: V): Long {
+        val column = mapping.column(property)
+        column.checkValue(value)
+        return client.sql(mapping.updateColumn(column))
+            .bindColumn("value", column.encode(value), column.storageType)
+            .bindColumn("id", id, idType)
+            .execute()
+    }
+}
+
+internal class TableMapping<T : Any>(
+    val dialect: Dialect,
+    table: String,
+    type: KClass<T>,
+    id: KProperty1<T, *>,
+    overrides: Map<out KProperty1<T, *>, String>,
+    json: Map<KProperty1<T, *>, JsonColumns.Codec> = emptyMap(),
+) {
+    internal class Column<T>(
+        val property: KProperty1<T, *>,
+        val type: KClass<*>,
+        val sql: String,
+        val parameter: String,
+        private val codec: JsonColumns.Codec?,
+    ) {
+        val storageType: KClass<*> = if (codec == null) type else SqlJson::class
+
+        fun requireComparableTo(other: Column<*>) {
+            require(storageType != SqlJson::class && other.storageType != SqlJson::class) {
+                "Use explicit SQL to compare JSON columns in joins or subqueries"
+            }
+            require(type == other.type) { "Columns ${property.name} and ${other.property.name} must have matching types" }
+        }
+
+        fun encode(value: Any?): Any? = if (value == null || codec == null) value else SqlJson(codec.encode(value))
+
+        fun checkValue(value: Any?) {
+            require(if (value == null) property.returnType.isMarkedNullable else type.isInstance(value)) {
+                "Invalid value for mapped property ${property.name}: expected ${property.returnType}"
+            }
+        }
+    }
+
+    val idColumn: String
+    val selectAll: String
+    val selectById: String
+    val insertGenerated: String
+    val insertAssigned: String
+    val updateById: String?
+    val deleteById: String
+    private val values: List<Column<T>>
+    private val byProperty: Map<KProperty1<T, *>, Column<T>>
+    val tableSql: String
+
+    init {
+        require(type.isData) { "Table mapping requires a data class: ${type.qualifiedName}" }
+        tableSql = table.split('.').joinToString(".") { quote(it, dialect) }
+        val properties = type.memberProperties.associateBy { it.name }
+        val columnNames = overrides.entries.associate { it.key.name to it.value }
+        val columns = requireNotNull(type.primaryConstructor).parameters.mapIndexed { index, parameter ->
+            val property = properties.getValue(requireNotNull(parameter.name))
+            property.isAccessible = true
+            val column = columnNames[property.name] ?: snakeCase(property.name)
+            val valueType = parameter.type.classifier as? KClass<*>
+                ?: throw IllegalArgumentException("Table property ${property.name} requires a concrete type")
+            Column(property, valueType, quote(column, dialect), if (property == id) "id" else "p$index", json[property])
+        }
+        require(overrides.keys.all { key -> columns.any { it.property == key } }) {
+            "Column overrides must refer to mapped constructor properties of ${type.simpleName}"
+        }
+        require(columns.distinctBy { if (dialect == Dialect.POSTGRESQL) it.sql else it.sql.lowercase() }.size == columns.size) {
+            "Duplicate mapped column in $table"
+        }
+        require(columns.distinctBy { Row.canonical(it.property.name) }.size == columns.size) {
+            "Ambiguous result column names in ${type.simpleName}"
+        }
+        idColumn = requireNotNull(columns.find { it.property == id }) {
+            "The ID must be a constructor property of ${type.simpleName}"
+        }.sql
+        byProperty = columns.associateBy { it.property }
+        require(json.keys.all { it in byProperty }) { "JSON codecs must refer to mapped constructor properties" }
+        require(byProperty.getValue(id).storageType != SqlJson::class) { "A JSON property cannot be the table ID" }
+        values = columns.filter { it.property != id }
+        val projection = columns.joinToString { "${it.sql} AS ${quote(it.property.name, dialect)}" }
+        val where = "WHERE $idColumn = :id"
+        selectAll = "SELECT $projection FROM $tableSql"
+        selectById = "$selectAll $where"
+        deleteById = "DELETE FROM $tableSql $where"
+        updateById = if (values.isEmpty()) null else {
+            val assignments = values.joinToString { "${it.sql} = :${it.parameter}" }
+            "UPDATE $tableSql SET $assignments $where"
+        }
+        fun insert(fields: List<Column<T>>): String {
+            val names = fields.joinToString { it.sql }
+            val parameters = fields.joinToString { ":${it.parameter}" }
+            return "INSERT INTO $tableSql ($names) VALUES ($parameters)"
+        }
+        insertAssigned = insert(columns)
+        insertGenerated = when {
+            values.isNotEmpty() -> insert(values)
+            dialect == Dialect.POSTGRESQL -> "INSERT INTO $tableSql DEFAULT VALUES"
+            else -> "INSERT INTO $tableSql () VALUES ()"
+        }
+    }
+
+    fun forEachValue(entity: T, bind: (String, Any?, KClass<*>) -> Unit) {
+        for (column in values) bind(column.parameter, column.encode(column.property.get(entity)), column.storageType)
+    }
+
+    fun column(property: KProperty1<T, *>): Column<T> =
+        requireNotNull(byProperty[property]) { "Property '${property.name}' is not a mapped constructor property" }
+
+    fun updateColumn(column: Column<T>): String {
+        require(column.sql != idColumn) { "Updating the ID column is not supported" }
+        return "UPDATE $tableSql SET ${column.sql} = :value WHERE $idColumn = :id"
+    }
+
+    private companion object {
+        val acronymBoundary = Regex("([A-Z])([A-Z][a-z])")
+        val wordBoundary = Regex("([a-z0-9])([A-Z])")
+
+        fun snakeCase(name: String): String =
+            name.replace(acronymBoundary, "$1_$2").replace(wordBoundary, "$1_$2").lowercase()
+
+        fun quote(name: String, dialect: Dialect): String {
+            require(name.isNotBlank() && '\u0000' !in name) { "SQL identifiers must be nonblank and must not contain NUL" }
+            val delimiter = if (dialect == Dialect.POSTGRESQL) '"' else '`'
+            return delimiter + name.replace(delimiter.toString(), "$delimiter$delimiter") + delimiter
+        }
+    }
+}

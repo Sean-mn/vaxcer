@@ -29,13 +29,16 @@ public class Row internal constructor(
     public fun <T : Any> getOrNull(column: String, type: KClass<T>): T? {
         val name = columns[canonical(column)]
             ?: throw IllegalArgumentException("No result column named '$column'. Available columns: ${columns.values.joinToString()}")
-        return convert(row.get(name), type, column)
+        return if (type == SqlJson::class) convert(row.get(name, String::class.java)?.let(::SqlJson), type, column)
+        else convert(row.get(name), type, column)
     }
 
     public fun <T : Any> get(column: String, type: KClass<T>): T =
         getOrNull(column, type) ?: throw IllegalStateException("Column '$column' is NULL")
 
-    public fun <T : Any> getOrNull(index: Int, type: KClass<T>): T? = convert(row.get(index), type, "#$index")
+    public fun <T : Any> getOrNull(index: Int, type: KClass<T>): T? =
+        if (type == SqlJson::class) convert(row.get(index, String::class.java)?.let(::SqlJson), type, "#$index")
+        else convert(row.get(index), type, "#$index")
 
     public inline fun <reified T : Any> get(column: String): T = get(column, T::class)
     public inline fun <reified T : Any> getOrNull(column: String): T? = getOrNull(column, T::class)

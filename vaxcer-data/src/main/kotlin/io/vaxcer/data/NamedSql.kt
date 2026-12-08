@@ -8,7 +8,7 @@ internal class NamedSql(val sql: String, private val dialect: Dialect) {
     private val names = parameters.mapTo(LinkedHashSet()) { it.name }
 
     sealed interface Binding {
-        class Value(value: Any) : Binding {
+        class Value(value: Any, val expandCollections: Boolean = true) : Binding {
             val value: Any = if (value is Enum<*>) value.name else value
         }
 
@@ -31,8 +31,7 @@ internal class NamedSql(val sql: String, private val dialect: Dialect) {
         for ((name, start, end) in parameters) {
             out.append(sql, offset, start)
             val placeholders = assigned[name] ?: expand(bindings.getValue(name)).joinToString(", ") { binding ->
-                arguments += binding
-                dialect.placeholder(arguments.lastIndex)
+                appendArgument(binding, arguments)
             }
             if (dialect.reusesPlaceholders) assigned[name] = placeholders
             out.append(placeholders)
@@ -42,8 +41,22 @@ internal class NamedSql(val sql: String, private val dialect: Dialect) {
         return Rendered(out.toString(), arguments)
     }
 
+    private fun appendArgument(binding: Binding, arguments: MutableList<Binding>): String {
+        val marker = dialect.placeholder(arguments.size)
+        when {
+            binding is Binding.Value && binding.value is SqlJson -> arguments += Binding.Value(binding.value.text)
+            binding is Binding.Null && binding.type == SqlJson::class.java -> arguments += Binding.Null(String::class.java)
+            else -> {
+                arguments += binding
+                return marker
+            }
+        }
+        // PostgreSQL receives JSON text as VARCHAR and needs a cast to parse it as a document.
+        return if (dialect == Dialect.POSTGRESQL) "CAST($marker AS json)" else marker
+    }
+
     private fun expand(binding: Binding): List<Binding> {
-        if (binding !is Binding.Value) return listOf(binding)
+        if (binding !is Binding.Value || !binding.expandCollections) return listOf(binding)
         val items: Collection<*> = when (val value = binding.value) {
             is Collection<*> -> value
             is Array<*> -> value.asList()

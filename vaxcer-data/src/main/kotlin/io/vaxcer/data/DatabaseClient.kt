@@ -23,6 +23,7 @@ import kotlinx.coroutines.withContext
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlin.reflect.KClass
+import kotlin.reflect.KProperty1
 
 /**
  * Executes SQL with suspending operations that leave the event loop free.
@@ -40,6 +41,21 @@ public class DatabaseClient(public val database: Database) {
     public val dialect: Dialect get() = database.dialect
 
     public fun sql(sql: String): Query = Query(this, NamedSql(sql, dialect))
+
+    /** Maps a data class to a table for single-key CRUD. Column overrides use references to constructor properties. */
+    public inline fun <reified T : Any, reified ID : Any> table(
+        name: String,
+        id: KProperty1<T, ID?>,
+        columns: Map<out KProperty1<T, *>, String> = emptyMap(),
+    ): EntityTable<T, ID> = EntityTable(this, T::class, ID::class, name, id, columns)
+
+    /** Maps typed JSON properties with application-supplied codecs. */
+    public inline fun <reified T : Any, reified ID : Any> table(
+        name: String,
+        id: KProperty1<T, ID?>,
+        columns: Map<out KProperty1<T, *>, String> = emptyMap(),
+        configure: JsonColumns<T>.() -> Unit,
+    ): EntityTable<T, ID> = EntityTable(this, T::class, ID::class, name, id, columns, JsonColumns<T>().apply(configure))
 
     /** Returns the connection bound to this database in the current coroutine, if any. */
     public suspend fun currentTransactionConnection(): Connection? =
@@ -123,6 +139,12 @@ public class Query internal constructor(
     /** Binds a value. Collections expand into placeholders for `IN (:ids)`. Enums bind by name. */
     public fun bind(name: String, value: Any): Query = apply {
         bindings[name] = NamedSql.Binding.Value(value)
+    }
+
+    /** Binds one column value, including a driver-supported SQL array. */
+    internal fun bindColumn(name: String, value: Any?, type: KClass<*>): Query = apply {
+        if (value == null) bindNull(name, type)
+        else bindings[name] = NamedSql.Binding.Value(value, expandCollections = false)
     }
 
     /** Binds SQL NULL with the [type] the driver needs. */
