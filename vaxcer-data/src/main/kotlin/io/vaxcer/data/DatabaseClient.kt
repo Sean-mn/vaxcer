@@ -36,10 +36,23 @@ import kotlin.reflect.KClass
  * }
  * ```
  */
-public class DatabaseClient(private val database: Database) {
+public class DatabaseClient(public val database: Database) {
     public val dialect: Dialect get() = database.dialect
 
     public fun sql(sql: String): Query = Query(this, NamedSql(sql, dialect))
+
+    /** Returns the connection bound to this database in the current coroutine, if any. */
+    public suspend fun currentTransactionConnection(): Connection? =
+        currentCoroutineContext()[TransactionContext]?.connections?.get(database)
+
+    /** Binds an already active transaction. Its owner must commit, roll back, and release [connection]. */
+    public suspend fun <T> withTransactionConnection(connection: Connection, block: suspend CoroutineScope.() -> T): T {
+        val connections = currentCoroutineContext()[TransactionContext]?.connections.orEmpty()
+        val current = connections[database]
+        if (current === connection) return coroutineScope(block)
+        check(current == null) { "A different transaction is already active for this database" }
+        return withContext(TransactionContext(connections + (database to connection)), block)
+    }
 
     /**
      * Runs all queries in [block] in one transaction. On failure, rolls back and rethrows the exception.
@@ -52,13 +65,12 @@ public class DatabaseClient(private val database: Database) {
         readOnly: Boolean = false,
         block: suspend CoroutineScope.() -> T,
     ): T {
-        val connections = currentCoroutineContext()[TransactionContext]?.connections.orEmpty()
-        if (database in connections) return coroutineScope(block)
+        if (currentTransactionConnection() != null) return coroutineScope(block)
 
         val connection = database.connectionFactory.create().awaitSingle()
         try {
             connection.beginTransaction(definition(isolation, readOnly)).awaitFirstOrNull()
-            val result = withContext(TransactionContext(connections + (database to connection)), block)
+            val result = withTransactionConnection(connection, block)
             connection.commitTransaction().awaitFirstOrNull()
             return result
         } catch (e: Throwable) {
@@ -71,9 +83,13 @@ public class DatabaseClient(private val database: Database) {
         }
     }
 
-    /** Uses the current transaction's connection or borrows one from the pool for the duration of the block. */
-    internal suspend fun <T> withConnection(block: suspend (Connection) -> T): T {
-        currentCoroutineContext()[TransactionContext]?.connections?.get(database)?.let { return block(it) }
+    /**
+     * Uses the active transaction's connection, or borrows a connection until [block] returns.
+     * Use the supplied connection for all session-scoped work. Leave closing it to this client.
+     * Inside [transactional], the surrounding transaction owns commit and rollback.
+     */
+    public suspend fun <T> withConnection(block: suspend (Connection) -> T): T {
+        currentTransactionConnection()?.let { return block(it) }
         val connection = database.connectionFactory.create().awaitSingle()
         try {
             return block(connection)

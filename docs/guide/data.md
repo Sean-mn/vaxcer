@@ -92,3 +92,13 @@ suspend fun transfer(from: Long, to: Long, amount: Long) = db.transactional {
 - 한 트랜잭션 안에서 쿼리를 여러 코루틴으로 동시에 실행하지 않습니다.
 
 `@Transactional` 어노테이션은 없습니다.
+
+### R2DBC 연결 직접 사용
+
+드라이버의 statement API나 세션 잠금이 필요하면 `db.withConnection { connection -> … }`으로 R2DBC 연결을 빌리세요. 트랜잭션 안에서는 그 트랜잭션의 연결을 받습니다. 커밋과 롤백은 바깥 `transactional` 블록에 맡기세요.
+
+트랜잭션 밖에서 여러 작업을 같은 세션에 묶으려면 콜백이 받은 `connection`으로 모든 작업을 실행하세요. 이 범위에서 별도로 호출하는 `db.sql`과 `db.transactional`은 풀에서 연결을 따로 빌릴 수 있습니다. 세션 잠금은 콜백 안에서 해제하세요. 콜백이 끝나면 프레임워크가 빌린 연결을 반환합니다.
+
+외부 데이터 접근 라이브러리가 기존 R2DBC 연결을 받아 사용할 수 있다면, `db.transactional` 안에서 `withConnection`으로 받은 연결을 전달하세요. 외부 라이브러리도 그 연결에서 작업을 끝내고 커밋과 연결 반환을 Vaxcer에 맡겨야 합니다. 외부 라이브러리가 풀에서 새 연결을 열면 별도 트랜잭션으로 실행됩니다.
+
+직접 어댑터를 만들 때는 외부 라이브러리가 이미 트랜잭션을 시작한 연결을 `db.withTransactionConnection(connection) { … }`에 전달할 수 있습니다. 이 블록의 Vaxcer 쿼리가 해당 연결을 사용합니다. 커밋, 롤백, 연결 반환은 외부 라이브러리가 담당합니다.
