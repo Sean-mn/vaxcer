@@ -1,4 +1,4 @@
-// Test dependency: testImplementation("io.github.tmp-it-play:vaxcer-test")
+// Test dependency: testImplementation("io.github.vaxcer:vaxcer-test")
 plugins {
     id("vaxcer.kotlin-library")
     id("vaxcer.publish")

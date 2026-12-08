@@ -21,7 +21,7 @@ mavenPublishing {
         name.set(project.name)
         description.set(provider { project.description ?: "vaxcer: ${project.name}" })
         inceptionYear.set("2026")
-        url.set("https://github.com/tmp-it-play/vaxcer")
+        url.set("https://github.com/vaxcer/vaxcer")
         licenses {
             license {
                 name.set("MIT License")
@@ -37,9 +37,9 @@ mavenPublishing {
             }
         }
         scm {
-            url.set("https://github.com/tmp-it-play/vaxcer")
-            connection.set("scm:git:https://github.com/tmp-it-play/vaxcer.git")
-            developerConnection.set("scm:git:ssh://git@github.com/tmp-it-play/vaxcer.git")
+            url.set("https://github.com/vaxcer/vaxcer")
+            connection.set("scm:git:https://github.com/vaxcer/vaxcer.git")
+            developerConnection.set("scm:git:ssh://git@github.com/vaxcer/vaxcer.git")
         }
     }
 }

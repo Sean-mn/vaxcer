@@ -96,7 +96,7 @@ curl localhost:8080/greet/kim
 
 ## 설정 파일
 
-`src/main/resources/application.toml`에서 서버 포트를 지정할 수 있습니다. 다음 예제의 `vaxcer.server` 설정은 `v1.2.0` 이후 소스에 적용됩니다. 배포된 `v1.2.0`의 설정은 [해당 버전의 설정 레퍼런스](https://github.com/tmp-it-play/vaxcer/blob/v1.2.0/docs/reference/configuration.md)를 참고하세요.
+`src/main/resources/application.toml`에서 서버 포트를 지정할 수 있습니다. 다음 예제의 `vaxcer.server` 설정은 `v1.2.0` 이후 소스에 적용됩니다. 배포된 `v1.2.0`의 설정은 [해당 버전의 설정 레퍼런스](https://github.com/vaxcer/vaxcer/blob/v1.2.0/docs/reference/configuration.md)를 참고하세요.
 
 ```toml
 [vaxcer.server]

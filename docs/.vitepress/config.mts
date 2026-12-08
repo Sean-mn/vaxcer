@@ -9,13 +9,13 @@ export default defineConfig({
   cleanUrls: true,
   lastUpdated: true,
   vite: {
-    plugins: [llmstxt({ domain: 'https://tmp-it-play.github.io' })],
+    plugins: [llmstxt({ domain: 'https://vaxcer.github.io' })],
   },
   themeConfig: {
     nav: [
       { text: '가이드', link: '/guide/getting-started' },
       { text: '설정 레퍼런스', link: '/reference/configuration' },
-      { text: 'llms.txt', link: 'https://tmp-it-play.github.io/vaxcer/llms.txt' },
+      { text: 'llms.txt', link: 'https://vaxcer.github.io/vaxcer/llms.txt' },
     ],
     sidebar: [
       {
@@ -69,11 +69,11 @@ export default defineConfig({
         ],
       },
     ],
-    socialLinks: [{ icon: 'github', link: 'https://github.com/tmp-it-play/vaxcer' }],
+    socialLinks: [{ icon: 'github', link: 'https://github.com/vaxcer/vaxcer' }],
     search: { provider: 'local' },
     outline: { label: '이 페이지', level: [2, 3] },
     docFooter: { prev: '이전', next: '다음' },
     lastUpdated: { text: '수정' },
-    editLink: { pattern: 'https://github.com/tmp-it-play/vaxcer/edit/main/docs/:path', text: '이 페이지 수정' },
+    editLink: { pattern: 'https://github.com/vaxcer/vaxcer/edit/main/docs/:path', text: '이 페이지 수정' },
   },
 })

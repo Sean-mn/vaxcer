@@ -4,7 +4,7 @@ description: vaxcer-data-redis의 RedisOperations와 Lettuce 코루틴 API
 
 # Redis
 
-현재 소스 트리에서는 다음 Gradle 프로젝트를 추가하세요. 새 아티팩트 이름 `io.github.tmp-it-play:vaxcer-data-redis`는 `v1.2.0` 이후에 적용됐습니다.
+현재 소스 트리에서는 다음 Gradle 프로젝트를 추가하세요. 새 아티팩트 이름 `io.github.vaxcer:vaxcer-data-redis`는 `v1.2.0` 이후에 적용됐습니다.
 
 ```kotlin
 dependencies {
