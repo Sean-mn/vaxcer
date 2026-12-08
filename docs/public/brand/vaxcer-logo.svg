@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="383" height="88" viewBox="0 0 383 88" role="img" aria-labelledby="title">
+  <title id="title">vaxcer</title>
+  <style>
+    @media (prefers-color-scheme: dark) {
+      .thread { stroke: #FF906F; }
+      .name { fill: #F7EDE3; }
+    }
+  </style>
+  <g transform="translate(7 0)" class="thread" fill="none" stroke="#BC462B" stroke-width="10" stroke-linejoin="round">
+    <path d="M3 30h6q7 0 11 9l12 26q4 10 10 0l25-41c11-18 33-4 23 10q-4 7-12 13L54 67"/>
+    <path d="m64 27 12 18m8 12 6 8q5 6 12 6h2"/>
+  </g>
+  <g class="name" transform="translate(131 25) scale(1.06)" fill="#302432" fill-rule="evenodd">
+    <path d="M0 1h7q3.2 0 4.3 3.2l8.4 23.5L29 1h10.5L24 39H14.7L3.6 10Q2 5.4 0 1Z"/>
+    <path transform="translate(40 0)" d="M2.4 6.7Q9.1 0 20 0c10 0 16.3 5.5 16.3 15v24h-9.6v-4.6Q22.9 40 14.5 40C6.2 40 1 35.3 1 28c0-8.2 6.4-12.7 17.2-12.7h8.1v-1c0-4.1-2.9-6.4-7.4-6.4q-6.3 0-11.4 4.7Z M26.3 22.2h-7.1c-5.3 0-8 1.6-8 5.2 0 3 2.3 4.9 6.3 4.9 5.2 0 8.8-3.3 8.8-8Z"/>
+    <path transform="translate(79.5 0)" d="M0.5 1h11.4l8.2 11.4L28.8 1h11.4L25.7 19.1 11 39H-.5l14.9-19.5Z M22.6 28.1l6.4-8.3 13.3 19.2H30.3Z"/>
+    <path transform="translate(121 0)" d="M35.6 7.4 28.9 14Q25.8 8.8 20.1 8.8c-5.9 0-10 4.6-10 11.2s4 11.2 10.2 11.2q5.6 0 9.1-5.2l6.5 6.2q-5.5 7.8-16.1 7.8C8.2 40 0 31.6 0 20.1 0 8.6 8.5 0 20.1 0q9.6 0 15.5 7.4Z"/>
+    <path transform="translate(159 0)" d="M38.1 23.1H10.2c1 5.3 4.7 8.4 10.4 8.4q6.2 0 10.5-4.6l5.8 5.8Q30.9 40 20.3 40C8.1 40 0 31.8 0 20.1 0 8.8 8.2 0 19.6 0c11.2 0 18.8 8.1 18.8 19.6q0 2-.3 3.5Z M10.3 16.3h18.2c-.7-5.3-4-8.4-8.9-8.4-4.8 0-8.2 3.2-9.3 8.4Z"/>
+    <path transform="translate(202 0)" d="M1 1h9.8v6.4C13.4 2.6 17.8.3 24.8.3h1.4v9.9h-2.8c-8 0-12.1 4.4-12.1 12.1V39H1Z"/>
+  </g>
+</svg>

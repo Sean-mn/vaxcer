@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="112" height="112" viewBox="0 0 112 112" role="img" aria-labelledby="title">
+  <title id="title">vaxcer</title>
+  <style>
+    @media (prefers-color-scheme: dark) {
+      .thread { stroke: #FF906F; }
+    }
+  </style>
+  <g transform="translate(2 13)" class="thread" fill="none" stroke="#BC462B" stroke-width="10" stroke-linejoin="round">
+    <path d="M3 30h6q7 0 11 9l12 26q4 10 10 0l25-41c11-18 33-4 23 10q-4 7-12 13L54 67"/>
+    <path d="m64 27 12 18m8 12 6 8q5 6 12 6h2"/>
+  </g>
+</svg>

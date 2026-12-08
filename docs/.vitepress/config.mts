@@ -6,12 +6,15 @@ export default defineConfig({
   title: 'vaxcer',
   description: '어노테이션 컨트롤러와 생성자 주입으로 쓰는 Kotlin 코루틴, Netty 기반 논블로킹 웹 프레임워크',
   base: '/vaxcer/',
+  head: [['link', { rel: 'icon', type: 'image/svg+xml', href: '/vaxcer/brand/vaxcer-icon.svg' }]],
   cleanUrls: true,
   lastUpdated: true,
   vite: {
     plugins: [llmstxt({ domain: 'https://vaxcer.github.io' })],
   },
   themeConfig: {
+    logo: { src: '/brand/vaxcer-logo.svg', alt: 'vaxcer' },
+    siteTitle: false,
     nav: [
       { text: '가이드', link: '/guide/getting-started' },
       { text: '설정 레퍼런스', link: '/reference/configuration' },

@@ -1,34 +1,68 @@
 ---
-description: vaxcer 소개와 문서 목차
+layout: home
+title: 기술 문서
+description: vaxcer로 Kotlin 코루틴 기반 HTTP 서버를 만들고 실행하는 방법
 ---
 
-# vaxcer
+<div class="manual-intro">
+<div>
 
-vaxcer는 Kotlin 코루틴과 Netty를 사용하는 웹 프레임워크입니다. 컨트롤러에서 어노테이션으로 요청 경로를 지정하고 생성자로 의존성을 주입합니다. 일반 함수와 `suspend fun` 핸들러는 기본적으로 이벤트 루프에서 실행됩니다. `@Blocking`을 붙인 핸들러는 워커 풀에서 실행됩니다.
+# Kotlin 코루틴으로<br> HTTP 요청 처리하기 {#vaxcer}
+
+vaxcer는 Netty 기반 웹 프레임워크입니다. 어노테이션으로 경로를 지정하고 생성자로 서비스를 주입합니다. 핸들러가 일시 중단되면 이벤트 루프는 다른 요청을 처리합니다.
+
+<a class="start-guide" href="./guide/getting-started">첫 애플리케이션 실행하기 →</a>
+
+</div>
+<div class="route-example">
+
+<header>HelloController.kt</header>
 
 ```kotlin
 @RestController
-@RequestMapping("/users")
-class UserController(private val users: UserService) {
-    @GetMapping("/{id}")
-    suspend fun get(@PathVariable id: Long): User = users.find(id)
-}
-
-class App
-
-fun main() {
-    runVaxcer<App>().awaitTermination()
+class HelloController {
+    @GetMapping("/hello/{name}")
+    suspend fun hello(
+        @PathVariable name: String
+    ) = mapOf(
+        "message" to "Hello, $name!"
+    )
 }
 ```
 
-- 웹 애플리케이션을 실행하려면 `io.github.vaxcer:vaxcer`를 추가합니다. 데이터베이스, Redis, 테스트, KSP 모듈은 필요에 따라 추가할 수 있습니다.
-- 애플리케이션은 시작할 때 경로 충돌, 누락된 의존성, 잘못 선언한 핸들러 파라미터를 검사합니다.
-- KSP는 컴파일할 때 Vaxel 생성과 핸들러 호출에 필요한 코드를 만듭니다. 이 코드를 쓸 수 있는 곳에서는 리플렉션 호출을 생략합니다. GraalVM 네이티브 이미지 빌드에 필요한 메타데이터도 생성합니다.
+<samp>GET /hello/Ada → {"message":"Hello, Ada!"}</samp>
 
-현재 소스는 Java 25 이상과 Kotlin 2.4 이상을 지원합니다. KSP와 GraalVM을 쓴다면 [버전별 요구 사항과 테스트 환경](/guide/getting-started#지원-범위)을 확인하세요.
+</div>
+</div>
 
-[첫 애플리케이션 실행하기](/guide/getting-started)
+<div class="manual-topics">
+<div>
 
-선택 모듈로 [Redis 연산](/guide/redis), [Kafka 발행·구독](/guide/messaging), [SQL 조회 모델](/guide/kafka-projection), [Prometheus 메트릭](/guide/metrics), [JWT 인증과 인가](/guide/security)를 추가할 수 있습니다.
+## 요청 처리
 
-AI 도구용 문서는 [문서 목록](/llms.txt)과 [전체 본문](/llms-full.txt) 두 가지 형식으로 제공합니다.
+[컨트롤러](/guide/controllers)에서 경로와 파라미터를 선언합니다. 애플리케이션은 시작할 때 경로 충돌과 누락된 의존성을 검사합니다.
+
+[의존성 주입](/guide/di) · [이벤트 루프와 블로킹 코드](/guide/execution-model) · [인증과 인가](/guide/security)
+
+</div>
+<div>
+
+## 데이터와 메시징
+
+[SQL 데이터 접근](/guide/data), [Redis 연산](/guide/redis), [Kafka 발행·구독](/guide/messaging)에 필요한 모듈을 선택하세요.
+
+[Kafka에서 SQL 조회 모델 만들기](/guide/kafka-projection)
+
+</div>
+<div>
+
+## 빌드와 운영
+
+[KSP](/guide/ksp)로 핸들러 호출 코드를 생성하고, [GraalVM 네이티브 이미지](/guide/native-image)로 빌드할 수 있습니다.
+
+[버전별 실행 요건](/guide/getting-started) · [설정 레퍼런스](/reference/configuration) · [Prometheus 메트릭](/guide/metrics)
+
+</div>
+</div>
+
+AI 도구용 문서의 [목록](/llms.txt)과 [전체 본문](/llms-full.txt)을 제공합니다.
