@@ -8,8 +8,6 @@ import kotlin.reflect.KType
 
 /** Common rules for reflective and generated Vaxel definitions. */
 internal object VaxelSupport {
-    private val SINGLE_PLACEHOLDER = Regex("""^\$\{([^:}]+)(?::(.*))?}$""")
-
     fun profileMatches(environment: Environment, profiles: Array<out String>): Boolean = environment.acceptsProfiles(*profiles)
 
     fun propertyMatches(environment: Environment, name: String, havingValue: String, matchIfMissing: Boolean): Boolean {
@@ -27,11 +25,10 @@ internal object VaxelSupport {
     fun value(environment: Environment, expression: String, type: KType, optional: Boolean, description: String): Any? {
         try {
             // Bind a single placeholder directly so it can resolve to a list or object.
-            val single = SINGLE_PLACEHOLDER.matchEntire(expression.trim())
+            val single = environment.singlePlaceholder(expression)
             if (single != null) {
-                val key = single.groupValues[1].trim()
-                environment.getTyped<Any>(key, type)?.let { return it }
-                val default = single.groups[2]?.value
+                val (key, default) = single
+                environment.bindPlaceholder(key, type)?.let { return it }
                 if (default == null) {
                     if (optional || type.isMarkedNullable) return null
                     throw VaxelCreationException("$description: missing property '$key'. Use \${$key:default} to supply a default")

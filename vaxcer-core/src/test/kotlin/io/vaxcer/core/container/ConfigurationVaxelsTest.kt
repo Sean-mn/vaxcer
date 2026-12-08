@@ -7,6 +7,7 @@ import io.vaxcer.core.ConfigurationProperties
 import io.vaxcer.core.Profile
 import io.vaxcer.core.Value
 import io.vaxcer.core.env.Environment
+import io.vaxcer.core.env.PropertySource
 import org.junit.jupiter.api.Test
 import kotlin.reflect.KClass
 import kotlin.test.assertContains
@@ -59,6 +60,44 @@ class ConfigurationVaxelsTest {
     fun `Value rejects a missing required key`() {
         val e = assertFailsWith<VaxelCreationException> { container(Environment.of(), Greeter::class) }
         assertContains(e.message!!, "app.retries")
+    }
+
+    class Region(
+        @Value("\${APP_REGION:local}") val direct: String,
+        @Value("region=\${APP_REGION:local}") val embedded: String,
+        @Value("\${APP_REGION:local}/\${app.zone:west}") val regionAndZone: String,
+        @Value("\${APP_PORT}") val port: Int?,
+    )
+
+    @Test
+    fun `direct and embedded Value expressions use the same property and environment precedence`() {
+        fun checkRegion(sources: List<PropertySource>, variables: Map<String, String>, expected: String, port: Int?) {
+            val env = Environment(sources, emptyList(), variables)
+            val region = container(env, Region::class).get<Region>()
+            assertEquals(expected, region.direct)
+            assertEquals("region=$expected", region.embedded)
+            assertEquals("$expected/west", region.regionAndZone)
+            assertEquals(port, region.port)
+        }
+
+        val variables = mapOf("APP_REGION" to "\${DEPLOY_REGION}", "DEPLOY_REGION" to "prod", "APP_PORT" to "8080")
+        checkRegion(emptyList(), variables, "prod", 8080)
+        checkRegion(listOf(PropertySource("nested", mapOf("appregion.label" to "east"))), variables, "prod", 8080)
+        checkRegion(listOf(PropertySource("overrides", mapOf("APP_REGION" to "override"))), variables, "override", 8080)
+        checkRegion(emptyList(), emptyMap(), "local", null)
+    }
+
+    class StructuredValues(
+        @Value("\${payment}") val payment: PaymentProperties,
+        @Value("\${app.hosts}") val hosts: List<String>,
+    )
+
+    @Test
+    fun `direct Value expressions bind objects and indexed lists`() {
+        val env = Environment.of("payment.api-url" to "https://pay", "app.hosts[0]" to "a", "app.hosts[1]" to "b")
+        val values = container(env, StructuredValues::class).get<StructuredValues>()
+        assertEquals(PaymentProperties("https://pay"), values.payment)
+        assertEquals(listOf("a", "b"), values.hosts)
     }
 
     interface Mailer
