@@ -6,6 +6,11 @@ import io.lettuce.core.RedisURI
 import io.lettuce.core.api.StatefulRedisConnection
 import io.lettuce.core.api.coroutines
 import io.lettuce.core.api.coroutines.RedisCoroutinesCommands
+import io.lettuce.core.codec.StringCodec
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.future.asDeferred
+import kotlinx.coroutines.runBlocking
 import org.slf4j.LoggerFactory
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -31,9 +36,12 @@ public data class RedisProperties(
  * A shared Redis connection. Lettuce multiplexes requests on a single thread-safe connection.
  * The application closes the connection on shutdown.
  */
-public class Redis(properties: RedisProperties) : AutoCloseable {
+public class Redis @JvmOverloads constructor(properties: RedisProperties, failFast: Boolean = true) : AutoCloseable {
     public val client: RedisClient
-    public val connection: StatefulRedisConnection<String, String>
+    private val shared: SharedRedisConnection<Session>
+
+    /** With deferred startup, this accessor blocks until the first connection opens. */
+    public val connection: StatefulRedisConnection<String, String> get() = session().connection
 
     /** Connection target for diagnostic logs. */
     public val displayUrl: String
@@ -54,17 +62,38 @@ public class Redis(properties: RedisProperties) : AutoCloseable {
         } catch (e: Exception) {
             throw IllegalStateException("Could not create the Redis client ($displayUrl, ${e.javaClass.simpleName})")
         }
-        connection = try {
-            client.connect()
-        } catch (e: Exception) {
+        shared = SharedRedisConnection {
             try {
-                client.shutdown()
-            } catch (shutdown: Exception) {
-                log.warn("Could not close the Redis client after initialization failed ({}, {})", displayUrl, shutdown.javaClass.simpleName)
+                client.connectAsync(StringCodec.UTF8, uri).handle { connection, error ->
+                    if (error != null) throw connectionFailure(error)
+                    log.info("Redis connected: {}", displayUrl)
+                    Session(connection)
+                }.asDeferred()
+            } catch (e: Exception) {
+                throw connectionFailure(e)
             }
-            throw IllegalStateException("Could not connect to Redis ($displayUrl, ${e.javaClass.simpleName})")
         }
-        log.info("Redis connected: {}", displayUrl)
+        if (failFast) {
+            try {
+                session()
+            } catch (e: Exception) {
+                try {
+                    close()
+                } catch (shutdown: Exception) {
+                    log.warn("Could not close the Redis client after initialization failed ({}, {})", displayUrl, shutdown.javaClass.simpleName)
+                }
+                throw e
+            }
+        }
+    }
+
+    private fun connectionFailure(error: Throwable) =
+        IllegalStateException("Could not connect to Redis ($displayUrl, ${error.javaClass.simpleName})")
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun session(): Session {
+        val opening = shared.acquire()
+        return if (opening.isCompleted) opening.getCompleted() else runBlocking { opening.await() }
     }
 
     /**
@@ -72,15 +101,44 @@ public class Redis(properties: RedisProperties) : AutoCloseable {
      * [RedisOperations] exposes common commands without requiring opt-in.
      */
     @ExperimentalLettuceCoroutinesApi
-    public val commands: RedisCoroutinesCommands<String, String> get() = connection.coroutines()
+    public val commands: RedisCoroutinesCommands<String, String> get() = session().commands
+
+    /** Suspends until the shared connection opens. A failed initial connection can be retried on the next call. */
+    @ExperimentalLettuceCoroutinesApi
+    public suspend fun awaitCommands(): RedisCoroutinesCommands<String, String> = shared.acquire().await().commands
 
     override fun close() {
+        shared.close()
         client.shutdown()
         log.info("Redis closed: {}", displayUrl)
     }
 
+    @OptIn(ExperimentalLettuceCoroutinesApi::class)
+    private class Session(val connection: StatefulRedisConnection<String, String>) {
+        val commands = connection.coroutines()
+    }
+
     private companion object {
         private val log = LoggerFactory.getLogger(Redis::class.java)
+    }
+}
+
+/** Shares one connection attempt. Cancelling a caller waiting on the deferred leaves other callers attached. */
+internal class SharedRedisConnection<T>(private val connect: () -> Deferred<T>) {
+    private var current: Deferred<T>? = null
+    private var closed = false
+
+    @Synchronized
+    fun acquire(): Deferred<T> {
+        check(!closed) { "The Redis client is closed" }
+        return current?.takeUnless { it.isCancelled } ?: connect().also { current = it }
+    }
+
+    @Synchronized
+    fun close() {
+        closed = true
+        current?.cancel()
+        current = null
     }
 }
 

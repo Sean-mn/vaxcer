@@ -69,6 +69,7 @@ SQL, Redis, Kafka는 `vaxcer.data` 아래에 각각의 설정을 둡니다. 사�
 | `vaxcer.data.redis.url` | | `redis://host:6379/0`, `rediss://`는 TLS, `redis://:password@host`. 없으면 모듈이 꺼집니다 |
 | `vaxcer.data.redis.timeout` | `5s` | 명령 시간 제한 |
 | `vaxcer.data.redis.client-name` | 없음 | `CLIENT SETNAME` |
+| `vaxcer.data.redis.fail-fast` | `true` | 시작 시 연결을 확인합니다. `false`이면 첫 사용 시 연결하고, 실패하면 다음 호출에서 다시 시도합니다. |
 
 ### vaxcer.data.kafka (vaxcer-data-kafka) {#data-kafka-vaxcer-data-kafka}
 

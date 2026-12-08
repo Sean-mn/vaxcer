@@ -18,7 +18,9 @@ url = "redis://localhost:6379/0"      # Use rediss:// for TLS or redis://:passwo
 timeout = "5s"
 ```
 
-`vaxcer.data.redis.url`을 설정하면 `Redis`(Lettuce 연결)와 `RedisOperations`가 Vaxel로 등록됩니다. 애플리케이션 시작 시 Redis에 연결하며, 연결에 실패하면 시작을 중단합니다. 여러 스레드에서 같은 Lettuce 연결을 안전하게 사용할 수 있어 애플리케이션 전체가 연결 하나로 여러 명령을 주고받습니다.
+`vaxcer.data.redis.url`을 설정하면 `Redis`와 `RedisOperations`가 Vaxel로 등록됩니다. 기본값에서는 앱 시작 시 Redis에 연결하며, 연결에 실패하면 시작을 중단합니다.
+
+캐시 없이도 기동해야 하는 앱은 `[vaxcer.data.redis]`에 `fail-fast = false`를 설정하세요. 첫 명령에서 연결을 열고, 동시에 들어온 요청들은 그 연결 시도를 공유합니다. 연결 실패는 호출자에게 전달되며 다음 호출에서 다시 연결할 수 있습니다. 연결 후에는 앱 전체가 같은 Lettuce 연결을 사용합니다.
 
 ## RedisOperations
 
@@ -66,9 +68,9 @@ while (true) {
 
 ## 그 밖의 명령
 
-목록에 없는 일반 명령은 `Redis.commands`로 호출할 수 있습니다. `BLPOP`이나 `XREAD BLOCK`은 응답을 기다리는 동안 같은 연결의 다른 명령도 멈춥니다. 블로킹 읽기나 `WATCH`·`MULTI` 트랜잭션에는 `Redis.client`로 전용 연결을 열고 작업이 끝나면 닫으세요. Lettuce의 `RedisCoroutinesCommands<String, String>`은 실험적 API이므로 호출하는 코드에 `@OptIn(ExperimentalLettuceCoroutinesApi::class)`를 붙이세요.
+목록에 없는 명령은 코루틴에서 `Redis.awaitCommands()`로 호출하세요. 지연 연결을 사용하면 `Redis.connection`과 `Redis.commands`는 첫 연결이 열리는 동안 호출 스레드를 차단합니다. `BLPOP`이나 `XREAD BLOCK`은 응답을 기다리는 동안 같은 연결의 다른 명령도 멈춥니다. 블로킹 읽기나 `WATCH`·`MULTI` 트랜잭션에는 `Redis.client`로 전용 연결을 열고 작업이 끝나면 닫으세요. Lettuce의 `RedisCoroutinesCommands<String, String>`은 실험적 API이므로 호출하는 코드에 `@OptIn(ExperimentalLettuceCoroutinesApi::class)`를 붙이세요.
 
 ```kotlin
 @OptIn(ExperimentalLettuceCoroutinesApi::class)
-suspend fun publish(redis: Redis, message: String) = redis.commands.publish("events", message)
+suspend fun publish(redis: Redis, message: String) = redis.awaitCommands().publish("events", message)
 ```
