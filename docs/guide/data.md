@@ -179,6 +179,97 @@ val tags: List<Tag>? = articles.findById(id)?.tags
 
 `json(Article::tags, mapper)`로 앱에서 설정한 `JsonMapper`를 전달할 수 있습니다. 다른 직렬화기를 쓰려면 기본 데이터 모듈에서 `json(property, encode, decode)`를 사용하세요. 코덱은 해당 테이블의 삽입, 전체·부분 수정, 조회와 `rowMapper`에 적용됩니다. nullable 객체 프로퍼티는 SQL `NULL`과 Jackson이 `null`로 읽은 문서 모두 Kotlin `null`로 받습니다. 두 값을 구분할 필드는 `SqlJson?`으로 선언하세요.
 
+## 외부 ORM
+
+각 어댑터는 `vaxcer-data`를 의존성으로 가져옵니다. 앱에 사용할 어댑터와 DB 드라이버를 추가하고 기존 `vaxcer.data.datasource` 설정을 사용하세요. 두 어댑터는 각각 독립적으로 등록됩니다.
+
+### Exposed
+
+테이블과 쿼리를 Kotlin DSL로 작성할 때 사용합니다. [Exposed의 R2DBC 연결](https://www.jetbrains.com/help/exposed/working-with-connectionfactory.html)
+
+```kotlin
+dependencies {
+    implementation(project(":vaxcer-data:vaxcer-data-exposed"))
+    runtimeOnly("org.postgresql:r2dbc-postgresql:1.1.3.RELEASE")
+}
+```
+
+```kotlin
+import io.vaxcer.data.exposed.ExposedAdapter
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.toList
+import org.jetbrains.exposed.v1.core.Table
+import org.jetbrains.exposed.v1.r2dbc.selectAll
+
+object Books : Table("books") {
+    val title = varchar("display_name", 200)
+}
+
+suspend fun titles(exposed: ExposedAdapter): List<String> = exposed.transaction {
+    Books.selectAll().map { it[Books.title] }.toList()
+}
+```
+
+설정을 바꾸려면 `ExposedAdapter(client) { defaultR2dbcIsolationLevel = IsolationLevel.READ_COMMITTED }`를 앱의 Vaxel로 등록하세요. 기본 설정에서는 트랜잭션을 한 번만 시도합니다.
+
+### Komapper
+
+데이터 클래스 매핑을 KSP로 생성하고 타입이 있는 쿼리를 작성할 때 사용합니다. 사용할 DB에 맞는 R2DBC 방언을 하나 추가하세요. 다음은 PostgreSQL 예제입니다. [Komapper 엔티티 매핑](https://www.komapper.org/docs/reference/entity-class/)
+
+```kotlin
+plugins {
+    id("com.google.devtools.ksp") version "2.3.15"
+}
+
+dependencies {
+    implementation(project(":vaxcer-data:vaxcer-data-komapper"))
+    runtimeOnly("org.komapper:komapper-dialect-postgresql-r2dbc:7.0.0")
+    ksp("org.komapper:komapper-processor:7.0.0")
+}
+```
+
+```kotlin
+import io.vaxcer.data.komapper.KomapperAdapter
+import org.komapper.annotation.KomapperEntity
+import org.komapper.annotation.KomapperId
+import org.komapper.annotation.KomapperTable
+import org.komapper.core.dsl.Meta
+import org.komapper.core.dsl.QueryDsl
+
+@KomapperEntity
+@KomapperTable("books")
+data class CatalogBook(@KomapperId val id: Long, val displayName: String)
+
+suspend fun byId(komapper: KomapperAdapter, id: Long): CatalogBook? = komapper.transaction {
+    val books = Meta.catalogBook
+    runQuery(QueryDsl.from(books).where { books.id eq id }).singleOrNull()
+}
+```
+
+PostgreSQL과 MariaDB 방언은 각 DB의 드라이버를 함께 가져옵니다. MariaDB의 아티팩트 이름은 `komapper-dialect-mariadb-r2dbc`입니다. MySQL에서 기존 `io.asyncer` 드라이버를 쓸 때는 다음과 같이 선언해 드라이버가 하나만 등록되도록 하세요.
+
+```kotlin
+runtimeOnly("io.asyncer:r2dbc-mysql:1.4.3")
+runtimeOnly("org.komapper:komapper-dialect-mysql-r2dbc:7.0.0") {
+    exclude(group = "com.github.jasync-sql", module = "jasync-r2dbc-mysql")
+}
+```
+
+Komapper 세션이나 타입 매핑을 바꾸려면 같은 풀로 만든 `R2dbcDatabaseConfig`를 `KomapperAdapter(client, config)`에 전달하세요. 공유 트랜잭션은 세션의 연결 팩터리가 Vaxcer 풀이거나 R2DBC의 `Wrapped`로 그 풀을 제공할 때 실행됩니다.
+
+### ORM과 Vaxcer의 트랜잭션 공유
+
+`adapter.transaction`을 바깥에서 시작하세요. 그 안에서 같은 풀의 `db.sql`, `db.table`, `db.transactional`은 ORM의 활성 연결을 사용합니다. 예외가 블록 밖으로 나오면 ORM이 양쪽 변경을 함께 롤백합니다. 한 연결에서는 쿼리를 순서대로 실행하세요.
+
+```kotlin
+exposed.transaction {
+    val count = Books.selectAll().count()
+    db.sql("insert into book_counts (total) values (:total)").bind("total", count).execute()
+}
+```
+
+기존 `db.transactional` 안에서 다른 소유자의 어댑터 트랜잭션을 시작하면 예외가 발생합니다. 각 어댑터의 `database`로 원래 ORM API에 직접 접근할 수도 있습니다. 원래 API에서 별도의 트랜잭션을 열면 Vaxcer 쿼리가 자동으로 그 연결에 참여하지 않습니다.
+
 ## SQL로 조회
 
 ```kotlin

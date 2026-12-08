@@ -1,7 +1,7 @@
 package io.vaxcer.data
 
 /** SQL dialects and their placeholder syntax for named parameters. */
-public enum class Dialect(internal val driver: String) {
+public enum class Dialect(public val driver: String) {
     POSTGRESQL("postgresql"),
     MYSQL("mysql"),
     MARIADB("mariadb");

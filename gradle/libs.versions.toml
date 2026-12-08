@@ -9,6 +9,8 @@ classgraph = "6.0.3"
 tomlj = "2.2.0"
 r2dbc-spi = "1.0.0.RELEASE"
 r2dbc-pool = "1.0.2.RELEASE"
+exposed = "1.6.1"
+komapper = "7.0.0"
 lettuce = "7.9.0.RELEASE"
 jackson = "3.3.0"
 jakarta-validation = "3.1.1"
@@ -23,6 +25,11 @@ prometheus = "1.10.0"
 nimbus-jose-jwt = "10.11"
 
 [libraries]
+exposed-r2dbc = { module = "org.jetbrains.exposed:exposed-r2dbc", version.ref = "exposed" }
+komapper-r2dbc = { module = "org.komapper:komapper-r2dbc", version.ref = "komapper" }
+komapper-annotation = { module = "org.komapper:komapper-annotation", version.ref = "komapper" }
+komapper-tx-r2dbc = { module = "org.komapper:komapper-tx-r2dbc", version.ref = "komapper" }
+komapper-slf4j = { module = "org.komapper:komapper-slf4j", version.ref = "komapper" }
 kafka-clients = { module = "org.apache.kafka:kafka-clients", version.ref = "kafka" }
 nimbus-jose-jwt = { module = "com.nimbusds:nimbus-jose-jwt", version.ref = "nimbus-jose-jwt" }
 prometheus-bom = { module = "io.prometheus:prometheus-metrics-bom", version.ref = "prometheus" }

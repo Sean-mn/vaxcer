@@ -102,6 +102,8 @@ class Cache {
 | `ErrorHandler` | `DefaultErrorHandler` |
 | `WebClient` | `vaxcer.http.client.*` 설정을 쓰는 클라이언트 |
 | `Database`, `DatabaseClient` | `vaxcer-data`, `vaxcer.data.datasource.url`이 있을 때 |
+| `ExposedAdapter` | `vaxcer-data-exposed`, `vaxcer.data.datasource.url`이 있을 때 |
+| `KomapperAdapter` | `vaxcer-data-komapper`, `vaxcer.data.datasource.url`이 있을 때 |
 | `Redis`, `RedisOperations` | `vaxcer-data-redis`, `vaxcer.data.redis.url`이 있을 때 |
 
 ## 코드로 등록
