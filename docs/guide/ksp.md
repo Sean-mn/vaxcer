@@ -19,8 +19,8 @@ plugins {
 }
 
 dependencies {
-    implementation("io.github.tmp-it-play:vaxcer:1.2.0")
-    ksp("io.github.tmp-it-play:vaxcer-ksp:1.2.0")
+    implementation("io.github.vaxcer:vaxcer:1.2.1")
+    ksp("io.github.vaxcer:vaxcer-ksp:1.2.1")
 }
 ```
 

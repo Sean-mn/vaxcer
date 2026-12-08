@@ -37,9 +37,9 @@ plugins {
 }
 
 dependencies {
-    implementation("io.github.tmp-it-play:vaxcer:1.2.0")
+    implementation("io.github.vaxcer:vaxcer:1.2.1")
     runtimeOnly("ch.qos.logback:logback-classic:1.6.8") // SLF4J 구현. 다른 구현을 써도 된다
-    testImplementation("io.github.tmp-it-play:vaxcer-test:1.2.0")
+    testImplementation("io.github.vaxcer:vaxcer-test:1.2.1")
 }
 ```
 

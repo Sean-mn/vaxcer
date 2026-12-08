@@ -7,7 +7,7 @@ description: 메시지 발행과 구독, Kafka 소비자 그룹과 오프셋
 `vaxcer-messaging`은 메시지, 발행기, 구독 계약을 제공합니다. `vaxcer-data-kafka`를 추가하면 이 계약과 Kafka 클라이언트를 함께 사용할 수 있습니다.
 
 ```kotlin
-implementation("io.github.tmp-it-play:vaxcer-data-kafka:1.2.0")
+implementation("io.github.vaxcer:vaxcer-data-kafka:1.2.1")
 ```
 
 실행 디렉터리의 `config/application.toml`에 브로커 주소를 지정하면 Kafka가 켜집니다. 나머지 값은 필요한 것만 추가하세요.

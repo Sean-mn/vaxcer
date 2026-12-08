@@ -1,7 +1,7 @@
 # Prometheus 메트릭
 
 ```kotlin
-implementation("io.github.tmp-it-play:vaxcer-matric:1.2.0")
+implementation("io.github.vaxcer:vaxcer-matric:1.2.1")
 ```
 
 모듈을 추가한 뒤 `runVaxcer`로 시작합니다. 메트릭은 기본으로 꺼져 있습니다.

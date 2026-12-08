@@ -10,7 +10,7 @@ Kafka 발행·구독에는 `vaxcer-data-kafka`를 사용합니다. Kafka 이벤�
 
 ```kotlin
 dependencies {
-    implementation("io.github.tmp-it-play:vaxcer-data:1.2.0")
+    implementation("io.github.vaxcer:vaxcer-data:1.2.1")
     runtimeOnly("org.postgresql:r2dbc-postgresql:1.1.3.RELEASE")   // 또는 아래 중 하나
     // runtimeOnly("io.asyncer:r2dbc-mysql:1.4.3")
     // runtimeOnly("org.mariadb:r2dbc-mariadb:1.4.2")

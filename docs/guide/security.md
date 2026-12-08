@@ -7,7 +7,7 @@ description: JWT 액세스 토큰과 라우트별 접근 정책
 외부 인증 서버에서 받은 액세스 토큰으로 API를 보호할 때 `vaxcer-security`를 추가합니다.
 
 ```kotlin
-implementation("io.github.tmp-it-play:vaxcer-security:1.2.0")
+implementation("io.github.vaxcer:vaxcer-security:1.2.1")
 ```
 
 `runVaxcer<App>()`에서 `security.enabled`를 켜면 아래 설정이 적용됩니다. 경량 `vaxcer { }`에서는 빌더에 `routeAccess = JwtRouteAccess(properties)`를 직접 지정합니다. 클라이언트는 HTTPS로 `Authorization: Bearer <access-token>` 헤더를 보냅니다. Vaxcer를 HTTP로 실행할 때는 앞단 프록시에서 TLS를 종료합니다.

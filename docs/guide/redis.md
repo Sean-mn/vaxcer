@@ -6,7 +6,7 @@ description: vaxcer-redis 의 RedisOperations 와 Lettuce 코루틴 API
 
 ```kotlin
 dependencies {
-    implementation("io.github.tmp-it-play:vaxcer-redis:1.2.0")
+    implementation("io.github.vaxcer:vaxcer-redis:1.2.1")
 }
 ```
 

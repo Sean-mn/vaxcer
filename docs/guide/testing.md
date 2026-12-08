@@ -6,7 +6,7 @@ description: vaxcer-test 의 @VaxcerTest, TestClient, Vaxel 교체
 
 ```kotlin
 dependencies {
-    testImplementation("io.github.tmp-it-play:vaxcer-test:1.2.0")
+    testImplementation("io.github.vaxcer:vaxcer-test:1.2.1")
 }
 ```
 
