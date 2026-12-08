@@ -4,7 +4,7 @@ description: vaxcer-data 로 PostgreSQL, MySQL, MariaDB 에 R2DBC 로 접근
 
 # 데이터베이스
 
-`vaxcer-data`는 R2DBC 커넥션 풀, SQL 클라이언트, 데이터 클래스 기반 CRUD를 제공합니다. 앱에는 이 모듈과 사용할 DB의 드라이버를 추가하세요.
+`vaxcer-data`는 R2DBC 커넥션 풀, SQL 클라이언트, 데이터 클래스 기반 CRUD·조인·집계를 제공합니다. 앱에는 이 모듈과 사용할 DB의 드라이버를 추가하세요.
 
 Redis만 사용하는 앱은 `vaxcer-data-redis`를 추가하면 됩니다. SQL 모듈이나 DB 드라이버를 추가할 필요가 없습니다. [Redis 연결과 연산](./redis)
 
@@ -100,6 +100,49 @@ val page = books.find {
 ```
 
 `allOf`, `anyOf`, `not`으로 조건을 중첩할 수 있습니다. 값 목록은 `whereIn(Book::id, ids)`로 전달하세요. 빈 목록은 어떤 행과도 일치하지 않습니다. 목록에 `null`이 있으면 SQL `NULL`인 행도 포함합니다. 서브쿼리는 같은 데이터베이스에서 실행합니다.
+
+열 값별 건수는 `countBy`로 조회합니다. 아래 예제는 수량이 10 이상인 주문 행을 책별로 집계하고, 해당 행이 3개 이상인 책을 반환합니다.
+
+```kotlin
+import io.vaxcer.data.countBy
+
+val frequent = lines.countBy(OrderLine::bookId, minimumCount = 3) {
+    where(OrderLine::quantity, Comparison.GE, 10)
+}.toList()
+```
+
+결과의 `value`는 그룹 값이고 `count`는 `Long`입니다. nullable 열의 SQL `NULL`도 하나의 그룹입니다. `minimumCount`의 기본값은 1입니다. 결과 순서는 DB에 따릅니다.
+
+### 두 테이블 조인
+
+`innerJoin`과 `leftJoin`에 상대 테이블과 양쪽의 프로퍼티를 전달하세요. 같은 풀에서 타입이 같은 두 열의 값을 비교합니다. 같은 테이블을 양쪽에 전달하면 자기 조인도 할 수 있습니다.
+
+```kotlin
+import io.vaxcer.data.innerJoin
+import io.vaxcer.data.leftJoin
+
+val purchased: Flow<Pair<Book, OrderLine>> =
+    books.innerJoin(lines, Book::id, OrderLine::bookId)
+
+val page: List<Pair<Book, OrderLine?>> = books.leftJoin(lines, Book::id, OrderLine::bookId) {
+    filterLeft { like(Book::displayName, "Kotlin%") }
+    filterRight { where(OrderLine::quantity, Comparison.GE, 10) }
+    orderByLeft(Book::displayName)
+    limit(20)
+}.toList()
+```
+
+각 필터는 해당 테이블에 먼저 적용됩니다. 예를 들어 책의 주문이 모두 10권 미만이면 위 페이지에는 `book to null`이 남습니다. 일치하는 주문이 두 건이면 같은 책이 두 행에 걸쳐 반환됩니다. 양쪽 모델은 각각의 열 별칭과 JSON 코덱을 사용합니다. `limit`과 `offset`은 조인 결과 행 수를 기준으로 하며, 정렬값이 같을 때는 양쪽 기본 키로 순서를 정합니다.
+
+세 테이블 이상의 조인이나 CTE를 직접 작성할 때도 테이블의 열 변환을 재사용할 수 있습니다. 반환 열에는 데이터 클래스의 프로퍼티 이름이나 기본 snake_case 이름을 사용하세요. 이름을 별도로 매핑한 열은 SQL에서 별칭을 지정하세요.
+
+```kotlin
+val orderedBooks = db.sql("""
+    SELECT DISTINCT b.id, b.display_name, b.subtitle
+    FROM books b JOIN order_lines l ON l.book_id = b.id
+    WHERE l.quantity >= :minimum
+""").bind("minimum", 10).map(books.rowMapper).list()
+```
 
 ### JSON 열
 

@@ -180,6 +180,24 @@ internal class TableMapping<T : Any>(
     fun column(property: KProperty1<T, *>): Column<T> =
         requireNotNull(byProperty[property]) { "Property '${property.name}' is not a mapped constructor property" }
 
+    internal class JoinProjection(val sql: String, val labels: Map<String, String>)
+
+    fun joinProjection(alias: String): JoinProjection {
+        val labels = mutableMapOf<String, String>()
+        val fields = byProperty.values.mapIndexed { index, column ->
+            val label = "${alias}_$index"
+            labels[Row.canonical(column.property.name)] = label
+            "$alias.${column.sql} AS $label"
+        }
+        return JoinProjection(fields.joinToString(), labels)
+    }
+
+    fun joinSource(filter: String): String {
+        if (filter.isEmpty()) return tableSql
+        val fields = byProperty.values.joinToString { it.sql }
+        return "(SELECT $fields FROM $tableSql$filter)"
+    }
+
     fun updateColumn(column: Column<T>): String {
         require(column.sql != idColumn) { "Updating the ID column is not supported" }
         return "UPDATE $tableSql SET ${column.sql} = :value WHERE $idColumn = :id"

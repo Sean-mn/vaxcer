@@ -16,11 +16,15 @@ import io.r2dbc.spi.RowMetadata as R2dbcRowMetadata
  * A result row. Column names match regardless of case or underscores (`created_at` matches `createdAt`).
  * Converts driver-specific representations of numbers, booleans, enums, and UUIDs to the requested type.
  */
-public class Row internal constructor(
+public class Row private constructor(
     @PublishedApi internal val row: R2dbcRow,
-    metadata: R2dbcRowMetadata,
+    private val columns: Map<String, String>,
+    private val offset: Int,
 ) {
-    private val columns: Map<String, String> = metadata.columnMetadatas.associate { canonical(it.name) to it.name }
+    internal constructor(row: R2dbcRow, metadata: R2dbcRowMetadata) :
+        this(row, metadata.columnMetadatas.associate { canonical(it.name) to it.name }, 0)
+
+    internal fun projection(labels: Map<String, String>, start: Int): Row = Row(row, labels, start)
 
     public val columnNames: Collection<String> get() = columns.values
 
@@ -37,8 +41,8 @@ public class Row internal constructor(
         getOrNull(column, type) ?: throw IllegalStateException("Column '$column' is NULL")
 
     public fun <T : Any> getOrNull(index: Int, type: KClass<T>): T? =
-        if (type == SqlJson::class) convert(row.get(index, String::class.java)?.let(::SqlJson), type, "#$index")
-        else convert(row.get(index), type, "#$index")
+        if (type == SqlJson::class) convert(row.get(offset + index, String::class.java)?.let(::SqlJson), type, "#$index")
+        else convert(row.get(offset + index), type, "#$index")
 
     public inline fun <reified T : Any> get(column: String): T = get(column, T::class)
     public inline fun <reified T : Any> getOrNull(column: String): T? = getOrNull(column, T::class)
