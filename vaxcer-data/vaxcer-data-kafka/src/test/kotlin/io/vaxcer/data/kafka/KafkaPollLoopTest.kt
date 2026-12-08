@@ -4,8 +4,10 @@ import io.vaxcer.messaging.MessageObserver
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.apache.kafka.clients.consumer.ConsumerRebalanceListener
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.clients.consumer.MockConsumer
+import org.apache.kafka.clients.consumer.OffsetAndMetadata
 import org.apache.kafka.common.TopicPartition
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.Test
@@ -143,6 +145,93 @@ class KafkaPollLoopTest {
         assignRecord(8)
         withTimeout(5000) { KafkaPollLoop(consumer, sub, emptyList()).run(done::get) }
         assertNull(consumer.committed(setOf(partition))[partition])
+    }
+
+    @Test
+    fun `checkpoint mirroring publishes the restored position and advances only after success`() = runBlocking {
+        val done = AtomicBoolean()
+        var attempts = 0
+        val listener = subscription { record ->
+            assertEquals(8L, record.offset())
+            if (++attempts == 1) error("retry")
+            done.set(true)
+        }
+        val sub = object : KafkaCheckpointSubscription, KafkaSubscription by listener {
+            override val commitOffsetsToKafka = true
+            override suspend fun nextOffset(partition: TopicPartition): Long = 8
+        }
+        consumer.updateBeginningOffsets(mapOf(partition to 5L))
+        consumer.updateEndOffsets(mapOf(partition to 12L))
+        consumer.schedulePollTask {
+            consumer.rebalance(listOf(partition))
+            assertEquals(8L, consumer.committed(setOf(partition)).getValue(partition).offset())
+            consumer.addRecord(record(8))
+        }
+        val observer = afterFailure {
+            assertEquals(8L, consumer.committed(setOf(partition)).getValue(partition).offset())
+            consumer.schedulePollTask { consumer.addRecord(record(8)) }
+        }
+        val loop = KafkaPollLoop(consumer, sub, listOf(observer), retryBackoff = Duration.ZERO)
+        withTimeout(5000) { loop.run(done::get) }
+        assertEquals(9L, consumer.committed(setOf(partition)).getValue(partition).offset())
+    }
+
+    @Test
+    fun `an invalid checkpoint leaves every broker offset unchanged`() {
+        val other = TopicPartition(partition.topic(), 1)
+        val listener = subscription {}
+        val sub = object : KafkaCheckpointSubscription, KafkaSubscription by listener {
+            override val commitOffsetsToKafka = true
+            override suspend fun nextOffset(partition: TopicPartition) = if (partition == other) 11L else 8L
+        }
+        val partitions = listOf(partition, other)
+        consumer.assign(partitions)
+        consumer.updateBeginningOffsets(partitions.associateWith { 5L })
+        consumer.updateEndOffsets(partitions.associateWith { 10L })
+        val previous = partitions.associateWith { OffsetAndMetadata(6L) }
+        consumer.commitSync(previous)
+        assertFailsWith<InvalidKafkaCheckpoint> {
+            KafkaPollLoop(consumer, sub, emptyList()).onPartitionsAssigned(partitions)
+        }
+        assertEquals(previous, consumer.committed(partitions.toSet()))
+    }
+
+    @Test
+    fun `the subscription receives assignment before recovery and distinguishes revocation from loss`() {
+        val events = mutableListOf<String>()
+        val listener = object : ConsumerRebalanceListener {
+            override fun onPartitionsAssigned(partitions: Collection<TopicPartition>) { events += "assigned $partitions" }
+            override fun onPartitionsRevoked(partitions: Collection<TopicPartition>) { events += "revoked $partitions" }
+            override fun onPartitionsLost(partitions: Collection<TopicPartition>) { events += "lost $partitions" }
+        }
+        val sub = object : KafkaCheckpointSubscription {
+            override val topic = partition.topic()
+            override val group = "orders-worker"
+            override val rebalanceListener = listener
+            override suspend fun nextOffset(partition: TopicPartition): Long? {
+                events += "restore $partition"
+                return null
+            }
+
+            override suspend fun handle(record: ConsumerRecord<ByteArray, ByteArray>) = Unit
+        }
+        val partitions = listOf(partition)
+        consumer.assign(partitions)
+        consumer.updateBeginningOffsets(mapOf(partition to 0L))
+        consumer.updateEndOffsets(mapOf(partition to 0L))
+        val loop = KafkaPollLoop(consumer, sub, emptyList())
+        loop.onPartitionsAssigned(partitions)
+        loop.onPartitionsRevoked(partitions)
+        loop.onPartitionsAssigned(partitions)
+        loop.onPartitionsLost(partitions)
+        loop.onPartitionsAssigned(emptyList())
+        assertEquals(
+            listOf(
+                "assigned $partitions", "restore $partition", "revoked $partitions",
+                "assigned $partitions", "restore $partition", "lost $partitions", "assigned []",
+            ),
+            events,
+        )
     }
 
     @Test

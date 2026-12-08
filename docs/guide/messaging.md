@@ -84,3 +84,11 @@ class OrderListener(private val orders: Orders) : MessageSubscription {
 재할당으로 처리 중인 파티션을 반납하면 핸들러를 취소합니다. 앱 종료 시에는 진행 중인 핸들러가 `shutdown-timeout` 동안 완료되기를 기다립니다. 이 시간이 지나면 취소하고 정리를 기다립니다. 오래 실행하는 핸들러는 코루틴 취소에 응답해야 합니다.
 
 `KafkaSubscription`은 토픽, 파티션, 오프셋, 타임스탬프를 포함한 Kafka의 `ConsumerRecord`를 전달합니다. SQL 조회 모델과 읽은 위치를 한 트랜잭션으로 저장하는 방법은 [Kafka projection](./kafka-projection)을 참고하세요. 메트릭 연동에는 `MessageObserver`를 Vaxel로 등록하세요. `SubscriptionLagObserver`를 등록하면 약 10초마다 각 파티션에서 읽을 수 있는 끝 오프셋과 마지막으로 처리한 다음 오프셋의 차이도 얻습니다. 오프셋 사이에는 빈 번호가 있을 수 있습니다. 할당을 반납하면 관측자에게 null을 보냅니다.
+
+### 파티션 할당과 외부 체크포인트 {#partition-lifecycle}
+
+`KafkaSubscription.rebalanceListener`에 Kafka의 `ConsumerRebalanceListener`를 지정하면 구독별로 파티션 할당, 반납, 소유권 상실을 처리할 수 있습니다. 할당 콜백은 체크포인트를 읽기 전에 실행됩니다. 반납과 소유권 상실 때는 해당 파티션의 실행 중인 핸들러에 취소를 요청한 뒤 콜백을 호출합니다. 콜백은 poll 스레드에서 실행되므로 짧게 유지하세요.
+
+체크포인트 저장소를 직접 관리하려면 `KafkaCheckpointSubscription`을 구현하세요. `nextOffset(partition)`은 다음에 읽을 오프셋을, 첫 할당에서는 필요에 따라 `null`을 반환합니다. `null`이면 보존된 첫 오프셋에서 시작합니다. `handle`은 데이터 변경과 다음 오프셋을 저장한 뒤 반환해야 합니다.
+
+Kafka의 그룹 지연 모니터링도 사용하려면 해당 구독에서 `commitOffsetsToKafka = true`로 지정하세요. 할당을 받으면 모든 시작 위치를 검증한 뒤 Kafka에 한 번에 커밋합니다. 이후에는 핸들러가 성공할 때마다 다음 오프셋을 커밋합니다. 재시작 때는 계속 외부 저장소에서 위치를 읽습니다.

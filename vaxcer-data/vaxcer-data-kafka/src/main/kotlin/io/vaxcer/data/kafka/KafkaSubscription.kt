@@ -3,6 +3,7 @@ package io.vaxcer.data.kafka
 import io.vaxcer.messaging.Message
 import io.vaxcer.messaging.MessageHeader
 import io.vaxcer.messaging.MessageSubscription
+import org.apache.kafka.clients.consumer.ConsumerRebalanceListener
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.common.TopicPartition
 
@@ -10,11 +11,16 @@ import org.apache.kafka.common.TopicPartition
 public interface KafkaSubscription {
     public val topic: String
     public val group: String
+    /** Runs on the poll thread. Assignment runs before checkpoint recovery. Keep callbacks short. */
+    public val rebalanceListener: ConsumerRebalanceListener? get() = null
     public suspend fun handle(record: ConsumerRecord<ByteArray, ByteArray>)
 }
 
 /** In [handle], write the result and the next offset together in the same store. */
 public interface KafkaCheckpointSubscription : KafkaSubscription {
+    /** Also commits the validated starting position and each successfully processed next offset to Kafka. */
+    public val commitOffsetsToKafka: Boolean get() = false
+
     /** Next offset for a newly assigned partition. A null offset starts at the earliest record the broker retains. */
     public suspend fun nextOffset(partition: TopicPartition): Long?
 }

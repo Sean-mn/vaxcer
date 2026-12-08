@@ -34,6 +34,7 @@ internal class KafkaPollLoop(
     private val retryBackoff: Duration = 1.seconds,
     private val clock: TimeSource = TimeSource.Monotonic,
 ) : ConsumerRebalanceListener {
+    private val checkpointSubscription = subscription as? KafkaCheckpointSubscription
     private val retryAt = mutableMapOf<TopicPartition, TimeMark>()
     private var lifetime: CoroutineContext = EmptyCoroutineContext
     private var processing: TopicPartition? = null
@@ -75,6 +76,16 @@ internal class KafkaPollLoop(
     }
 
     override fun onPartitionsRevoked(partitions: Collection<TopicPartition>) {
+        releasePartitions(partitions)
+        subscription.rebalanceListener?.onPartitionsRevoked(partitions)
+    }
+
+    override fun onPartitionsLost(partitions: Collection<TopicPartition>) {
+        releasePartitions(partitions)
+        subscription.rebalanceListener?.onPartitionsLost(partitions)
+    }
+
+    private fun releasePartitions(partitions: Collection<TopicPartition>) {
         partitions.forEach(retryAt::remove)
         lag?.revoked(partitions)
         val activePartition = processing
@@ -85,6 +96,7 @@ internal class KafkaPollLoop(
     }
 
     override fun onPartitionsAssigned(partitions: Collection<TopicPartition>) {
+        subscription.rebalanceListener?.onPartitionsAssigned(partitions)
         // Restore paused partitions after reassignment. Discard retries from the previous assignment.
         partitions.forEach(retryAt::remove)
         if (processing != null) {
@@ -95,22 +107,27 @@ internal class KafkaPollLoop(
         }
         if (partitions.isEmpty()) return
         lag?.assigned(partitions)
-        val external = subscription as? KafkaCheckpointSubscription ?: return
+        val external = checkpointSubscription ?: return
         // Check the broker's offset range after the previous owner's last database commit.
         val checkpoints = runBlocking(lifetime) {
             partitions.associateWith { external.nextOffset(it) }
         }
         val beginnings = consumer.beginningOffsets(partitions)
         val ends = consumer.endOffsets(partitions)
-        for ((partition, checkpoint) in checkpoints) {
+        val positions = checkpoints.mapValues { (partition, checkpoint) ->
             val first = beginnings.getValue(partition)
             val offset = checkpoint ?: first
             if (offset !in first..ends.getValue(partition)) {
                 throw InvalidKafkaCheckpoint("Kafka checkpoint is outside the retained offset range: ${subscription.group} $partition ($offset)")
             }
+            OffsetAndMetadata(offset)
+        }
+        for ((partition, position) in positions) {
+            val offset = position.offset()
             consumer.seek(partition, offset)
             lag?.advanced(partition, offset)
         }
+        if (external.commitOffsetsToKafka) consumer.commitSync(positions)
     }
 
     private suspend fun process(record: ConsumerRecord<ByteArray, ByteArray>) = coroutineScope {
@@ -141,7 +158,7 @@ internal class KafkaPollLoop(
             if (revoked) return@coroutineScope
             val error = handler.await()
             if (error == null) {
-                if (subscription !is KafkaCheckpointSubscription) {
+                if (checkpointSubscription == null || checkpointSubscription.commitOffsetsToKafka) {
                     consumer.commitSync(mapOf(partition to OffsetAndMetadata(record.offset() + 1, record.leaderEpoch(), "")))
                 }
                 lag?.advanced(partition, record.offset() + 1)
