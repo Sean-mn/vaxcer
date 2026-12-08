@@ -1,4 +1,4 @@
-// 사용자가 추가하는 단일 의존성: io.github.tmp-it-play:vaxcer
+// 사용자가 추가하는 단일 의존성: io.github.vaxcer:vaxcer
 plugins {
     id("vaxcer.kotlin-library")
     id("vaxcer.publish")

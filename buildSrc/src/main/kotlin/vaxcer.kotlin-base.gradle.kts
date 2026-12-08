@@ -4,7 +4,7 @@ plugins {
     id("org.jetbrains.kotlin.jvm")
 }
 
-group = "io.github.tmp-it-play"
+group = "io.github.vaxcer"
 // 태그 배포 시 워크플로가 -PreleaseVersion으로 버전을 지정한다.
 version = providers.gradleProperty("releaseVersion").get()
 

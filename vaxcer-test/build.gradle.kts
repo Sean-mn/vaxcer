@@ -1,4 +1,4 @@
-// 테스트용 의존성: testImplementation("io.github.tmp-it-play:vaxcer-test")
+// 테스트용 의존성: testImplementation("io.github.vaxcer:vaxcer-test")
 plugins {
     id("vaxcer.kotlin-library")
     id("vaxcer.publish")
