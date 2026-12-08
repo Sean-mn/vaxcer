@@ -5,6 +5,7 @@ import io.vaxcer.data.Dialect
 import io.vaxcer.data.Query
 import io.vaxcer.data.kafka.KafkaCheckpointSubscription
 import io.vaxcer.data.kafka.KafkaPartitionOwnershipException
+import org.apache.kafka.clients.consumer.ConsumerRebalanceListener
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.common.TopicPartition
 import java.util.UUID
@@ -19,14 +20,25 @@ public class SqlKafkaProjection(
     override val topic: String,
     private val database: DatabaseClient,
     public val version: Int = 1,
+    override val group: String = "vaxcer.projection.$name.v$version",
+    override val commitOffsetsToKafka: Boolean = false,
+    override val rebalanceListener: ConsumerRebalanceListener? = null,
     private val project: suspend (DatabaseClient, ConsumerRecord<ByteArray, ByteArray>) -> Unit,
 ) : KafkaCheckpointSubscription {
+    // Keep the original JVM constructor and Kotlin default-argument signature.
+    public constructor(
+        name: String,
+        topic: String,
+        database: DatabaseClient,
+        version: Int = 1,
+        project: suspend (DatabaseClient, ConsumerRecord<ByteArray, ByteArray>) -> Unit,
+    ) : this(name, topic, database, version, commitOffsetsToKafka = false, project = project)
+
     init {
         require(name.matches(Regex("[a-zA-Z0-9._-]{1,128}"))) { "Projection names must contain 1 to 128 ASCII letters, digits, periods, underscores, or hyphens" }
         require(version > 0) { "Projection version must be positive" }
+        require(group.isNotBlank()) { "A projection requires a nonblank consumer group" }
     }
-
-    override val group: String = "vaxcer.projection.$name.v$version"
 
     private val owner = UUID.randomUUID().toString()
     private val claim = """
