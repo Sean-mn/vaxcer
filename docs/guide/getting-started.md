@@ -6,7 +6,7 @@ description: 의존성 추가, 첫 애플리케이션, 실행
 
 ## 지원 범위
 
-현재 소스를 빌드하려면 JDK 25를 설치하세요. 이 소스로 빌드한 앱은 Java 25 이상에서 실행할 수 있습니다. Maven Central에 배포된 `1.2.0`은 Java 21 이상에서 실행할 수 있습니다.
+현재 소스를 빌드하려면 JDK 25를 설치하세요. 이 소스로 빌드한 앱은 Java 25 이상에서 실행할 수 있습니다. Maven Central에 배포된 `1.2.1`은 Java 21 이상에서 실행할 수 있습니다. 이 버전은 `1.2.0`의 모듈과 API를 유지하고 Maven 그룹을 `io.github.vaxcer`로 변경했습니다.
 
 | 항목 | 범위 | 확인한 버전 |
 |---|---|---|
@@ -39,9 +39,9 @@ plugins {
 kotlin { jvmToolchain(25) }
 
 dependencies {
-    implementation("io.github.tmp-it-play:vaxcer:1.2.0")
+    implementation("io.github.vaxcer:vaxcer:1.2.1")
     runtimeOnly("ch.qos.logback:logback-classic:1.6.8") // SLF4J implementation. Other providers also work.
-    testImplementation("io.github.tmp-it-play:vaxcer-test:1.2.0")
+    testImplementation("io.github.vaxcer:vaxcer-test:1.2.1")
 }
 ```
 
@@ -96,7 +96,7 @@ curl localhost:8080/greet/kim
 
 ## 설정 파일
 
-`src/main/resources/application.toml`에서 서버 포트를 지정할 수 있습니다. 다음 예제의 `vaxcer.server` 설정은 `v1.2.0` 이후 소스에 적용됩니다. 배포된 `v1.2.0`의 설정은 [해당 버전의 설정 레퍼런스](https://github.com/vaxcer/vaxcer/blob/v1.2.0/docs/reference/configuration.md)를 참고하세요.
+`src/main/resources/application.toml`에서 서버 포트를 지정할 수 있습니다. 다음 예제의 `vaxcer.server` 설정은 현재 `main`에 적용됩니다. 배포된 `v1.2.1`의 설정은 [해당 버전의 설정 레퍼런스](https://github.com/vaxcer/vaxcer/blob/v1.2.1/docs/reference/configuration.md)를 참고하세요.
 
 ```toml
 [vaxcer.server]
