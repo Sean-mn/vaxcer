@@ -12,6 +12,7 @@ include(
     "vaxcer-runtime",
     "vaxcer-web",
     "vaxcer-data",
+    "vaxcer-data:vaxcer-data-json",
     "vaxcer-data:vaxcer-data-kafka",
     "vaxcer-data:vaxcer-data-kafka-projection",
     "vaxcer-data:vaxcer-data-redis",

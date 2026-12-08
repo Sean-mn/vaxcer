@@ -160,6 +160,25 @@ val document = db.sql("select payload from events where id = :id")
 
 `whereJsonText`는 객체 키 경로에서 JSON 문자열을 비교합니다. 키와 검색값은 각각 바인딩됩니다. `listOf("a.b")`는 점을 포함하는 키 하나입니다. 숫자, JSON 리터럴 `null`, 누락된 키는 문자열과 일치하지 않습니다. 배열 인덱스나 DB 전용 JSON 연산자는 직접 SQL로 작성할 수 있습니다.
 
+프로퍼티에 Kotlin 데이터 클래스나 `List<Tag>`처럼 제네릭 타입을 쓰려면 Jackson 선택 모듈을 추가하세요.
+
+```kotlin
+implementation(project(":vaxcer-data:vaxcer-data-json"))
+```
+
+```kotlin
+import io.vaxcer.data.json.json
+
+data class Tag(val name: String)
+data class Article(val id: Long?, val tags: List<Tag>?)
+
+val articles = db.table("articles", Article::id) { json(Article::tags) }
+val id = articles.insert(Article(null, listOf(Tag("release"))))
+val tags: List<Tag>? = articles.findById(id)?.tags
+```
+
+`json(Article::tags, mapper)`로 앱에서 설정한 `JsonMapper`를 전달할 수 있습니다. 다른 직렬화기를 쓰려면 기본 데이터 모듈에서 `json(property, encode, decode)`를 사용하세요. 코덱은 해당 테이블의 삽입, 전체·부분 수정, 조회와 `rowMapper`에 적용됩니다. nullable 객체 프로퍼티는 SQL `NULL`과 Jackson이 `null`로 읽은 문서 모두 Kotlin `null`로 받습니다. 두 값을 구분할 필드는 `SqlJson?`으로 선언하세요.
+
 ## SQL로 조회
 
 ```kotlin
