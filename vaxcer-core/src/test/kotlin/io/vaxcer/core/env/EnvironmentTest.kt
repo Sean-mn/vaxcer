@@ -2,6 +2,7 @@ package io.vaxcer.core.env
 
 import io.vaxcer.core.convert.DataSize
 import org.junit.jupiter.api.Test
+import kotlin.reflect.typeOf
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -73,6 +74,20 @@ class EnvironmentTest {
     }
 
     // ---------- Binding ----------
+
+    @Test
+    fun `list placeholders use the environment when the property has no value or indices`() {
+        fun hosts(vararg properties: Pair<String, String>): Any? {
+            val env = Environment(
+                listOf(PropertySource("config", properties.toMap())), emptyList(), mapOf("APP_HOSTS" to "a,b"),
+            )
+            return env.bindPlaceholder("APP_HOSTS", typeOf<List<String>>())
+        }
+
+        assertEquals(listOf("a", "b"), hosts("app-hosts.label" to "east"))
+        assertEquals(listOf("west"), hosts("app-hosts.label" to "east", "app-hosts[0]" to "west"))
+        assertEquals(listOf("local"), hosts("app-hosts.label" to "east", "app-hosts" to "local"))
+    }
 
     data class Server(val host: String, val port: Int = 80)
     enum class Mode { READ_ONLY, READ_WRITE }

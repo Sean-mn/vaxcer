@@ -88,9 +88,12 @@ public class Environment internal constructor(
 
     internal fun bindPlaceholder(key: String, type: KType): Any? {
         val property = node(key)
-        val target = type.classifier
         val envValue = if (property?.entry == null) placeholderText(key) else null
-        val source = if (envValue != null && (property == null || target is KClass<*> && StringConverters.isSimple(target))) {
+        val acceptsText = property == null || when (val target = type.classifier) {
+            List::class, Collection::class, Iterable::class, Set::class -> property.indices.isEmpty()
+            else -> target is KClass<*> && StringConverters.isSimple(target)
+        }
+        val source = if (envValue != null && acceptsText) {
             PropertyNode(Entry(key, envValue, 0))
         } else property
         return PropertyBinder(this).bindOrNull(key, source, type)
