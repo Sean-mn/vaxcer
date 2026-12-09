@@ -1,18 +1,18 @@
 ---
-description: 이벤트루프 실행, @Blocking, 블로킹 감지, 요청 컨텍스트
+description: 이벤트 루프에서 요청을 처리하는 방식과 블로킹 코드를 분리하는 방법
 ---
 
 # 실행 모델
 
-## 이벤트루프
+## 이벤트 루프 {#이벤트루프}
 
-Netty는 이벤트 루프 스레드에서 요청을 받습니다. 일반 핸들러와 `suspend` 핸들러 모두 기본적으로 같은 이벤트 루프에서 실행됩니다. 코루틴이 일시 중단된 동안에는 스레드가 다른 요청을 처리할 수 있습니다. 코루틴은 재개될 때 같은 이벤트 루프로 돌아옵니다.
+Netty는 이벤트 루프 스레드에서 요청을 받습니다. 일반 핸들러와 `suspend` 핸들러 모두 기본적으로 그 이벤트 루프에서 실행됩니다. 코루틴이 일시 중단되면 스레드는 다른 요청을 처리할 수 있습니다. 코루틴은 같은 이벤트 루프에서 재개됩니다.
 
 이벤트 루프 스레드 하나가 여러 연결을 담당합니다. 핸들러가 이 스레드에서 JDBC, `Thread.sleep`, 파일 I/O, 블로킹 HTTP 클라이언트를 호출하면 호출이 끝날 때까지 같은 이벤트 루프의 다른 요청도 기다립니다.
 
 ## 블로킹 코드
 
-핸들러 전체가 블로킹이면 `@Blocking`을 붙입니다. 클래스에 붙이면 그 컨트롤러의 모든 핸들러에 적용됩니다.
+핸들러 전체가 블로킹 작업이면 함수에 `@Blocking`을 붙이세요. 컨트롤러 클래스에 붙이면 모든 핸들러를 워커 풀에서 실행합니다.
 
 ```kotlin
 @GetMapping("/report")
@@ -20,7 +20,7 @@ Netty는 이벤트 루프 스레드에서 요청을 받습니다. 일반 핸들�
 fun report(): Report = legacyJdbcDao.loadReport()
 ```
 
-일부만 블로킹이면 `blocking { }`으로 감쌉니다.
+핸들러에서 일부 호출만 블로킹이면 해당 호출을 `blocking { }`으로 감싸세요.
 
 ```kotlin
 @GetMapping("/files/{name}")
@@ -32,7 +32,7 @@ suspend fun file(@PathVariable name: String): ByteArray =
 
 ## 블로킹 감지
 
-이벤트 루프에서 코루틴이 스레드를 양보하지 않고 `vaxcer.blocking.warn-threshold`(기본 200ms) 이상 실행되면 해당 스레드의 스택 트레이스를 경고 로그에 기록합니다. 큐에서 대기한 시간은 제외합니다. 블로킹 감지는 운영 환경에서도 사용할 수 있으며 기본으로 켜져 있습니다. 끄려면 `vaxcer.blocking.detection = false`로 설정하세요.
+블로킹 감지는 기본으로 켜져 있으며 운영 환경에서도 사용할 수 있습니다. 코루틴이 이벤트 루프 스레드를 양보하지 않고 `vaxcer.blocking.warn-threshold`(기본 200ms) 이상 실행되면 경고 로그에 해당 스레드의 스택 트레이스가 남습니다. 큐에서 기다린 시간은 제외합니다. 감지를 끄려면 `vaxcer.blocking.detection = false`로 설정하세요.
 
 ## 요청 컨텍스트
 
@@ -48,9 +48,9 @@ suspend fun audit() {
 
 핸들러 파라미터로 `RequestContext`를 받아도 됩니다.
 
-## 요청 ID 와 로그
+## 요청 ID와 로그 {#요청-id-와-로그}
 
-들어온 `X-Request-Id`가 영숫자와 `-_.:`로 된 128자 이하 문자열이면 그대로 쓰고, 아니면 새로 만듭니다. 같은 값이 응답 헤더 `X-Request-Id`와 SLF4J MDC의 `requestId`에 들어갑니다.
+요청의 `X-Request-Id`는 1~128자여야 하며 문자, 숫자, `-_.:`를 쓸 수 있습니다. 헤더가 없거나 값이 조건에 맞지 않으면 서버가 새 ID를 만듭니다. SLF4J MDC의 `requestId`에서 이 값을 읽을 수 있습니다. 응답에 `X-Request-Id`를 따로 지정하지 않으면 서버가 같은 값을 헤더에 넣습니다.
 
 ```xml
 <pattern>%d %-5level [%X{requestId}] %logger - %msg%n</pattern>
@@ -66,9 +66,11 @@ suspend fun audit() {
 
 ## 전송 계층
 
-`v1.2.0` 이후 소스에서는 `vaxcer`가 Netty 서버 구현을 제공합니다. `io.vaxcer.netty.NettyHttpServer`를 직접 생성하는 앱은 `vaxcer-transport-netty` 의존성을 `vaxcer`로 바꾸세요.
+`main`에서는 `vaxcer` 모듈에 Netty 서버 구현이 들어 있습니다. `io.vaxcer.netty.NettyHttpServer`를 직접 생성하는 앱을 이 소스로 옮길 때는 `vaxcer-transport-netty` 의존성을 `vaxcer`로 바꾸세요.
 
-JVM에서 `vaxcer.server.transport`의 기본값 `auto`는 사용 가능한 epoll(Linux) 또는 kqueue(macOS)를 선택하고, 둘 다 사용할 수 없으면 NIO를 사용합니다. `vaxcer`는 Linux와 macOS의 x86_64·aarch64용 네이티브 라이브러리를 기본으로 가져옵니다. io_uring은 `vaxcer.server.transport = "io_uring"`으로 지정하고 `io.netty:netty-transport-native-io_uring`을 추가해야 씁니다. 지정한 방식을 쓸 수 없으면 시작 시 이유와 필요한 의존성을 알립니다.
+JVM에서 `vaxcer.server.transport`의 기본값은 `auto`입니다. Linux에서는 epoll, macOS에서는 kqueue를 사용할 수 있으면 선택하고, 그 밖에는 NIO를 사용합니다. `vaxcer`는 두 운영체제의 x86_64·aarch64용 네이티브 라이브러리를 함께 가져옵니다.
+
+io_uring을 쓰려면 `vaxcer.server.transport = "io_uring"`을 지정하고 `io.netty:netty-transport-native-io_uring`을 추가하세요. 지정한 전송 방식을 쓸 수 없으면 시작할 때 오류 메시지에 이유와 필요한 의존성이 표시됩니다.
 
 JDK 25에서 Netty가 네이티브 라이브러리를 로드할 때 `System::load` 경고가 표시될 수 있습니다. 클래스패스로 실행하는 앱에서 네이티브 접근을 허용하려면 JVM 옵션에 `--enable-native-access=ALL-UNNAMED`를 추가하세요. 이 권한은 클래스패스 전체에 적용됩니다. [JDK 네이티브 접근 설정](https://docs.oracle.com/en/java/javase/25/core/restricted-methods.html)
 

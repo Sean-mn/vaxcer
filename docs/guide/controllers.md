@@ -4,7 +4,7 @@ description: 매핑 어노테이션, 파라미터 바인딩, 타입 변환, 반�
 
 # 컨트롤러
 
-`@RestController`를 붙인 클래스는 Vaxel로 등록됩니다. 각 함수에 매핑 어노테이션을 붙여 처리할 HTTP 메서드와 경로를 지정합니다.
+컨트롤러 클래스에 `@RestController`를 붙이고 각 함수에 HTTP 메서드와 경로를 지정하세요. 컨트롤러는 Vaxel로 등록되므로 예제의 `OrderService`처럼 필요한 서비스를 생성자로 받을 수 있습니다.
 
 ```kotlin
 @RestController
@@ -41,14 +41,14 @@ class OrderController(private val orders: OrderService) {
 - 문자열로 메서드를 지정할 때는 `method = ["GET", "POST"]`를 사용합니다.
 - 끝 슬래시와 빈 세그먼트는 무시합니다. `/a/`와 `/a`는 같은 경로입니다.
 - 같은 HTTP 메서드와 경로를 두 번 등록하면 애플리케이션이 시작할 때 오류가 발생합니다.
-- 경로는 있지만 요청의 HTTP 메서드를 지원하지 않으면 405로 응답하고 `Allow` 헤더에 허용하는 메서드를 담습니다. 경로가 없으면 404로 응답합니다.
+- 등록된 경로가 없으면 404로 응답합니다. 경로는 있지만 요청 메서드를 지원하지 않으면 405로 응답하고 `Allow` 헤더에 허용하는 메서드를 담습니다.
 
 ## 파라미터
 
 | 선언 | 값 |
 |---|---|
 | `@PathVariable id: Long` | 경로 변수. 이름을 바꾸려면 `@PathVariable("orderId")` |
-| `@RequestParam q: String` | 쿼리 파라미터. `List<T>`면 같은 이름의 값 전부 |
+| `@RequestParam q: String` | 쿼리 파라미터 `q`. `List<T>`로 선언하면 같은 이름의 값을 모두 받습니다 |
 | `@RequestHeader(header = HttpHeader.AUTHORIZATION) token: String` | `Authorization` 헤더 |
 | `@RequestHeader("X-Tenant") tenant: String` | 직접 지정한 이름의 헤더 |
 | `@RequestBody body: T` | JSON 본문 (Jackson). `@Valid`를 붙이면 검증 |
@@ -57,13 +57,13 @@ class OrderController(private val orders: OrderService) {
 | `ctx: RequestContext` | [요청 컨텍스트](./execution-model#요청-컨텍스트) |
 | 어노테이션 없는 단순 타입 | 같은 이름의 쿼리 파라미터 |
 
-요청에 값이 없으면 파라미터 선언에 따라 처리합니다.
+요청에서 값을 생략하면 다음 순서로 처리합니다.
 
 - 기본값을 선언했으면 그 값을 사용합니다.
 - 기본값이 없고 타입이 `null`을 허용하면 `null`을 전달합니다.
 - 그 밖의 필수 파라미터는 값이 없으면 400으로 응답합니다.
 
-기본 규칙으로 바인딩할 수 없는 복합 타입을 어노테이션 없이 선언하면 시작할 때 오류가 발생합니다. 본문을 한 번에 읽기 어려우면 `Flow`나 `RequestBodyStream`으로 [요청 본문을 나눠 읽을 수 있습니다](./streaming#요청-본문).
+어노테이션이 없는 복합 타입을 기본 규칙으로 바인딩할 수 없으면 앱이 시작할 때 오류가 발생합니다. 큰 요청 본문은 `Flow`나 `RequestBodyStream`으로 [나눠 읽으세요](./streaming#요청-본문).
 
 ### 문자열 변환
 
@@ -71,10 +71,13 @@ class OrderController(private val orders: OrderService) {
 
 | 타입 | 형식 |
 |---|---|
-| `String`, `Char`, 숫자, `BigDecimal`, `BigInteger` | |
+| `String` | 입력 문자열 그대로 |
+| `Char` | 문자 하나 |
+| 정수 타입과 `BigInteger` | 정수 문자열. 예: `42` |
+| `Float`, `Double`, `BigDecimal` | 숫자 문자열. 예: `3.14` |
 | `Boolean` | `true/false`, `yes/no`, `on/off`, `1/0` |
 | `enum` | 이름, 대소문자 무시 |
-| `UUID` | |
+| `UUID` | UUID 문자열. 예: `550e8400-e29b-41d4-a716-446655440000` |
 | `LocalDate`, `LocalDateTime`, `Instant` 등 `java.time` 타입 | ISO-8601 |
 | `kotlin.time.Duration`, `java.time.Duration` | `500ms`, `30s`, `5m`, `1h`, `2d`, `PT30S` |
 | `DataSize` | `512KB`, `10MB` |
@@ -93,9 +96,9 @@ class OrderController(private val orders: OrderService) {
 | `HttpResponse` | 그대로 |
 | `Flow<T>` | [스트리밍 응답](./streaming#응답). 각 요소가 준비되는 대로 전송 |
 
-기본 응답 상태는 200입니다. `@ResponseStatus(status = StandardHttpStatus.CREATED)`와 `@ResponseStatus(201)`은 모두 201을 반환합니다. 사용자 정의 코드는 `@ResponseStatus(499)`처럼 100~599 범위의 숫자로 지정합니다. 204와 304 응답에는 본문이 없습니다.
+기본 상태 코드는 200입니다. 201로 응답하려면 `@ResponseStatus(status = StandardHttpStatus.CREATED)` 또는 `@ResponseStatus(201)`을 붙이세요. 사용자 정의 상태 코드도 `@ResponseStatus(499)`처럼 100~599 사이의 정수로 지정할 수 있습니다. 204와 304 응답에는 본문이 없습니다.
 
-`v1.2.0` 이후 소스에서 어노테이션에 enum을 지정할 수 있습니다. `StandardHttpStatus`, `HttpMethod`, `HttpHeader`는 모두 `io.vaxcer.web.http` 패키지에 있습니다. 응답 객체에서는 기존의 `HttpStatus.CREATED`를 쓰거나 `StandardHttpStatus.CREATED.httpStatus`를 전달하세요.
+`main`에서는 어노테이션에 `io.vaxcer.web.http` 패키지의 `StandardHttpStatus`, `HttpMethod`, `HttpHeader`를 쓸 수 있습니다. 응답 객체에는 `HttpStatus.CREATED`나 `StandardHttpStatus.CREATED.httpStatus`를 전달하세요.
 
 ```kotlin
 @PostMapping
@@ -123,7 +126,7 @@ class JsonConfig {
 
 ## 사용자 정의 파라미터
 
-`ArgumentResolver` Vaxel을 등록하면 기본 규칙보다 먼저 파라미터를 검사합니다. `binderFor`는 애플리케이션이 시작할 때 파라미터마다 한 번 호출됩니다. `null`을 반환하면 다음 리졸버가 해당 파라미터를 검사합니다.
+기본 바인딩 규칙을 적용하기 전에 요청 값을 직접 읽으려면 `ArgumentResolver`를 Vaxel로 등록하세요. 앱이 시작할 때 파라미터마다 `binderFor`를 한 번 호출합니다. `null`을 반환하면 다음 리졸버가 해당 파라미터를 검사합니다.
 
 ```kotlin
 annotation class CurrentUser

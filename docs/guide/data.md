@@ -1,16 +1,18 @@
 ---
-description: vaxcer-data 로 PostgreSQL, MySQL, MariaDB 에 R2DBC 로 접근
+description: R2DBC로 PostgreSQL, MySQL, MariaDB에 연결하고 SQL과 데이터 클래스로 조회하기
 ---
 
 # 데이터베이스
 
-`vaxcer-data`는 R2DBC 커넥션 풀, SQL 클라이언트, 데이터 클래스 기반 CRUD·조인·집계를 제공합니다. 앱에는 이 모듈과 사용할 DB의 드라이버를 추가하세요.
+PostgreSQL, MySQL, MariaDB에 연결하려면 `vaxcer-data`와 해당 DB의 R2DBC 드라이버를 추가하세요. 이 모듈의 커넥션 풀에서 연결을 빌려 SQL을 실행하거나, 데이터 클래스를 테이블에 매핑해 행을 읽고 쓸 수 있습니다. 조인과 집계도 지원합니다.
 
-Redis만 사용하는 앱은 `vaxcer-data-redis`를 추가하면 됩니다. SQL 모듈이나 DB 드라이버를 추가할 필요가 없습니다. [Redis 연결과 연산](./redis)
+Redis만 쓰는 앱에는 `vaxcer-data-redis`만 추가하세요. SQL 모듈과 DB 드라이버는 필요하지 않습니다. [Redis 연결과 연산](./redis)
 
-Kafka 발행·구독에는 `vaxcer-data-kafka`를 사용합니다. Kafka 이벤트를 SQL 조회 테이블에 반영할 때는 `vaxcer-data-kafka-projection`을 추가하세요. 이 모듈은 Kafka와 SQL 모듈을 함께 가져옵니다. [Kafka 발행·구독](./messaging) · [Kafka SQL projection](./kafka-projection)
+Kafka 메시지를 주고받으려면 `vaxcer-data-kafka`를 사용하세요. 이벤트로 SQL 조회 테이블을 갱신하려면 `vaxcer-data-kafka-projection`을 추가하세요. 이 모듈이 Kafka와 SQL 모듈을 함께 가져옵니다. [Kafka 발행·구독](./messaging) · [SQL 조회 모델 갱신](./kafka-projection)
 
-아래 예제는 `v1.2.0` 이후의 소스 트리를 기준으로 합니다. 데이터 모듈은 `application.toml`의 `vaxcer.data` 아래에서 각자의 설정을 읽습니다.
+## 데이터베이스 연결
+
+예제는 `main` 소스 기준입니다. 각 데이터 모듈은 `application.toml`의 `vaxcer.data` 아래에서 설정을 읽습니다.
 
 ```kotlin
 dependencies {
@@ -35,7 +37,7 @@ max-size = 20
 
 ## 데이터 클래스로 CRUD
 
-테이블 이름과 기본 키 프로퍼티를 `db.table()`에 전달하세요. 저장소에서 반환값을 한 번 보관하면 각 호출이 같은 매핑을 사용합니다. 다음 예제에서 `books.id`는 DB가 생성하는 기본 키입니다.
+`db.table()`에 테이블 이름과 기본 키 프로퍼티를 전달하고 반환값을 저장소의 프로퍼티에 보관하세요. 저장소의 메서드가 같은 매핑을 사용합니다. 예제의 `books.id`는 DB가 생성하는 기본 키입니다.
 
 ```kotlin
 data class Book(val id: Long?, val displayName: String, val subtitle: String?)
@@ -62,18 +64,27 @@ class BookRepository(db: DatabaseClient) {
 }
 ```
 
-- 주 생성자의 프로퍼티 하나를 열 하나에 매핑합니다. 기본 열 이름은 `displayName` → `display_name`입니다. 기존 스키마의 이름이 다르면 `db.table("catalog.books", Book::id, columns = mapOf(Book::displayName to "title"))`처럼 지정하세요. 테이블 이름의 점은 스키마 등 이름의 구성 요소를 구분합니다.
-- `insert`는 ID 값이 있으면 그 값으로 삽입합니다. ID가 `null`이면 해당 열을 생략하고 드라이버가 반환한 생성 키를 사용합니다. 두 경우 모두 반환값은 ID입니다. 전달한 객체를 계속 쓸 때는 `book.copy(id = id)`처럼 반환값을 반영하세요.
-- `update`는 ID로 행을 찾아 키를 제외한 매핑 열을 모두 씁니다. `null` 값도 저장합니다. `update`와 `deleteById`는 드라이버가 보고한 영향받은 행 수를 반환합니다.
+### 테이블과 열 매핑
+
+주 생성자의 프로퍼티 하나가 열 하나에 대응합니다. 예를 들어 `displayName`의 기본 열 이름은 `display_name`입니다. 기존 스키마의 열 이름이 다르면 `db.table("catalog.books", Book::id, columns = mapOf(Book::displayName to "title"))`처럼 지정하세요. 테이블 이름의 점은 스키마와 테이블 등 이름의 각 부분을 구분합니다.
+
+### 쓰기와 반환값
+
+- `insert`에 ID를 넘기면 그 값을 저장합니다. ID가 `null`이면 해당 열을 생략하고 DB에서 생성한 키를 드라이버로 받습니다. 두 경우 모두 ID를 반환합니다. 원래 객체에도 ID가 필요하면 `book.copy(id = id)`로 복사하세요.
+- `update`는 ID로 행을 찾아 키를 제외한 매핑 열을 모두 수정합니다. `null`도 저장합니다. `update`와 `deleteById`의 반환값은 드라이버가 보고한 변경 행 수입니다.
 - `updateById`는 지정한 열 하나만 수정합니다. `books.updateById(id, Book::subtitle, null)`처럼 값을 지울 수 있습니다.
-- `find`에서 여러 `where`는 `AND`로 연결됩니다. `null` 조건은 `IS NULL`이 됩니다. `orderBy`는 호출한 순서대로 적용합니다. 내림차순은 `SortOrder.DESC`로 지정하세요. `limit`은 정렬에 기본 키가 없으면 마지막에 추가해 같은 값 사이의 순서를 정합니다.
+
+### 조회와 정렬
+
+- `find`에서 여러 `where` 조건은 `AND`로 묶습니다. `null` 조건은 `IS NULL`로 변환합니다.
+- `orderBy`는 호출 순서대로 적용합니다. 내림차순은 `SortOrder.DESC`로 지정하세요. `limit`을 쓸 때 정렬 조건에 기본 키가 없으면 마지막에 기본 키를 추가합니다. 다른 정렬값이 같은 행도 순서가 정해집니다.
 - `findAll`과 `find`는 `Flow`를 반환합니다. 트랜잭션 안에서 읽으려면 블록 안에서 수집하세요. 복합 키 작업에는 직접 SQL이나 외부 ORM을 쓸 수 있습니다.
 
 테이블과 제약 조건은 앱이 사용하는 마이그레이션으로 만드세요. 네이티브 이미지를 빌드할 때 리플렉션으로만 접근하는 모델은 주 생성자와 프로퍼티의 리플렉션 메타데이터도 등록해야 합니다. [네이티브 이미지](./native-image)
 
 ### 복합 조건과 집계
 
-다음 조회는 이름이 `Kotlin`으로 시작하거나 10권 이상 주문된 책을 찾습니다. 두 조건 모두 부제가 있는 책에만 적용됩니다.
+이 예제는 부제가 있는 책만 조회합니다. 그중 이름이 `Kotlin`으로 시작하거나 수량이 10 이상인 주문 행이 하나라도 있는 책을 찾습니다. `count`와 `find`에서 같은 조건을 사용합니다.
 
 ```kotlin
 data class OrderLine(val id: Long, val bookId: Long, val quantity: Int)
@@ -111,7 +122,7 @@ val frequent = lines.countBy(OrderLine::bookId, minimumCount = 3) {
 }.toList()
 ```
 
-결과의 `value`는 그룹 값이고 `count`는 `Long`입니다. nullable 열의 SQL `NULL`도 하나의 그룹입니다. `minimumCount`의 기본값은 1입니다. 결과 순서는 DB에 따릅니다.
+결과의 `value`에는 그룹을 나눈 열의 값이, `count`에는 그 그룹의 행 수(`Long`)가 들어갑니다. 열이 `null`을 허용하면 SQL `NULL`도 하나의 그룹입니다. `minimumCount`의 기본값은 1이며 결과 순서는 DB에 따릅니다.
 
 ### 두 테이블 조인
 
@@ -132,7 +143,9 @@ val page: List<Pair<Book, OrderLine?>> = books.leftJoin(lines, Book::id, OrderLi
 }.toList()
 ```
 
-각 필터는 해당 테이블에 먼저 적용됩니다. 예를 들어 책의 주문이 모두 10권 미만이면 위 페이지에는 `book to null`이 남습니다. 일치하는 주문이 두 건이면 같은 책이 두 행에 걸쳐 반환됩니다. 양쪽 모델은 각각의 열 별칭과 JSON 코덱을 사용합니다. `limit`과 `offset`은 조인 결과 행 수를 기준으로 하며, 정렬값이 같을 때는 양쪽 기본 키로 순서를 정합니다.
+각 테이블에 필터를 적용한 뒤 조인합니다. 위 `leftJoin`에서 제목이 `Kotlin`으로 시작하는 책에 수량 10 이상인 주문이 없으면 `book to null`이 남습니다. 조건을 만족하는 주문이 두 건이면 같은 책이 두 행에 나옵니다.
+
+양쪽 모델은 각각의 열 별칭과 JSON 코덱을 사용합니다. `limit`과 `offset`은 조인 결과의 행 수에 적용됩니다. 정렬값이 같으면 양쪽 기본 키로 순서를 정합니다.
 
 세 테이블 이상의 조인이나 CTE를 직접 작성할 때도 테이블의 열 변환을 재사용할 수 있습니다. 반환 열에는 데이터 클래스의 프로퍼티 이름이나 기본 snake_case 이름을 사용하세요. 이름을 별도로 매핑한 열은 SQL에서 별칭을 지정하세요.
 
@@ -177,11 +190,13 @@ val id = articles.insert(Article(null, listOf(Tag("release"))))
 val tags: List<Tag>? = articles.findById(id)?.tags
 ```
 
-`json(Article::tags, mapper)`로 앱에서 설정한 `JsonMapper`를 전달할 수 있습니다. 다른 직렬화기를 쓰려면 기본 데이터 모듈에서 `json(property, encode, decode)`를 사용하세요. 코덱은 해당 테이블의 삽입, 전체·부분 수정, 조회와 `rowMapper`에 적용됩니다. nullable 객체 프로퍼티는 SQL `NULL`과 Jackson이 `null`로 읽은 문서 모두 Kotlin `null`로 받습니다. 두 값을 구분할 필드는 `SqlJson?`으로 선언하세요.
+앱의 `JsonMapper`를 쓰려면 `json(Article::tags, mapper)`로 전달하세요. 다른 직렬화기를 쓰려면 기본 데이터 모듈의 `json(property, encode, decode)`에 변환 함수를 전달하세요. 이 코덱은 해당 테이블의 삽입, 전체·부분 수정, 조회, `rowMapper`에 적용됩니다.
+
+객체 프로퍼티가 `null`을 허용하면 SQL `NULL`과 Jackson이 `null`로 읽은 JSON 문서 모두 Kotlin `null`이 됩니다. 두 값을 구분해야 하는 필드는 `SqlJson?`으로 선언하세요.
 
 ## 외부 ORM
 
-각 어댑터는 `vaxcer-data`를 의존성으로 가져옵니다. 앱에 사용할 어댑터와 DB 드라이버를 추가하고 기존 `vaxcer.data.datasource` 설정을 사용하세요. 두 어댑터는 각각 독립적으로 등록됩니다.
+Exposed와 Komapper 어댑터는 각각 `vaxcer-data`를 가져옵니다. 사용할 어댑터와 DB 드라이버를 추가하세요. 두 어댑터는 독립적으로 등록되며 기존 `vaxcer.data.datasource` 설정을 사용합니다.
 
 ### Exposed
 
@@ -214,7 +229,7 @@ suspend fun titles(exposed: ExposedAdapter): List<String> = exposed.transaction 
 
 ### Komapper
 
-데이터 클래스 매핑을 KSP로 생성하고 타입이 있는 쿼리를 작성할 때 사용합니다. 사용할 DB에 맞는 R2DBC 방언을 하나 추가하세요. 다음은 PostgreSQL 예제입니다. [Komapper 엔티티 매핑](https://www.komapper.org/docs/reference/entity-class/)
+KSP로 데이터 클래스 매핑을 생성하고 Kotlin 타입으로 쿼리를 작성하려면 Komapper를 사용하세요. 사용하는 DB에 맞는 R2DBC 방언을 하나 추가하세요. 예제는 PostgreSQL을 사용합니다. [Komapper 엔티티 매핑](https://www.komapper.org/docs/reference/entity-class/)
 
 ```kotlin
 plugins {
@@ -292,16 +307,24 @@ class UserRepository(private val db: DatabaseClient) {
 }
 ```
 
-- SQL에 `:name`으로 파라미터를 쓰면 PostgreSQL에서는 `$1`, MySQL과 MariaDB에서는 `?`로 변환합니다. 문자열의 역슬래시는 각 DB의 기본 설정에 따라 해석합니다.
+### 파라미터 바인딩
+
+- SQL에 `:name`으로 파라미터를 쓰면 PostgreSQL에서는 `$1`, MySQL과 MariaDB에서는 `?`로 변환합니다. 문자열 안의 역슬래시는 각 DB의 기본 설정에 따라 해석합니다.
   - PostgreSQL에서는 달러 인용 문자열(`$$...$$`, `$tag$...$tag$`), 중첩 주석, `::` 캐스트를 인식합니다.
   - MySQL과 MariaDB에서는 `#` 뒤의 줄 주석을 건너뜁니다. MySQL 드라이버는 연속된 `--`를 주석으로 읽으므로 음수를 뺄 때는 `3 - -:value`처럼 쓰세요.
 - 컬렉션을 바인딩하면 `(:ids)` 자리에 원소 수만큼 파라미터를 넣습니다. enum 원소는 단일 값과 같이 이름으로 바인딩합니다. 빈 컬렉션을 전달하면 예외가 발생합니다.
 - `null`을 바인딩하려면 `bindNull("email", String::class)`나 `bindNullable("email", value)`를 사용합니다.
-- `mapTo<T>()`는 데이터 클래스의 주 생성자 파라미터와 이름이 정확히 같은 결과 컬럼을 우선합니다. 대소문자와 `_`를 무시했을 때 후보가 하나면 `user_name`을 `userName`에 연결할 수 있습니다. 후보가 여러 개면 SQL 별칭으로 구분하세요. 단순 타입(`Long`, `String` 등)을 지정하면 첫 번째 컬럼 값을 읽습니다. 정수 타입으로 변환할 때 소수부가 남거나 범위를 벗어나면 예외가 발생합니다.
-- 직접 매핑하려면 `map { row -> User(row.get("id"), row.get("user_name"), row.getOrNull("email")) }`처럼 각 컬럼을 읽습니다.
+
+### 결과 매핑
+
+- `mapTo<T>()`에 데이터 클래스를 지정하면 주 생성자 파라미터와 이름이 같은 결과 열을 먼저 찾습니다. 대소문자와 `_`를 무시했을 때 후보가 하나면 `user_name`을 `userName`에 연결합니다. 후보가 여러 개면 SQL 별칭으로 구분하세요.
+- `Long`, `String` 등 단순 타입을 지정하면 첫 번째 열의 값을 읽습니다. 정수로 변환할 때 소수부가 남거나 범위를 벗어나면 예외가 발생합니다.
+- 직접 매핑하려면 `map { row -> User(row.get("id"), row.get("user_name"), row.getOrNull("email")) }`처럼 각 열을 읽으세요.
 - `one()`은 결과가 없으면 `NoSuchElementException`을 일으킵니다. `oneOrNull()`은 이때 `null`을 반환합니다. 두 메서드 모두 결과가 두 행 이상이면 예외를 일으킵니다.
 
 ## 변경
+
+변경한 행 수는 `execute()`로 받고, 삽입한 행의 생성 키는 `executeReturningKey`로 받으세요.
 
 ```kotlin
 val updated: Long = db.sql("update users set email = :email where id = :id")
@@ -315,6 +338,8 @@ val id: Long = db.sql("insert into users(user_name) values (:name)")
 
 ## 트랜잭션
 
+함께 커밋해야 하는 작업을 `db.transactional` 블록에 넣으세요. Vaxcer는 `@Transactional` 어노테이션을 제공하지 않습니다.
+
 ```kotlin
 suspend fun transfer(from: Long, to: Long, amount: Long) = db.transactional {
     db.sql("update accounts set balance = balance - :a where id = :id").bind("a", amount).bind("id", from).execute()
@@ -326,15 +351,13 @@ suspend fun transfer(from: Long, to: Long, amount: Long) = db.transactional {
 - 블록에서 예외가 발생하면 트랜잭션을 롤백하고 예외를 호출한 쪽에 전달합니다.
 - 다른 풀에서 연 트랜잭션은 독립적으로 커밋하거나 롤백합니다.
 - 격리 수준과 읽기 전용 여부는 `transactional(isolation = IsolationLevel.SERIALIZABLE, readOnly = true) { }`처럼 지정합니다.
-- 한 트랜잭션 안에서 쿼리를 여러 코루틴으로 동시에 실행하지 않습니다.
-
-`@Transactional` 어노테이션은 없습니다.
+- 한 트랜잭션의 쿼리는 같은 연결에서 순서대로 실행하세요. 여러 코루틴에서 동시에 실행하지 마세요.
 
 ### R2DBC 연결 직접 사용
 
 드라이버의 statement API나 세션 잠금이 필요하면 `db.withConnection { connection -> … }`으로 R2DBC 연결을 빌리세요. 트랜잭션 안에서는 그 트랜잭션의 연결을 받습니다. 커밋과 롤백은 바깥 `transactional` 블록에 맡기세요.
 
-트랜잭션 밖에서 여러 작업을 같은 세션에 묶으려면 콜백이 받은 `connection`으로 모든 작업을 실행하세요. 이 범위에서 별도로 호출하는 `db.sql`과 `db.transactional`은 풀에서 연결을 따로 빌릴 수 있습니다. 세션 잠금은 콜백 안에서 해제하세요. 콜백이 끝나면 프레임워크가 빌린 연결을 반환합니다.
+트랜잭션 밖에서 여러 작업에 같은 세션이 필요하면 콜백이 받은 `connection`으로 모든 작업을 실행하세요. 별도로 호출한 `db.sql`과 `db.transactional`은 풀에서 다른 연결을 빌릴 수 있습니다. 세션 잠금은 콜백 안에서 해제하세요. 콜백이 끝나면 프레임워크가 연결을 풀에 반환합니다.
 
 외부 데이터 접근 라이브러리가 기존 R2DBC 연결을 받아 사용할 수 있다면, `db.transactional` 안에서 `withConnection`으로 받은 연결을 전달하세요. 외부 라이브러리도 그 연결에서 작업을 끝내고 커밋과 연결 반환을 Vaxcer에 맡겨야 합니다. 외부 라이브러리가 풀에서 새 연결을 열면 별도 트랜잭션으로 실행됩니다.
 

@@ -1,10 +1,10 @@
 ---
-description: GraalVM native image 빌드
+description: GraalVM으로 네이티브 실행 파일 빌드하기와 리플렉션 메타데이터 등록하기
 ---
 
 # 네이티브 이미지
 
-[KSP](./ksp)를 적용한 애플리케이션은 GraalVM 네이티브 이미지로 빌드할 수 있습니다. 아래 예제는 프레임워크 JAR에 포함된 메타데이터와 KSP가 생성한 애플리케이션 메타데이터를 사용하므로 tracing agent를 실행할 필요가 없습니다.
+[KSP](./ksp)를 적용하고 GraalVM Native Build Tools 플러그인을 추가하세요. 다음 예제는 프레임워크 JAR에 포함된 메타데이터와 KSP가 생성한 앱 메타데이터로 실행 파일을 빌드합니다. 이 예제에서는 tracing agent를 실행할 필요가 없습니다.
 
 ```kotlin
 plugins {
@@ -30,6 +30,8 @@ graalvmNative {
 }
 ```
 
+GraalVM for JDK 25의 설치 경로를 지정한 뒤 실행 파일을 빌드하고 시작하세요.
+
 ```bash
 export GRAALVM_HOME=/path/to/graalvm-jdk-25
 export JAVA_HOME="$GRAALVM_HOME"
@@ -39,7 +41,9 @@ export JAVA_HOME="$GRAALVM_HOME"
 
 `samples/hello` 네이티브 실행 파일의 시작 시간은 약 30ms입니다.
 
-`vaxcer-matric`의 Prometheus 경로와 `vaxcer-security`의 HTTPS 공개 키 조회는 GraalVM 25에서 사용할 수 있습니다. 보안 모듈은 JWKS 요청에 필요한 HTTPS URL 프로토콜을 네이티브 빌드에 등록합니다. `vaxcer-data-kafka`도 KSP로 등록한 구독에서 메시지를 받고 커밋할 수 있습니다. 네이티브 검증에는 기본 바이트 배열 직렬화와 PLAINTEXT 브로커를 사용했습니다.
+GraalVM 25에서는 `vaxcer-matric`의 Prometheus 수집 경로와 `vaxcer-security`의 HTTPS 공개 키 조회를 사용할 수 있습니다. 보안 모듈이 JWKS 요청에 필요한 HTTPS URL 프로토콜을 빌드할 때 등록합니다.
+
+`vaxcer-data-kafka`는 KSP로 등록한 구독에서 메시지를 받고 오프셋을 커밋할 수 있습니다. 네이티브 환경에서는 기본 바이트 배열 직렬화와 PLAINTEXT 브로커로 이 동작을 확인했습니다.
 
 ## 메타데이터 범위
 
@@ -49,11 +53,13 @@ KSP는 다음 타입을 애플리케이션 메타데이터에 포함합니다.
 - 핸들러와 `@HttpClient` 메서드의 파라미터 및 반환 타입, 이 타입들의 프로퍼티를 재귀적으로 따라가며 찾은 타입, 봉인 클래스의 하위 타입
 - `@HttpClient` 인터페이스 프록시
 
-KSP가 함수 선언에서 찾을 수 없는 타입을 리플렉션으로 사용한다면 메타데이터를 따로 등록해야 합니다. `Map<String, Any>`에 담아 보내는 객체나 `Class.forName`으로 직접 불러오는 클래스가 여기에 해당합니다. 자체적으로 리플렉션을 사용하는 라이브러리에도 추가 메타데이터가 필요합니다. `src/main/resources/META-INF/native-image/`에 `reachability-metadata.json`을 두거나 Native Build Tools의 `metadataRepository`를 활성화하세요.
+함수 선언에 드러나지 않는 타입을 리플렉션으로 사용하면 메타데이터를 직접 등록하세요. 예를 들어 `Map<String, Any>`에 담아 보내는 객체나 `Class.forName`으로 불러오는 클래스가 해당합니다. 자체적으로 리플렉션을 쓰는 라이브러리에도 메타데이터가 필요합니다.
+
+메타데이터 파일은 `src/main/resources/META-INF/native-image/`에 `reachability-metadata.json`으로 저장하세요. Native Build Tools의 `metadataRepository`를 활성화할 수도 있습니다.
 
 ## 제약
 
 - 클래스패스 스캔을 할 수 없습니다. 생성 정의가 없으면 시작할 때 실패합니다.
 - 네이티브 이미지에서 `vaxcer.server.transport = "auto"`는 NIO를 선택합니다. epoll이나 kqueue를 직접 지정할 수도 있습니다. 이 경우 실행할 때마다 네이티브 라이브러리를 임시 파일로 풀기 때문에 시작 시간이 수백 ms 늘어납니다.
-- logback은 기본 appender(Console, File, RollingFile, Async)를 지원합니다. 다른 appender는 메타데이터가 필요합니다.
+- Logback은 기본 appender(Console, File, RollingFile, Async)를 지원합니다. 다른 appender를 쓰려면 메타데이터를 추가하세요.
 - `vaxcer-data`, `vaxcer-data-redis`는 네이티브 이미지에서 검증하지 않았습니다.

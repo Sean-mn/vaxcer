@@ -4,7 +4,7 @@ import llmstxt from 'vitepress-plugin-llms'
 export default defineConfig({
   lang: 'ko-KR',
   title: 'vaxcer',
-  description: '어노테이션 컨트롤러와 생성자 주입으로 쓰는 Kotlin 코루틴, Netty 기반 논블로킹 웹 프레임워크',
+  description: 'Kotlin 코루틴과 Netty로 HTTP 요청을 처리하는 vaxcer 웹 프레임워크의 기술 문서',
   base: '/vaxcer/',
   head: [['link', { rel: 'icon', type: 'image/svg+xml', href: '/vaxcer/brand/vaxcer-icon.svg' }]],
   cleanUrls: true,
@@ -49,7 +49,7 @@ export default defineConfig({
             items: [
               { text: 'Redis', link: '/guide/redis' },
               { text: '메시징과 Kafka', link: '/guide/messaging' },
-              { text: 'Kafka SQL projection', link: '/guide/kafka-projection' },
+              { text: 'Kafka로 SQL 조회 모델 갱신하기', link: '/guide/kafka-projection' },
             ],
           },
           { text: 'Prometheus 메트릭', link: '/guide/metrics' },

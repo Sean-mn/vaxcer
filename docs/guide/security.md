@@ -4,15 +4,19 @@ description: JWT 액세스 토큰과 라우트별 접근 정책
 
 # 인증과 인가
 
-외부 인증 서버에서 받은 액세스 토큰으로 API를 보호할 때 `vaxcer-security`를 추가합니다. 아래 설정은 `v1.2.0` 이후 소스 트리에 적용됩니다.
+외부 인증 서버가 발급한 액세스 토큰으로 API를 보호하려면 `vaxcer-security`를 추가하세요. 다음 설정은 `main` 소스 기준입니다.
 
-인증·인가 모듈은 기본적으로 꺼져 있습니다. 기존 앱을 업데이트할 때는 활성화 값과 라우트 규칙을 함께 `vaxcer.security` 아래로 옮기세요.
+인증·인가는 기본으로 꺼져 있습니다. 이전 버전에서 `main`으로 옮길 때는 활성화 설정과 라우트 규칙을 함께 `vaxcer.security` 아래에 두세요.
 
 ```kotlin
 implementation(project(":vaxcer-security"))
 ```
 
-`runVaxcer<App>()`에서 `vaxcer.security.enabled`를 켜면 아래 설정이 적용됩니다. 경량 `vaxcer { }`에서는 빌더에 `routeAccess = JwtRouteAccess(properties)`를 직접 지정합니다. 클라이언트는 HTTPS로 `Authorization: Bearer <access-token>` 헤더를 보냅니다. Vaxcer를 HTTP로 실행할 때는 앞단 프록시에서 TLS를 종료합니다.
+## 라우트별 접근 정책
+
+`runVaxcer<App>()`으로 시작하는 앱은 `vaxcer.security.enabled`로 인증·인가를 켜세요. 경량 `vaxcer { }` 빌더에서는 `routeAccess = JwtRouteAccess(properties)`를 직접 지정하세요.
+
+클라이언트는 HTTPS 요청의 `Authorization: Bearer <access-token>` 헤더로 토큰을 보냅니다. Vaxcer를 HTTP로 실행하는 환경에서는 앞단 프록시에서 TLS를 종료하세요.
 
 ```toml
 [vaxcer.security]
@@ -40,11 +44,23 @@ scopes = ["orders.read"]
 roles = ["operator"]
 ```
 
-`PUBLIC`은 토큰을 읽지 않습니다. `AUTHENTICATED`는 유효한 토큰을 요구합니다. `REQUIRE`는 토큰에 지정된 scope와 role이 **모두** 있는지 확인합니다. scope는 토큰의 `scope` 문자열을 공백으로 구분합니다. role은 `roles-claim`으로 지정한 최상위 클레임의 문자열 배열에서 읽습니다.
+| 접근 정책 | 예제 경로 | 허용 조건 |
+|---|---|---|
+| `PUBLIC` | `/health` | 토큰을 읽지 않고 허용 |
+| `AUTHENTICATED` | `/me` | 유효한 토큰 필요 |
+| `REQUIRE` | `/orders/{id}` | 유효한 토큰에 지정한 scope와 role이 모두 있어야 함 |
 
-경로에는 라우터에 등록한 템플릿을 정확히 적습니다. 어노테이션 컨트롤러와 람다 라우트 모두에 같은 규칙이 적용됩니다. GET 라우트로 매칭된 HEAD 요청은 해당 GET 규칙을 따릅니다. 등록된 라우트를 정책에서 생략하면 접근을 거부합니다. CORS를 사용하면 CORS 필터가 라우팅 전에 사전 요청에 응답합니다. 요청을 직접 끝내는 애플리케이션 필터는 라우트 정책보다 먼저 동작합니다. 보호할 기능은 라우트에 등록하세요.
+scope는 토큰의 `scope` 문자열을 공백으로 나눠 읽습니다. role은 `roles-claim`으로 지정한 최상위 클레임의 문자열 배열에서 읽습니다.
 
-`JwtRouteAccess`는 Nimbus JOSE + JWT로 RS256 서명과 액세스 토큰 유형(`at+jwt`, `application/at+jwt`), 발급자, 대상 API, 사용자 식별자(`sub`), 만료 시각을 검증합니다. `nbf`가 있으면 사용 시작 시각도 검사합니다. 시계 오차 허용값은 60초입니다. 공개 키는 설정한 HTTPS JWKS 주소에서 받아 캐시합니다. 키가 바뀌면 횟수 제한을 두고 다시 조회합니다. 이 작업은 이벤트루프 밖에서 실행합니다.
+정책의 경로는 라우터에 등록한 템플릿과 일치해야 합니다. 어노테이션 컨트롤러와 람다 라우트에 같은 규칙이 적용됩니다. 등록된 라우트를 정책에서 생략하면 접근을 거부합니다. GET 라우트가 HEAD 요청을 처리하면 해당 GET 규칙을 따릅니다.
+
+CORS 필터는 라우팅 전에 사전 요청에 응답합니다. 요청을 직접 끝내는 애플리케이션 필터도 라우트 정책보다 먼저 실행됩니다. 보호할 기능은 라우트에 등록하세요. 메트릭을 켰다면 수집 경로에도 요청 메서드와 접근 정책을 지정하세요.
+
+## 토큰 검증과 사용자 정보
+
+`JwtRouteAccess`는 Nimbus JOSE + JWT로 RS256 서명, 토큰 유형(`at+jwt`, `application/at+jwt`), 발급자, 대상 API, 사용자 식별자(`sub`), 만료 시각을 검증합니다. `nbf`가 있으면 사용 시작 시각도 검사합니다. 허용하는 시계 오차는 60초입니다.
+
+공개 키는 설정한 HTTPS JWKS 주소에서 받아 캐시합니다. 키가 바뀌면 조회 횟수를 제한해 다시 가져옵니다. 키 조회는 이벤트 루프 밖에서 실행합니다.
 
 핸들러는 `io.vaxcer.security.currentPrincipalOrNull`로 인증된 사용자 정보를 읽습니다.
 
@@ -53,4 +69,10 @@ roles = ["operator"]
 suspend fun me(): String = checkNotNull(currentPrincipalOrNull()).subject
 ```
 
-보호 라우트는 토큰이 없거나 유효하지 않으면 `401`과 `WWW-Authenticate: Bearer` 챌린지를 반환합니다. 유효한 토큰에 권한이 부족하면 `403`을 반환합니다. 공개 키 서버에서 키를 얻을 수 없으면 `503`을 반환합니다. 메트릭을 활성화한 경우 수집 경로에도 요청 메서드와 접근 정책을 지정하세요.
+## 오류 응답
+
+| 상태 코드 | 조건 |
+|---|---|
+| `401` | 토큰이 없거나 유효하지 않습니다. 응답에 `WWW-Authenticate: Bearer` 헤더가 포함됩니다. |
+| `403` | 토큰은 유효하지만 라우트에 필요한 권한이 없습니다. |
+| `503` | 공개 키 서버에서 키를 가져올 수 없습니다. |

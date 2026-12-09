@@ -4,11 +4,13 @@ description: 선언형 @HttpClient 인터페이스와 WebClient
 
 # HTTP 클라이언트
 
-vaxcer의 논블로킹 HTTP 클라이언트는 JDK `HttpClient`를 사용합니다. 응답을 받으면 요청을 보낸 코루틴이 재개됩니다. 코루틴을 취소하면 HTTP 요청도 취소됩니다. 서버가 요청을 처리하는 중에 다른 서비스를 호출하면 현재 요청 ID를 `X-Request-Id` 헤더로 전달합니다.
+외부 HTTP API의 경로를 인터페이스에 선언하려면 `@HttpClient`를 쓰세요. 코드에서 요청을 조립하려면 `WebClient`를 주입받으세요.
+
+두 방식 모두 JDK의 논블로킹 `HttpClient`를 사용합니다. 응답이 오면 요청을 보낸 코루틴이 재개되고, 코루틴을 취소하면 HTTP 요청도 취소됩니다. 기본 설정에서는 서버가 다른 서비스를 호출할 때 처리 중인 요청의 ID를 `X-Request-Id` 헤더에 담습니다.
 
 ## @HttpClient
 
-스캔 대상 패키지에서 인터페이스에 `@HttpClient`를 붙이면 다른 Vaxel의 생성자로 주입받을 수 있습니다. 인터페이스 메서드에는 컨트롤러와 같은 매핑 어노테이션을 사용합니다.
+스캔 대상 패키지에 인터페이스를 선언하고 `@HttpClient`를 붙이세요. 각 메서드에는 컨트롤러와 같은 매핑 어노테이션을 사용합니다. 다른 Vaxel의 생성자에서 이 인터페이스를 받을 수 있습니다.
 
 ```kotlin
 @HttpClient(url = "\${services.user.url}")
@@ -31,7 +33,8 @@ class SignupService(private val users: UserClient)
 ```
 
 - 인터페이스의 요청 메서드는 모두 `suspend`로 선언하세요. 선언이 잘못되면 애플리케이션 시작 시 오류가 발생합니다.
-- 함수마다 매핑 어노테이션을 하나만 붙이세요. `@RequestMapping`을 쓰면 `methods = [HttpMethod.GET]`처럼 HTTP 메서드도 하나만 지정하세요. 헤더 이름에는 `@RequestHeader(header = HttpHeader.AUTHORIZATION)`처럼 enum을 쓸 수 있습니다.
+- 함수마다 매핑 어노테이션을 하나만 붙이세요. `@RequestMapping`에는 `methods = [HttpMethod.GET]`처럼 HTTP 메서드 하나를 지정하세요.
+- 헤더 이름은 `@RequestHeader(header = HttpHeader.AUTHORIZATION)`처럼 enum으로도 지정할 수 있습니다.
 - `url`에는 설정값을 참조하는 `${...}` 표현식을 쓸 수 있습니다. Vaxel 이름은 `name`으로 지정합니다. 생략하면 인터페이스 이름의 첫 글자를 소문자로 바꾼 이름을 사용합니다.
 
 | 반환 타입 | 동작 |
@@ -43,7 +46,7 @@ class SignupService(private val users: UserClient)
 
 ## WebClient
 
-기본 `WebClient` Vaxel을 주입받습니다.
+`WebClient`를 생성자로 받아 서비스의 기본 URL과 헤더를 지정하세요. 예제의 `charge`는 결제 결과를 본문에서 읽고, `status`는 응답 상태 코드만 읽습니다.
 
 ```kotlin
 @Service
@@ -80,4 +83,11 @@ follow-redirects = true
 
 `@HttpClient` 인터페이스와 기본 `WebClient`는 설정과 연결 풀을 공유합니다. 별도의 클라이언트가 필요하면 `WebClient.create(baseUrl, codec, WebClientOptions(...))`로 생성하세요.
 
-`read-timeout`은 요청을 보낼 때부터 시간을 잽니다. JDK 25의 기본 HTTP 클라이언트는 응답 헤더를 받을 때까지 이 제한을 적용합니다. JDK 26부터는 응답 본문을 모두 받을 때까지 적용합니다. [JDK의 HTTP 요청 시간 제한](https://docs.oracle.com/en/java/javase/26/docs/api/java.net.http/java/net/http/HttpRequest.Builder.html#timeout(java.time.Duration))
+`read-timeout`은 요청을 보낼 때부터 적용됩니다. JDK 버전에 따라 제한 시간을 재는 구간이 다릅니다.
+
+| JDK | 제한 시간을 재는 마지막 시점 |
+|---|---|
+| 25 | 응답 헤더를 받은 시점 |
+| 26 이상 | 응답 본문을 모두 받은 시점 |
+
+[JDK의 HTTP 요청 시간 제한](https://docs.oracle.com/en/java/javase/26/docs/api/java.net.http/java/net/http/HttpRequest.Builder.html#timeout(java.time.Duration))

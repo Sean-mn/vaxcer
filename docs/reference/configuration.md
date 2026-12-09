@@ -1,10 +1,10 @@
 ---
-description: vaxcer 가 읽는 모든 설정 키와 기본값
+description: main 소스에서 사용하는 서버, 데이터, 메트릭, 보안 설정 키와 기본값
 ---
 
 # 설정 레퍼런스
 
-이 레퍼런스는 `v1.2.0` 이후 소스의 설정 키를 설명합니다. 프레임워크가 읽는 키는 모두 `vaxcer.`로 시작합니다.
+`main`에서 프레임워크 설정 키는 모두 `vaxcer.`로 시작합니다. Maven Central의 배포판 `1.2.1`을 사용한다면 [1.2.1 설정 키와 기본값](https://github.com/vaxcer/vaxcer/blob/v1.2.1/docs/reference/configuration.md)을 확인하세요.
 
 ## vaxcer.server {#server}
 
@@ -17,13 +17,13 @@ description: vaxcer 가 읽는 모든 설정 키와 기본값
 | `vaxcer.server.max-content-length` | `10MB` | 일반 요청 본문 최대 크기. 넘으면 413 |
 | `vaxcer.server.max-streaming-content-length` | 없음 | 스트리밍 본문 최대 크기 |
 | `vaxcer.server.shutdown-grace-period` | `10s` | 종료 시 처리 중인 요청을 기다리는 시간 |
-| `vaxcer.server.cors.enabled` | `false` | |
-| `vaxcer.server.cors.allowed-origins` | `[*]` | |
-| `vaxcer.server.cors.allowed-methods` | `[GET, HEAD, POST]` | |
-| `vaxcer.server.cors.allowed-headers` | `[*]` | |
-| `vaxcer.server.cors.exposed-headers` | `[]` | |
-| `vaxcer.server.cors.allow-credentials` | `false` | |
-| `vaxcer.server.cors.max-age` | `30m` | |
+| `vaxcer.server.cors.enabled` | `false` | CORS 필터 활성화 여부 |
+| `vaxcer.server.cors.allowed-origins` | `[*]` | 허용할 출처. `allow-credentials`가 `true`이면 출처를 하나씩 지정해야 합니다 |
+| `vaxcer.server.cors.allowed-methods` | `[GET, HEAD, POST]` | CORS 사전 요청에서 허용할 HTTP 메서드 |
+| `vaxcer.server.cors.allowed-headers` | `[*]` | 사전 요청에서 허용할 요청 헤더 |
+| `vaxcer.server.cors.exposed-headers` | `[]` | 브라우저 스크립트가 읽을 수 있도록 추가로 공개할 응답 헤더 |
+| `vaxcer.server.cors.allow-credentials` | `false` | 자격 증명을 포함한 교차 출처 요청 허용 여부 |
+| `vaxcer.server.cors.max-age` | `30m` | 브라우저가 사전 요청 결과를 캐시할 수 있는 시간 |
 
 ## vaxcer
 
@@ -39,26 +39,32 @@ description: vaxcer 가 읽는 모든 설정 키와 기본값
 
 | 키 | 기본값 | 설명 |
 |---|---|---|
-| `vaxcer.http.client.connect-timeout` | `5s` | |
-| `vaxcer.http.client.read-timeout` | `30s` | 요청 시작부터 응답 헤더 수신까지(JDK 25) 또는 본문 수신 완료까지(JDK 26 이상)의 제한 시간 |
+| `vaxcer.http.client.connect-timeout` | `5s` | 새 연결을 맺을 때까지 기다리는 최대 시간 |
+| `vaxcer.http.client.read-timeout` | `30s` | 요청을 보낼 때부터 재는 제한 시간.<br>JDK 25는 응답 헤더를 받을 때까지 적용합니다.<br>JDK 26 이상은 응답 본문을 모두 받을 때까지 적용합니다 |
 | `vaxcer.http.client.propagate-request-id` | `true` | 요청 처리 중이면 `X-Request-Id` 전달 |
-| `vaxcer.http.client.follow-redirects` | `true` | |
+| `vaxcer.http.client.follow-redirects` | `true` | JDK의 `NORMAL` 정책에 따라 리디렉션을 따를지 지정 |
 
 ## vaxcer.data {#data}
 
-SQL, Redis, Kafka는 `vaxcer.data` 아래에 각각의 설정을 둡니다. 사용하는 모듈의 연결 정보만 지정하세요. 환경 변수로는 `VAXCER_DATA_DATASOURCE_URL`, `VAXCER_DATA_REDIS_URL`, `VAXCER_DATA_KAFKA_BOOTSTRAPSERVERS`로 연결 대상을 지정할 수 있습니다.
+사용하는 모듈의 연결 정보만 지정하세요. 환경 변수로 지정할 때는 다음 이름을 사용합니다.
+
+| 연결 대상 | 환경 변수 |
+|---|---|
+| SQL 데이터베이스 | `VAXCER_DATA_DATASOURCE_URL` |
+| Redis | `VAXCER_DATA_REDIS_URL` |
+| Kafka 브로커 | `VAXCER_DATA_KAFKA_BOOTSTRAPSERVERS` |
 
 ### vaxcer.data.datasource (vaxcer-data) {#data-datasource}
 
 | 키 | 기본값 | 설명 |
 |---|---|---|
-| `vaxcer.data.datasource.url` | | `r2dbc:postgresql://`, `r2dbc:mysql://`, `r2dbc:mariadb://`. `jdbc:`로 시작해도 됩니다. 없으면 모듈이 꺼집니다 |
-| `vaxcer.data.datasource.username` | | |
-| `vaxcer.data.datasource.password` | | |
+| `vaxcer.data.datasource.url` | 없음 | `r2dbc:postgresql://`, `r2dbc:mysql://`, `r2dbc:mariadb://`로 시작하는 연결 주소. `jdbc:` 접두사도 허용합니다. 생략하면 SQL 모듈이 꺼집니다 |
+| `vaxcer.data.datasource.username` | 없음 | DB 연결에 사용할 사용자 이름 |
+| `vaxcer.data.datasource.password` | 없음 | DB 연결에 사용할 비밀번호 |
 | `vaxcer.data.datasource.fail-fast` | `true` | 시작할 때 데이터베이스 연결을 확인하고 실패하면 애플리케이션 시작을 중단 |
-| `vaxcer.data.datasource.pool.initial-size` | `2` | |
-| `vaxcer.data.datasource.pool.max-size` | `10` | |
-| `vaxcer.data.datasource.pool.max-idle-time` | `30m` | |
+| `vaxcer.data.datasource.pool.initial-size` | `2` | 풀의 초기 연결 수 |
+| `vaxcer.data.datasource.pool.max-size` | `10` | 풀이 열 수 있는 최대 연결 수 |
+| `vaxcer.data.datasource.pool.max-idle-time` | `30m` | 사용하지 않는 연결을 풀에 유지하는 최대 시간 |
 | `vaxcer.data.datasource.pool.max-acquire-time` | `5s` | 풀에서 연결을 얻을 때까지 기다리는 최대 시간 |
 | `vaxcer.data.datasource.pool.validation-query` | 없음 | 연결 검증에 사용할 SQL. 비워 두면 드라이버의 검증 기능을 사용 |
 
@@ -66,9 +72,9 @@ SQL, Redis, Kafka는 `vaxcer.data` 아래에 각각의 설정을 둡니다. 사�
 
 | 키 | 기본값 | 설명 |
 |---|---|---|
-| `vaxcer.data.redis.url` | | `redis://host:6379/0`, `rediss://`는 TLS, `redis://:password@host`. 없으면 모듈이 꺼집니다 |
+| `vaxcer.data.redis.url` | 없음 | 연결 주소. 예: `redis://host:6379/0`. TLS는 `rediss://`, 비밀번호 인증은 `redis://:password@host`를 사용합니다. 생략하면 Redis 모듈이 꺼집니다 |
 | `vaxcer.data.redis.timeout` | `5s` | 명령 시간 제한 |
-| `vaxcer.data.redis.client-name` | 없음 | `CLIENT SETNAME` |
+| `vaxcer.data.redis.client-name` | 없음 | `CLIENT SETNAME`으로 지정할 클라이언트 이름 |
 | `vaxcer.data.redis.fail-fast` | `true` | 시작 시 연결을 확인합니다. `false`이면 첫 사용 시 연결하고, 실패하면 다음 호출에서 다시 시도합니다. |
 
 ### vaxcer.data.kafka (vaxcer-data-kafka) {#data-kafka-vaxcer-data-kafka}
@@ -96,7 +102,7 @@ SQL, Redis, Kafka는 `vaxcer.data` 아래에 각각의 설정을 둡니다. 사�
 
 | 키 | 기본값 | 설명 |
 |---|---|---|
-| `vaxcer.security.enabled` | `false` | 실제 매칭한 라우트에 접근 정책 적용 |
+| `vaxcer.security.enabled` | `false` | 요청을 처리할 라우트에 접근 정책을 적용할지 지정 |
 | `vaxcer.security.issuer` | 필수 | 신뢰할 JWT 발급자 |
 | `vaxcer.security.audience` | 필수 | 이 API를 식별하는 대상 값 |
 | `vaxcer.security.jwks-uri` | 필수 | 공개 서명 키를 제공하는 HTTPS 주소 |

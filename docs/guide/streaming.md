@@ -6,7 +6,7 @@ description: Flow 응답 (JSON 배열, NDJSON, SSE), 요청 본문 스트리밍,
 
 ## 응답
 
-핸들러가 `Flow<T>`를 반환하면 서버는 각 요소가 준비되는 대로 HTTP 청크로 보냅니다. 응답 형식은 요소의 타입과 요청의 `Accept` 헤더로 결정합니다.
+핸들러가 `Flow<T>`를 반환하면 서버는 전체 결과를 기다리지 않고 각 요소가 준비될 때마다 HTTP 청크로 보냅니다. 요소 타입과 요청의 `Accept` 헤더에 따라 응답 형식이 달라집니다.
 
 | 조건 | 형식 |
 |---|---|
@@ -14,7 +14,7 @@ description: Flow 응답 (JSON 배열, NDJSON, SSE), 요청 본문 스트리밍,
 | `Accept: application/x-ndjson` | 줄마다 JSON 하나 |
 | 요소가 `String` | `text/plain`, 받은 문자열 그대로 |
 | 요소가 `ByteArray` | `application/octet-stream`, 바이트 그대로 |
-| 그 밖 | JSON 배열 |
+| 그 밖의 요소 타입과 요청 | JSON 배열 |
 
 ```kotlin
 @GetMapping("/orders/export")
@@ -29,14 +29,14 @@ fun prices(): Flow<ServerSentEvent<Price>> =
 
 - 클라이언트가 데이터를 읽는 속도가 느려 쓰기 버퍼가 차면 `Flow` 수집을 잠시 멈춥니다.
 - 클라이언트가 연결을 끊으면 수집을 취소합니다.
-- 서버는 상태 줄과 헤더를 먼저 보냅니다. 이후 `Flow` 수집 중에 예외가 발생하면 상태 코드를 바꿀 수 없어 연결을 닫습니다. 조회나 검증 실패를 일반 오류 응답으로 보내려면 `Flow`를 반환하기 전에 해당 작업을 마치세요.
+- 서버는 `Flow` 수집 전에 상태 줄과 헤더를 보냅니다. 수집 중에 예외가 발생하면 상태 코드를 바꿀 수 없어 연결을 닫습니다. 조회나 검증 오류를 HTTP 오류 응답으로 보내려면 `Flow`를 반환하기 전에 해당 작업을 마치세요.
 - 상태와 헤더를 바꾸려면 `ResponseEntity<Flow<T>>`를 반환합니다.
 
 바이트 청크를 직접 만들 때는 `HttpResponse.stream(chunks, contentType)`을 사용하세요.
 
 ## 요청 본문
 
-`@RequestBody` 파라미터에 아래 타입을 지정하면 본문 전체가 도착하기 전에 읽기 시작합니다. 일반 본문 한도(`vaxcer.server.max-content-length`)는 이 요청에 적용되지 않습니다. 스트리밍 한도는 `vaxcer.server.max-streaming-content-length`로 지정하며 기본값은 무제한입니다. 한도를 넘으면 413으로 응답합니다.
+본문이 도착하는 대로 읽으려면 `@RequestBody` 파라미터에 다음 타입 중 하나를 지정하세요.
 
 | 타입 | 값 |
 |---|---|
@@ -44,6 +44,8 @@ fun prices(): Flow<ServerSentEvent<Price>> =
 | `Flow<String>` | UTF-8 줄. 빈 줄은 건너뜁니다 |
 | `Flow<T>` | NDJSON. 줄마다 `T`로 역직렬화 |
 | `RequestBodyStream` | 청크와 `contentLength` |
+
+스트리밍 본문에는 별도 한도인 `vaxcer.server.max-streaming-content-length`가 적용됩니다. 기본값은 무제한이고, 지정한 한도를 넘으면 413으로 응답합니다. `vaxcer.server.max-content-length`는 일반 요청 본문에만 적용됩니다.
 
 ```kotlin
 @PostMapping("/files/{name}")
@@ -72,6 +74,8 @@ suspend fun ingest(@RequestBody @Valid events: Flow<Event>): Int {
 
 ### 본문을 다 읽지 않고 응답할 때
 
-남은 본문이 2MB 이하라면 서버는 나머지를 받아서 버리고 연결을 유지합니다. `Content-Length`로 계산한 남은 양이 2MB를 넘으면 응답 후 연결을 닫습니다. 청크 전송에서는 추가로 받은 본문이 2MB를 넘거나 5초 안에 전송이 끝나지 않으면 연결을 닫습니다.
+남은 본문이 2MB 이하이면 서버는 나머지를 읽어 버리고 연결을 유지합니다. `Content-Length`로 계산한 남은 양이 2MB를 넘으면 응답을 보낸 뒤 연결을 닫습니다.
+
+청크 전송에서는 추가로 받은 본문이 2MB를 넘거나 5초 안에 전송이 끝나지 않으면 연결을 닫습니다.
 
 업로드 도중 클라이언트가 연결을 끊으면 본문을 읽던 코드에서 `IOException`이 발생합니다. `Expect: 100-continue`도 지원합니다.

@@ -1,33 +1,14 @@
 ---
-description: 의존성 추가, 첫 애플리케이션, 실행
+description: Gradle로 vaxcer를 설치하고 첫 HTTP 요청 보내기
 ---
 
 # 시작하기
 
-## 지원 범위
-
-현재 소스를 빌드하려면 JDK 25를 설치하세요. 이 소스로 빌드한 앱은 Java 25 이상에서 실행할 수 있습니다. Maven Central에 배포된 `1.2.1`은 Java 21 이상에서 실행할 수 있습니다. 이 버전은 `1.2.0`의 모듈과 API를 유지하고 Maven 그룹을 `io.github.vaxcer`로 변경했습니다.
-
-| 항목 | 범위 | 확인한 버전 |
-|---|---|---|
-| Java 런타임 | 25 이상 | 25 (CI), 27 (샘플 앱) |
-| Kotlin (사용하는 프로젝트의 컴파일러) | 2.4 이상 | 2.4.21, 2.5.0. 2.3 이하는 메타데이터 버전이 맞지 않아 컴파일되지 않습니다 |
-| KSP (`vaxcer-ksp`를 쓸 때) | 2.3.x | 2.3.15 |
-| GraalVM (네이티브 이미지) | GraalVM for JDK 25 | Oracle GraalVM 25.0.4 |
-| 운영체제 | JDK를 실행할 수 있는 운영체제 | Linux, macOS |
-
-`vaxcer`를 추가하면 다음 라이브러리도 함께 설치됩니다. 프로젝트에서 이 라이브러리들을 직접 사용한다면 표에 나온 버전과 호환되는지 확인하세요.
-
-| 라이브러리 | 버전 |
-|---|---|
-| kotlinx-coroutines | 1.11.0 |
-| Netty | 4.2.21.Final |
-| Jackson | 3.3.0 (`tools.jackson`, Jackson 2와 패키지가 다릅니다) |
-| SLF4J | 2.x API. 로깅 구현은 애플리케이션에서 선택합니다 |
-
-Linux용 epoll과 macOS용 kqueue 네이티브 라이브러리는 각각 x86_64와 aarch64용으로 제공됩니다. 그 밖의 환경에서는 NIO를 사용합니다.
+Maven Central에 배포된 `1.2.1`로 서버를 시작하고 `/greet/kim`에 요청을 보냅니다. 배포판은 Java 21 이상에서 실행됩니다. 저장소를 직접 빌드한다면 [지원 범위](#지원-범위)를 확인하세요.
 
 ## 의존성
+
+JDK 25를 설치하세요. Gradle Wrapper가 있는 프로젝트의 `build.gradle.kts`에 다음 설정을 추가하세요.
 
 ```kotlin
 // build.gradle.kts
@@ -36,7 +17,10 @@ plugins {
     application
 }
 
+repositories { mavenCentral() }
+
 kotlin { jvmToolchain(25) }
+application { mainClass.set("com.example.AppKt") }
 
 dependencies {
     implementation("io.github.vaxcer:vaxcer:1.2.1")
@@ -45,9 +29,11 @@ dependencies {
 }
 ```
 
-[데이터베이스 연결](./data), [Redis 연결](./redis), [KSP 코드 생성](./ksp)에는 각각 별도 모듈이 필요합니다.
+`1.2.0`에서 업그레이드할 때는 Maven 그룹을 `io.github.vaxcer`로 바꾸세요. 두 버전의 모듈 이름과 API는 같습니다. [데이터베이스 연결](./data), [Redis 연결](./redis), [KSP 코드 생성](./ksp)에는 각각 별도 모듈이 필요합니다.
 
 ## 첫 애플리케이션
+
+`src/main/kotlin/com/example/App.kt`에 다음 코드를 저장하세요.
 
 ```kotlin
 package com.example
@@ -76,15 +62,15 @@ fun main() {
 }
 ```
 
-`runVaxcer<App>()`을 호출하면 `App`이 속한 패키지(`com.example`)와 하위 패키지에서 Vaxel을 찾고 `@RestController`를 등록한 뒤 서버를 시작합니다. 반환된 `VaxcerApplication`의 `awaitTermination()`은 애플리케이션이 종료될 때까지 기다립니다.
+`runVaxcer<App>()`은 `App`의 패키지(`com.example`)와 하위 패키지에서 Vaxel을 찾습니다. `@RestController`를 등록한 뒤 서버를 시작합니다. 반환된 `VaxcerApplication`의 `awaitTermination()`은 앱이 종료될 때까지 기다립니다.
 
-서버를 시작합니다.
+프로젝트 루트에서 서버를 시작하세요.
 
 ```bash
 ./gradlew run
 ```
 
-다른 터미널에서 요청을 보냅니다.
+다른 터미널에서 `/greet/kim`에 요청을 보내세요.
 
 ```bash
 curl localhost:8080/greet/kim
@@ -96,25 +82,26 @@ curl localhost:8080/greet/kim
 
 ## 설정 파일
 
-`src/main/resources/application.toml`에서 서버 포트를 지정할 수 있습니다. 다음 예제의 `vaxcer.server` 설정은 현재 `main`에 적용됩니다. 배포된 `v1.2.1`의 설정은 [해당 버전의 설정 레퍼런스](https://github.com/vaxcer/vaxcer/blob/v1.2.1/docs/reference/configuration.md)를 참고하세요.
+앞에서 설치한 `1.2.1`에서는 `src/main/resources/application.toml`의 `[server]`에 포트를 지정하세요. [1.2.1 설정 레퍼런스](https://github.com/vaxcer/vaxcer/blob/v1.2.1/docs/reference/configuration.md)
 
 ```toml
-[vaxcer.server]
+[server]
 port = 8080
 ```
 
-코드에서도 포트를 지정할 수 있습니다. 같은 설정을 양쪽에 지정하면 코드의 값이 우선합니다. 포트 외에 설정할 수 있는 항목은 [설정 키와 기본값](/reference/configuration)에 정리했습니다.
+`main` 소스로 빌드할 때는 같은 파일의 `[vaxcer.server]`에 `port`를 지정하세요. [전체 설정 키와 기본값](/reference/configuration)
+
+파일과 코드 양쪽에 포트를 지정하면 코드의 값이 우선합니다. 다음 예제는 서버를 `9090`에서 시작합니다.
 
 ```kotlin
 runVaxcer<App> {
     port = 9090
-    scanPackages += "com.example.shared"   // Include this package in the scan.
 }
 ```
 
 ## 람다 라우트
 
-컨트롤러 없이 함수로 라우트를 등록할 수 있습니다. 컨트롤러와 함께 써도 됩니다.
+`routes` 블록에서 함수로 경로를 등록하세요. 같은 앱에서 컨트롤러와 람다 라우트를 함께 쓸 수 있습니다.
 
 ```kotlin
 runVaxcer<App> {
@@ -140,4 +127,29 @@ fun main() {
 
 ## 종료
 
-서버는 `SIGTERM`을 받으면 새 연결 수락을 중단합니다. 처리 중인 요청이 끝날 때까지 기다린 뒤 컨테이너를 닫습니다. 최대 대기 시간은 `vaxcer.server.shutdown-grace-period`로 지정하며 기본값은 10초입니다. 코드에서 애플리케이션을 종료하려면 `application.stop()`을 호출하세요.
+`SIGTERM`을 받으면 서버는 새 연결 수락을 중단하고 처리 중인 요청을 기다린 뒤 컨테이너를 닫습니다. 기본 대기 시간은 10초입니다. `1.2.1`에서는 `server.shutdown-grace-period`, `main`에서는 `vaxcer.server.shutdown-grace-period`로 이 시간을 바꾸세요.
+
+코드에서 앱을 종료하려면 `application.stop()`을 호출하세요.
+
+## 지원 범위
+
+아래 표는 `main` 소스 기준입니다. 소스를 빌드하려면 JDK 25가 필요하고, 빌드한 앱은 Java 25 이상에서 실행됩니다.
+
+| 항목 | 범위 | 확인한 버전 |
+|---|---|---|
+| Java 런타임 | 25 이상 | 25 (CI), 27 (샘플 앱) |
+| Kotlin (사용하는 프로젝트의 컴파일러) | 2.4 이상 | 2.4.21, 2.5.0. 2.3 이하는 메타데이터 버전이 맞지 않아 컴파일되지 않습니다 |
+| KSP (`vaxcer-ksp`를 쓸 때) | 2.3.x | 2.3.15 |
+| GraalVM (네이티브 이미지) | GraalVM for JDK 25 | Oracle GraalVM 25.0.4 |
+| 운영체제 | JDK를 실행할 수 있는 운영체제 | Linux, macOS |
+
+`vaxcer`가 함께 가져오는 라이브러리입니다. 앱에서도 버전을 직접 지정한다면 호환성을 확인하세요.
+
+| 라이브러리 | 버전 |
+|---|---|
+| kotlinx-coroutines | 1.11.0 |
+| Netty | 4.2.21.Final |
+| Jackson | 3.3.0 (`tools.jackson`, Jackson 2와 패키지가 다릅니다) |
+| SLF4J | 2.x API. 로깅 구현은 애플리케이션에서 선택합니다 |
+
+Linux용 epoll과 macOS용 kqueue 네이티브 라이브러리는 각각 x86_64와 aarch64용으로 제공됩니다. 그 밖의 환경에서는 NIO를 사용합니다.

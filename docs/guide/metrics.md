@@ -1,12 +1,12 @@
 # Prometheus 메트릭
 
-아래 설정을 사용하려면 `v1.2.0` 이후 소스 트리에서 메트릭 모듈을 추가하세요.
+`main`에서 HTTP 요청과 메시지 처리 지표를 Prometheus로 수집하려면 `vaxcer-matric` 모듈을 추가하세요.
 
 ```kotlin
 implementation(project(":vaxcer-matric"))
 ```
 
-모듈을 추가한 뒤 `runVaxcer`로 시작합니다. 메트릭은 기본으로 꺼져 있습니다.
+메트릭은 기본으로 꺼져 있습니다. `application.toml`에서 수집을 켜고 `runVaxcer`로 앱을 시작하세요.
 
 ```toml
 [vaxcer.metrics]
@@ -15,16 +15,18 @@ path = "/metrics"
 jvm = true
 ```
 
-Prometheus의 scrape 대상에 서버 주소와 경로를 지정합니다. 보안 모듈을 사용하면 수집기에 해당 GET 경로를 읽을 권한을 부여하세요. 응답 형식은 수집기의 `Accept` 헤더를 따릅니다.
+Prometheus 수집 대상에 앱의 주소와 `/metrics` 경로를 지정하세요. 경로를 바꿨다면 `path`에 지정한 값을 쓰세요. 보안 모듈을 사용하면 수집기에 해당 GET 경로를 읽을 권한을 부여하세요. 응답 형식은 수집기의 `Accept` 헤더를 따릅니다.
 
 | 지표 | 용도 |
 |---|---|
 | `vaxcer_http_request_duration_seconds` | 요청이 디스패치된 시점부터 마지막 쓰기 완료 또는 연결 종료까지 측정합니다. 요청 수는 히스토그램의 `_count`로 조회합니다. |
 | `vaxcer_message_attempts_total` | 구독 그룹·목적지별 성공 및 실패 횟수를 집계합니다. 재시도도 한 번의 시도로 셉니다. |
-| `vaxcer_message_age_seconds` | 성공적으로 처리한 시각과 Kafka 레코드 시각의 차이입니다. 일반 구독과 SQL projection 모두 기록합니다. |
+| `vaxcer_message_age_seconds` | Kafka 레코드 시각부터 처리에 성공한 시각까지 걸린 시간입니다. 일반 구독과 SQL 조회 모델 갱신에서 기록합니다. |
 | `vaxcer_message_offset_lag` | 구독·파티션별로 마지막 처리 위치와 Kafka 끝 오프셋의 차이를 주기적으로 측정합니다. 메시지 압축 등으로 오프셋에 빈 구간이 있을 수 있습니다. |
 | `jvm_*` | JVM의 메모리, 스레드, 가비지 컬렉션 정보를 제공합니다. |
 
-HTTP 라벨은 등록된 경로 패턴을 사용합니다. 경로 매칭 전 종료되면 `UNMATCHED`, 전송이 중단되면 `outcome="incomplete"`를 기록합니다. Netty가 디스패치 전에 거부한 요청은 이 지표의 범위 밖입니다. 메시지 나이는 처리된 레코드에서 측정하므로 대기 중인 레코드 수를 나타내지 않습니다.
+HTTP 지표의 경로 라벨에는 라우터에 등록한 경로 패턴이 들어갑니다. 경로를 찾기 전에 요청 처리가 끝나면 `UNMATCHED`, 응답 전송이 중단되면 `outcome="incomplete"`를 기록합니다. Netty가 디스패치 전에 거부한 요청은 집계에서 제외합니다.
+
+메시지 지연을 볼 때는 단위를 구분하세요. `vaxcer_message_age_seconds`의 단위는 초입니다. `vaxcer_message_offset_lag`는 오프셋 차이이므로 대기 중인 메시지 수와 다를 수 있습니다.
 
 자체 지표는 생성자로 주입한 `io.prometheus.metrics.model.registry.PrometheusRegistry`에 등록합니다. 프레임워크 지표와 같은 응답에서 조회할 수 있습니다.

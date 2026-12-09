@@ -4,13 +4,15 @@ description: WebFilter, HandlerInterceptor, 실행 순서, CORS
 
 # 필터, 인터셉터, CORS
 
-| | `WebFilter` | `HandlerInterceptor` |
+모든 요청에 공통 처리를 적용하려면 필터를 등록하세요. 어떤 컨트롤러 함수가 요청을 처리하는지 알아야 한다면 인터셉터를 사용하세요.
+
+| 구분 | `WebFilter` | `HandlerInterceptor` |
 |---|---|---|
 | 적용 대상 | 모든 요청 (404, 람다 라우트 포함) | 컨트롤러 핸들러 |
 | 시점 | 라우팅 전 | 라우팅 후, 인자 바인딩 전 |
 | 핸들러 정보 | 없음 | `HandlerInfo` (컨트롤러, 함수, 경로, 어노테이션) |
 
-필터와 인터셉터는 각각 Vaxel로 등록할 수 있습니다. 같은 종류가 여러 개라면 `@Order`나 `Ordered`로 실행 순서를 정합니다. 기본값은 0이며 값이 작을수록 먼저 실행됩니다.
+필터와 인터셉터는 Vaxel로 등록할 수 있습니다. 같은 종류가 여러 개면 `@Order`나 `Ordered`로 순서를 지정하세요. 기본값은 0이며 값이 작을수록 먼저 실행됩니다.
 
 ## WebFilter
 
@@ -47,11 +49,11 @@ class RoleInterceptor(private val auth: AuthService) : HandlerInterceptor {
 }
 ```
 
-`findAnnotation`은 핸들러 함수에서 어노테이션을 먼저 찾고, 없으면 컨트롤러 클래스에서 찾습니다.
+이 예제는 `@RequiresRole`이 있는 핸들러에만 인터셉터를 적용합니다. `findAnnotation`은 핸들러 함수에서 어노테이션을 먼저 찾고, 없으면 컨트롤러 클래스에서 찾습니다.
 
 ## CORS
 
-다음은 지정한 출처에서 보낸 요청을 허용하는 CORS 설정입니다.
+브라우저에서 `https://app.example.com`의 요청을 허용하려면 출처와 HTTP 메서드를 지정하세요. 이 예제에서는 브라우저가 응답의 `X-Request-Id` 헤더도 읽을 수 있습니다.
 
 ```toml
 [vaxcer.server.cors]
@@ -64,4 +66,6 @@ allow-credentials = true
 max-age = "30m"
 ```
 
-코드에서 설정하려면 `runVaxcer<App> { cors(CorsConfig(allowedOrigins = setOf("https://app.example.com"))) }`를 사용하세요. CORS 필터는 기본 순서의 필터보다 먼저 실행됩니다. 브라우저가 출처와 `Access-Control-Request-Method` 헤더를 담아 `OPTIONS` 요청을 보내면 CORS 필터가 직접 응답합니다.
+코드로 출처를 지정하려면 `runVaxcer<App> { cors(CorsConfig(allowedOrigins = setOf("https://app.example.com"))) }`를 사용하세요.
+
+CORS 필터는 기본 순서의 필터보다 먼저 실행됩니다. 브라우저가 `Origin`과 `Access-Control-Request-Method` 헤더를 담아 `OPTIONS` 요청을 보내면 CORS 필터가 직접 응답합니다.
