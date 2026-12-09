@@ -59,7 +59,7 @@ $ curl -s http://localhost:8080/hello/Ada
 {"message":"Hello, Ada!"}
 ```
 
-The [sample application](samples/hello) also shows constructor injection and a health check. The [documentation](https://vaxcer.github.io/vaxcer/) covers routing, data access, testing, and configuration in Korean.
+The [sample application](samples/hello) also shows constructor injection and a health check. Read the guides and configuration reference in [English](https://vaxcer.github.io/vaxcer/en/) or [한국어](https://vaxcer.github.io/vaxcer/).
 
 ## Security and license
 

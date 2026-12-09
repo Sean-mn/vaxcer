@@ -1,0 +1,81 @@
+---
+description: Stream Flow responses as JSON arrays, NDJSON, or SSE. Read streaming request bodies and handle backpressure.
+---
+
+# Streaming
+
+## Responses
+
+When a handler returns `Flow<T>`, the server sends each element as an HTTP chunk as it becomes available. The element type and the request's `Accept` header determine the response format.
+
+| Condition | Format |
+|---|---|
+| The element is a `ServerSentEvent`, or the request specifies `Accept: text/event-stream` | SSE |
+| `Accept: application/x-ndjson` | One JSON value per line |
+| The element is a `String` | `text/plain` with the original text |
+| The element is a `ByteArray` | `application/octet-stream` with the original bytes |
+| All other combinations | JSON array |
+
+```kotlin
+@GetMapping("/orders/export")
+fun export(): Flow<Order> = orderRepository.streamAll()      // The client's Accept header selects a JSON array or NDJSON.
+
+@GetMapping("/prices")
+fun prices(): Flow<ServerSentEvent<Price>> =
+    priceFeed.map { ServerSentEvent(it, event = "price", id = it.seq.toString()) }
+```
+
+Create an event with `ServerSentEvent(data, event, id, retry, comment)`. The server sends string `data` values as they are and encodes other types as JSON. Send an event containing only a `comment` to keep the connection open.
+
+- If the client reads slowly enough to fill the write buffer, the server pauses `Flow` collection.
+- If the client disconnects, the server cancels collection.
+- The server sends the status line and headers before it collects the `Flow`. If collection throws an exception, the server closes the connection because it has already sent the status code. To report a lookup or validation failure as an HTTP error, finish that work before returning the `Flow`.
+- Return `ResponseEntity<Flow<T>>` to set the status and headers.
+
+Use `HttpResponse.stream(chunks, contentType)` to send byte chunks directly.
+
+## Request body
+
+To read the body as it arrives, use one of these types for an `@RequestBody` parameter.
+
+| Type | Value |
+|---|---|
+| `Flow<ByteArray>` | Incoming chunks |
+| `Flow<String>` | UTF-8 lines, skipping empty lines |
+| `Flow<T>` | NDJSON, with each line deserialized to `T` |
+| `RequestBodyStream` | Chunks and `contentLength` |
+
+`vaxcer.server.max-streaming-content-length` sets a separate limit for streaming bodies. The default is unlimited. The server returns 413 if the body exceeds the configured limit. `vaxcer.server.max-content-length` applies only to buffered request bodies.
+
+```kotlin
+@PostMapping("/files/{name}")
+suspend fun upload(@PathVariable name: String, @RequestBody body: Flow<ByteArray>): Stored =
+    storage.save(name, body)
+
+@PostMapping("/events")   // Content-Type: application/x-ndjson
+suspend fun ingest(@RequestBody @Valid events: Flow<Event>): Int {
+    var count = 0
+    events.collect { repository.insert(it); count++ }
+    return count
+}
+```
+
+- When reading NDJSON as a `Flow<T>`, omit the `Content-Type` header or set it to `application/x-ndjson`, `application/jsonl`, or `application/json-lines`. Other values produce a 415 response.
+- If a line contains invalid JSON, the server returns 400 and includes the line number in the message. If `@Valid` validation fails, the field path starts with the line number, as in `[3].name`.
+- The maximum line size is 10 MB.
+- You can collect the body only once.
+- To read a small body in one call, use `stream.readAll(maxBytes)`. The server returns 413 if the body exceeds the specified limit.
+
+In a lambda route, enable streaming before reading the body, as in `post(path, streamingBody = true) { request -> request.bodyStream!! ... }`.
+
+### Backpressure
+
+The server pauses socket reads when buffered request data exceeds 1 MB. It resumes when the handler has consumed enough data to bring the buffer below 256 KB.
+
+### Respond before reading the entire body
+
+If at most 2 MB remains, the server drains the body and keeps the connection open. If `Content-Length` indicates that more than 2 MB remains, the server sends the response and closes the connection.
+
+With chunked transfer, the server closes the connection if it receives more than 2 MB of additional data or the transfer does not finish within five seconds.
+
+If the client disconnects during an upload, the body reader throws an `IOException`. The server also supports `Expect: 100-continue`.

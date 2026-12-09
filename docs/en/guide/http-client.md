@@ -1,0 +1,93 @@
+---
+description: Declarative HTTP interfaces and WebClient requests
+---
+
+# HTTP clients
+
+Use `@HttpClient` to declare an external HTTP API as an interface. Inject a `WebClient` to build requests in code.
+
+Both use the JDK's nonblocking `HttpClient`. The calling coroutine resumes when the response arrives. Cancelling the coroutine cancels the HTTP request. By default, outgoing calls carry the current request ID in the `X-Request-Id` header.
+
+## @HttpClient
+
+Declare an interface in a scanned package and annotate it with `@HttpClient`. Use the same mapping annotations as a controller. Other Vaxels can receive the interface through their constructors.
+
+```kotlin
+@HttpClient(url = "\${services.user.url}")
+interface UserClient {
+    @GetMapping("/users/{id}")
+    suspend fun find(@PathVariable id: Long): User?               // Returns null for a 404 response.
+
+    @GetMapping("/users")
+    suspend fun search(@RequestParam q: String, @RequestHeader("X-Tenant") tenant: String): List<User>
+
+    @PostMapping("/users")
+    suspend fun create(@RequestBody request: CreateUser): User
+
+    @DeleteMapping("/users/{id}")
+    suspend fun delete(@PathVariable id: Long)
+}
+
+@Service
+class SignupService(private val users: UserClient)
+```
+
+- Declare every request method as `suspend`. An invalid declaration causes startup to fail.
+- Use one mapping annotation per method. For `@RequestMapping`, specify one HTTP method, as in `methods = [HttpMethod.GET]`.
+- You can specify a header name with an enum, as in `@RequestHeader(header = HttpHeader.AUTHORIZATION)`.
+- `url` accepts `${...}` configuration placeholders. Set `name` to choose the Vaxel name. The default is the interface name with its first letter in lowercase.
+
+| Return type | Behavior |
+|---|---|
+| `T` | Reads a 2xx response body as `T` and deserializes objects from JSON. Other status codes throw `WebClientResponseException` |
+| `T?` | Returns `null` for 404 |
+| `Unit` | Discards the body. Throws an exception for a non-2xx status |
+| `ClientResponse` | Returns the response for any status |
+
+## WebClient
+
+Inject `WebClient` through the constructor and set the service's base URL and headers. In this example, `charge` reads the payment result from the body and `status` reads only the response status code.
+
+```kotlin
+@Service
+class PaymentGateway(webClient: WebClient) {
+    private val client = webClient.withBaseUrl("https://pay.example.com").withHeader("Authorization", "Bearer ...")
+
+    suspend fun charge(request: Charge): Receipt =
+        client.post("/charges").body(request).timeout(10.seconds).retrieve()
+
+    suspend fun receipt(id: String): Receipt? =
+        client.get("/receipts/{id}", id).retrieveOrNull()           // Returns null for a 404 response.
+
+    suspend fun status(id: String): HttpStatus =
+        client.get("/charges/{id}", id).query("expand", "all").exchange().status
+}
+```
+
+- Pass one argument for each URI placeholder, such as `{name}`. The client URL-encodes each argument and fills the placeholders in order.
+- Use `body(value)` for JSON, `body(bytes, contentType)` for bytes, and `textBody(text)` for text.
+- `retrieve<T>()` reads the body of a successful response. For a status outside the 2xx range, it throws `WebClientResponseException(status, headers, body)`.
+- `exchange()` returns a `ClientResponse` for any status. Use `body<T>()` or `bodyAsString()` to read the body and `requireSuccess()` to check the status.
+- Connection failures and timeouts throw `WebClientRequestException`.
+- `withBaseUrl` and `withHeader` return new clients that share the connection pool.
+
+## Configuration
+
+```toml
+[vaxcer.http.client]
+connect-timeout = "5s"
+read-timeout = "30s"          # Override per request with timeout(...).
+propagate-request-id = true
+follow-redirects = true
+```
+
+`@HttpClient` interfaces and the default `WebClient` share configuration and a connection pool. To create a separate client, call `WebClient.create(baseUrl, codec, WebClientOptions(...))`.
+
+The `read-timeout` period starts when the request is sent. Its end depends on the JDK version.
+
+| JDK | Timeout ends when |
+|---|---|
+| 25 | The client receives the response headers |
+| 26 or later | The client receives the complete response body |
+
+[JDK HTTP request timeout](https://docs.oracle.com/en/java/javase/26/docs/api/java.net.http/java/net/http/HttpRequest.Builder.html#timeout(java.time.Duration))

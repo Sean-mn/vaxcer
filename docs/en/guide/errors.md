@@ -1,0 +1,75 @@
+---
+description: HTTP error responses, exception handler resolution, and request body validation
+---
+
+# Exception handling and validation
+
+## Default error response
+
+Without a custom exception handler, the server returns a JSON response like this one.
+
+```json
+{"status":404,"error":"Not Found","message":"User 99 was not found","path":"/users/99"}
+```
+
+| Condition | HTTP response |
+|---|---|
+| `ResponseStatusException(status, reason)` | Specified status, with `reason` as the `message` |
+| Binding failure (conversion error, missing required value, or invalid JSON) | 400 |
+| Validation failure | 400 with an additional `errors: [{"field":..., "message":...}]` array |
+| No registered route | 404 |
+| Path exists but does not support the request method | 405 with the supported methods in the `Allow` header |
+| Other exception | 500 without a `message` field. The server logs the stack trace. |
+
+```kotlin
+suspend fun find(id: Long): User =
+    repository.findById(id) ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "User $id was not found")
+```
+
+To change the error format, register an `ErrorHandler` Vaxel. It replaces `DefaultErrorHandler`.
+
+## @ExceptionHandler
+
+Attach `@ExceptionHandler` to a controller method to handle exceptions from that controller. Put the method in a `@ControllerAdvice` class to share it across controllers.
+
+```kotlin
+@ControllerAdvice
+class ApiErrors {
+    @ExceptionHandler
+    @ResponseStatus(status = StandardHttpStatus.CONFLICT)
+    fun conflict(e: DuplicateKeyException): Map<String, String> = mapOf("error" to "duplicate", "key" to e.key)
+
+    @ExceptionHandler(IllegalArgumentException::class, IllegalStateException::class)
+    fun badRequest(e: RuntimeException, request: HttpRequest): ResponseEntity<Map<String, String?>> =
+        ResponseEntity.status(HttpStatus.BAD_REQUEST, mapOf("message" to e.message, "path" to request.path))
+}
+```
+
+- Pass exception types to `@ExceptionHandler(...)`. If omitted, vaxcer uses the type of the method's exception parameter.
+- The handler can receive the exception, `HttpRequest`, `HttpHeaders`, and `RequestContext`.
+- Return values use the same response conversion rules as regular controller handlers.
+- The server looks in the controller first, then in `@ControllerAdvice`. Within each scope, the closest matching exception type wins. If neither scope has a match, `ErrorHandler` handles the exception.
+- For framework 4xx exceptions in the `ResponseStatusException` family, only handlers that declare the specific type apply. A catch-all such as `fun all(e: Exception)` cannot turn a 404 into a 500.
+- Mark a handler with `@Blocking` to run it on the worker pool.
+
+## Validation
+
+Add `org.hibernate.validator:hibernate-validator` and annotate the `@RequestBody` parameter with `@Valid` to validate the body. Startup fails if you use `@Valid` without a configured validator.
+
+```kotlin
+data class CreateUser(
+    @field:NotBlank val name: String,
+    @field:Email val email: String,
+    @field:Min(0) val age: Int,
+)
+
+@PostMapping("/users")
+suspend fun create(@RequestBody @Valid request: CreateUser): User = users.create(request)
+```
+
+For constraints on Kotlin properties, use the `@field:` annotation target. The response lists errors by field when validation fails.
+
+```json
+{"status":400,"error":"Bad Request","message":"Request validation failed","path":"/users",
+ "errors":[{"field":"email","message":"must be a well-formed email address"}]}
+```

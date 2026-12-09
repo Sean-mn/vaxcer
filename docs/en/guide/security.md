@@ -1,0 +1,78 @@
+---
+description: Protect routes with JWT access tokens and route-specific access policies
+---
+
+# Authentication and authorization
+
+Add `vaxcer-security` to protect an API with access tokens issued by an external authorization server. The configuration below applies to `main`.
+
+Authentication and authorization are disabled by default. When migrating to `main`, put both the enable flag and the route rules under `vaxcer.security`.
+
+```kotlin
+implementation(project(":vaxcer-security"))
+```
+
+## Route access policies
+
+For applications started with `runVaxcer<App>()`, enable route security with `vaxcer.security.enabled`. With the lightweight `vaxcer { }` builder, set `routeAccess = JwtRouteAccess(properties)` directly.
+
+Clients send tokens in the `Authorization: Bearer <access-token>` header over HTTPS. If vaxcer serves plain HTTP, terminate TLS at the proxy in front of it.
+
+```toml
+[vaxcer.security]
+enabled = true
+issuer = "https://id.example.com"
+audience = "orders-api"
+jwks-uri = "https://id.example.com/.well-known/jwks.json"
+roles-claim = "roles"
+
+[[vaxcer.security.routes]]
+method = "GET"
+path = "/health"
+access = "PUBLIC"
+
+[[vaxcer.security.routes]]
+method = "GET"
+path = "/me"
+access = "AUTHENTICATED"
+
+[[vaxcer.security.routes]]
+method = "GET"
+path = "/orders/{id}"
+access = "REQUIRE"
+scopes = ["orders.read"]
+roles = ["operator"]
+```
+
+| Policy | Example route | Requirement |
+|---|---|---|
+| `PUBLIC` | `/health` | Allows access without reading a token |
+| `AUTHENTICATED` | `/me` | Requires a valid token |
+| `REQUIRE` | `/orders/{id}` | Requires a valid token with all specified scopes and roles |
+
+vaxcer reads scopes from the space-separated `scope` string in the token. It reads roles from the string array in the top-level claim named by `roles-claim`.
+
+Use the route template registered with the router as the policy path. The same rules apply to annotated controllers and lambda routes. vaxcer denies access to registered routes that have no policy. When a GET route handles a HEAD request, the GET rule applies.
+
+The CORS filter responds to preflight requests before routing. Application filters that send their own responses also run before route policies. Register operations that need protection as routes. If metrics are enabled, configure a method and an access policy for the scrape endpoint.
+
+## Token validation and user identity
+
+`JwtRouteAccess` uses Nimbus JOSE + JWT to check the RS256 signature, token type (`at+jwt` or `application/at+jwt`), issuer, audience, subject (`sub`), and expiration. It also checks the start of the validity period if `nbf` is present. It allows 60 seconds of clock skew.
+
+vaxcer fetches public keys from the configured HTTPS JWKS endpoint and caches them. When keys rotate, it rate-limits refresh requests. Key retrieval runs outside the event loop.
+
+Handlers can read the authenticated principal with `io.vaxcer.security.currentPrincipalOrNull`.
+
+```kotlin
+@GetMapping("/me")
+suspend fun me(): String = checkNotNull(currentPrincipalOrNull()).subject
+```
+
+## Error responses
+
+| Status | Cause |
+|---|---|
+| `401` | The token is missing or invalid. The response includes the `WWW-Authenticate: Bearer` header. |
+| `403` | The token is valid but lacks the permissions required for the route. |
+| `503` | vaxcer cannot retrieve a key from the public key server. |

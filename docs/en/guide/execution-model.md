@@ -1,0 +1,93 @@
+---
+description: How event loops handle requests and where to run blocking calls
+---
+
+# Execution model
+
+## Event loop
+
+Netty receives requests on event loop threads. By default, both regular and `suspend` handlers run on the receiving event loop. When a coroutine suspends, the thread can serve other requests. The coroutine resumes on the same event loop.
+
+One event loop thread serves multiple connections. If a handler calls JDBC, `Thread.sleep`, blocking file I/O, or a blocking HTTP client on that thread, other requests on the same event loop wait for the call to finish.
+
+## Blocking calls
+
+If the whole handler blocks, annotate the function with `@Blocking`. Applying the annotation to a controller class runs all its handlers on the worker pool.
+
+```kotlin
+@GetMapping("/report")
+@Blocking
+fun report(): Report = legacyJdbcDao.loadReport()
+```
+
+If only part of the handler blocks, wrap that call in `blocking { }`.
+
+```kotlin
+@GetMapping("/files/{name}")
+suspend fun file(@PathVariable name: String): ByteArray =
+    blocking { Files.readAllBytes(Path.of("data", name)) }
+```
+
+`vaxcer.blocking.threads` sets the number of worker threads for blocking code. The default is 64.
+
+## Blocking detection
+
+Detection is enabled by default and can be used in production. When a coroutine runs on an event loop without yielding for at least `vaxcer.blocking.warn-threshold` (200 ms by default), vaxcer logs the thread's stack trace at warning level. Time spent in the queue does not count. Set `vaxcer.blocking.detection = false` to turn detection off.
+
+## Request context
+
+vaxcer stores a `RequestContext` in the coroutine context for each request. Request data does not depend on `ThreadLocal`, so a coroutine can read the same values after it resumes on another thread.
+
+```kotlin
+suspend fun audit() {
+    val ctx = currentRequestContext()     // Throws outside a request. Use currentRequestContextOrNull() to get null.
+    log.info("request {}", ctx.requestId)
+    ctx["userId"] = 42                    // Request-scoped attribute
+}
+```
+
+Handlers can also accept `RequestContext` as a parameter.
+
+## Request IDs and logging
+
+An incoming `X-Request-Id` must contain 1 to 128 characters. Letters, digits, and `-_.:` are allowed. If the header is absent or invalid, the server generates an ID. Read it from `requestId` in the SLF4J MDC. The server puts the same value in the response unless the handler sets `X-Request-Id` explicitly.
+
+```xml
+<pattern>%d %-5level [%X{requestId}] %logger - %msg%n</pattern>
+```
+
+Use `withLoggingContext("orderId" to id) { ... }` to add an MDC entry for a block. The value follows the coroutine across thread changes within that block.
+
+## Connections
+
+- Requests on a connection run one at a time, preserving HTTP/1.1 pipeline response order.
+- Disconnecting the client cancels the active handler coroutine.
+- If no HEAD handler is defined, the server runs the GET handler and omits the response body.
+
+## Transport
+
+On `main`, the `vaxcer` module contains the Netty server. When migrating an app that instantiates `io.vaxcer.netty.NettyHttpServer` directly, replace its `vaxcer-transport-netty` dependency with `vaxcer`.
+
+On the JVM, `vaxcer.server.transport` defaults to `auto`. It selects epoll on Linux or kqueue on macOS when available and otherwise uses NIO. `vaxcer` includes native libraries for x86_64 and aarch64 on both platforms.
+
+To use io_uring, set `vaxcer.server.transport = "io_uring"` and add `io.netty:netty-transport-native-io_uring`. If the selected transport is unavailable, the startup error explains why and lists the required dependency.
+
+On JDK 25, loading Netty's native libraries can produce a `System::load` warning. For a classpath application, add `--enable-native-access=ALL-UNNAMED` to the JVM options to permit native access for the entire classpath. [JDK native access settings](https://docs.oracle.com/en/java/javase/25/core/restricted-methods.html)
+
+For an NIO-only app, set the transport in `application.toml`.
+
+```toml
+[vaxcer.server]
+transport = "nio"
+```
+
+To omit the epoll and kqueue binaries from the distribution, exclude their modules from the Gradle dependency. This example uses the source tree.
+
+```kotlin
+dependencies {
+    implementation(project(":vaxcer")) {
+        exclude(group = "io.netty", module = "netty-transport-native-epoll")
+        exclude(group = "io.netty", module = "netty-transport-native-kqueue")
+    }
+}
+```

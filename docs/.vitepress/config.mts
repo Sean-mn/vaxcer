@@ -1,5 +1,77 @@
-import { defineConfig } from 'vitepress'
+import { defineConfig, type DefaultTheme } from 'vitepress'
 import llmstxt from 'vitepress-plugin-llms'
+
+function sidebar(locale: 'ko' | 'en'): DefaultTheme.SidebarItem[] {
+  const label = (ko: string, en: string) => locale === 'ko' ? ko : en
+  const page = (path: string, ko: string, en: string) => ({
+    text: label(ko, en),
+    link: (locale === 'ko' ? '' : '/en') + path,
+  })
+
+  return [
+    {
+      text: label('시작', 'Getting started'),
+      items: [
+        page('/guide/getting-started', '시작하기', 'Getting started'),
+        page('/guide/execution-model', '실행 모델', 'Execution model'),
+      ],
+    },
+    {
+      text: label('웹', 'Web'),
+      items: [
+        page('/guide/controllers', '컨트롤러', 'Controllers'),
+        page('/guide/errors', '예외 처리와 검증', 'Exception handling and validation'),
+        page('/guide/filters', '필터, 인터셉터, CORS', 'Filters, interceptors, and CORS'),
+        page('/guide/streaming', '스트리밍', 'Streaming'),
+        page('/guide/http-client', 'HTTP 클라이언트', 'HTTP clients'),
+      ],
+    },
+    {
+      text: label('애플리케이션', 'Application'),
+      items: [
+        page('/guide/di', '의존성 주입', 'Dependency injection'),
+        page('/guide/configuration', '설정', 'Configuration'),
+        {
+          ...page('/guide/data', '데이터', 'Databases'),
+          items: [
+            page('/guide/redis', 'Redis', 'Redis'),
+            page('/guide/messaging', '메시징과 Kafka', 'Messaging with Kafka'),
+            page('/guide/kafka-projection', 'Kafka로 SQL 조회 모델 갱신하기', 'SQL read models with Kafka'),
+          ],
+        },
+        page('/guide/metrics', 'Prometheus 메트릭', 'Prometheus metrics'),
+        page('/guide/security', '인증과 인가', 'Authentication and authorization'),
+        page('/guide/testing', '테스트', 'Testing'),
+      ],
+    },
+    {
+      text: label('빌드와 배포', 'Build and deploy'),
+      items: [
+        page('/guide/ksp', 'KSP 코드 생성', 'KSP code generation'),
+        page('/guide/native-image', '네이티브 이미지', 'Native images'),
+      ],
+    },
+    {
+      text: label('참고', 'Reference'),
+      items: [
+        page('/reference/configuration', '설정 레퍼런스', 'Configuration reference'),
+        page('/reference/benchmarks', '벤치마크', 'Benchmarks'),
+      ],
+    },
+  ]
+}
+
+const llmsLink = { text: 'llms.txt', link: 'https://vaxcer.github.io/vaxcer/llms.txt' }
+const editPattern = 'https://github.com/vaxcer/vaxcer/edit/main/docs/:path'
+const koreanSidebar = sidebar('ko')
+const englishSidebar = sidebar('en')
+
+function pageLinks(items: DefaultTheme.SidebarItem[]): DefaultTheme.SidebarItem[] {
+  return items.flatMap(({ text, link, items: children }) => [
+    ...(link ? [{ text, link }] : []),
+    ...pageLinks(children ?? []),
+  ])
+}
 
 export default defineConfig({
   lang: 'ko-KR',
@@ -10,73 +82,50 @@ export default defineConfig({
   cleanUrls: true,
   lastUpdated: true,
   vite: {
-    plugins: [llmstxt({ domain: 'https://vaxcer.github.io' })],
+    plugins: [llmstxt({
+      domain: 'https://vaxcer.github.io',
+      sidebar: [
+        { text: '한국어', items: pageLinks(koreanSidebar) },
+        { text: 'English', items: [{ text: 'Documentation', link: '/en' }, ...pageLinks(englishSidebar)] },
+      ],
+    })],
+  },
+  locales: {
+    root: {
+      label: '한국어',
+      lang: 'ko-KR',
+      themeConfig: {
+        nav: [
+          { text: '가이드', link: '/guide/getting-started' },
+          { text: '설정 레퍼런스', link: '/reference/configuration' },
+          llmsLink,
+        ],
+        outline: { label: '이 페이지', level: [2, 3] },
+        docFooter: { prev: '이전', next: '다음' },
+        lastUpdated: { text: '수정' },
+        editLink: { pattern: editPattern, text: '이 페이지 수정' },
+      },
+    },
+    en: {
+      label: 'English',
+      lang: 'en',
+      description: 'Documentation for vaxcer, a Kotlin web framework built on Netty and coroutines',
+      themeConfig: {
+        nav: [
+          { text: 'Guide', link: '/en/guide/getting-started' },
+          { text: 'Configuration reference', link: '/en/reference/configuration' },
+          llmsLink,
+        ],
+        outline: { level: [2, 3] },
+        editLink: { pattern: editPattern, text: 'Edit this page' },
+      },
+    },
   },
   themeConfig: {
     logo: { src: '/brand/vaxcer-logo.svg', alt: 'vaxcer' },
     siteTitle: false,
-    nav: [
-      { text: '가이드', link: '/guide/getting-started' },
-      { text: '설정 레퍼런스', link: '/reference/configuration' },
-      { text: 'llms.txt', link: 'https://vaxcer.github.io/vaxcer/llms.txt' },
-    ],
-    sidebar: [
-      {
-        text: '시작',
-        items: [
-          { text: '시작하기', link: '/guide/getting-started' },
-          { text: '실행 모델', link: '/guide/execution-model' },
-        ],
-      },
-      {
-        text: '웹',
-        items: [
-          { text: '컨트롤러', link: '/guide/controllers' },
-          { text: '예외 처리와 검증', link: '/guide/errors' },
-          { text: '필터, 인터셉터, CORS', link: '/guide/filters' },
-          { text: '스트리밍', link: '/guide/streaming' },
-          { text: 'HTTP 클라이언트', link: '/guide/http-client' },
-        ],
-      },
-      {
-        text: '애플리케이션',
-        items: [
-          { text: '의존성 주입', link: '/guide/di' },
-          { text: '설정', link: '/guide/configuration' },
-          {
-            text: '데이터',
-            link: '/guide/data',
-            items: [
-              { text: 'Redis', link: '/guide/redis' },
-              { text: '메시징과 Kafka', link: '/guide/messaging' },
-              { text: 'Kafka로 SQL 조회 모델 갱신하기', link: '/guide/kafka-projection' },
-            ],
-          },
-          { text: 'Prometheus 메트릭', link: '/guide/metrics' },
-          { text: '인증과 인가', link: '/guide/security' },
-          { text: '테스트', link: '/guide/testing' },
-        ],
-      },
-      {
-        text: '빌드와 배포',
-        items: [
-          { text: 'KSP 코드 생성', link: '/guide/ksp' },
-          { text: '네이티브 이미지', link: '/guide/native-image' },
-        ],
-      },
-      {
-        text: '참고',
-        items: [
-          { text: '설정 레퍼런스', link: '/reference/configuration' },
-          { text: '벤치마크', link: '/reference/benchmarks' },
-        ],
-      },
-    ],
+    sidebar: { '/en/': englishSidebar, '/': koreanSidebar },
     socialLinks: [{ icon: 'github', link: 'https://github.com/vaxcer/vaxcer' }],
     search: { provider: 'local' },
-    outline: { label: '이 페이지', level: [2, 3] },
-    docFooter: { prev: '이전', next: '다음' },
-    lastUpdated: { text: '수정' },
-    editLink: { pattern: 'https://github.com/vaxcer/vaxcer/edit/main/docs/:path', text: '이 페이지 수정' },
   },
 })
