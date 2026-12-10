@@ -1,17 +1,15 @@
 package io.vaxcer
 
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.slot
 import io.vaxcer.core.health.Health
 import io.vaxcer.core.health.HealthIndicator
-import io.vaxcer.web.http.HttpHeaders
-import io.vaxcer.web.http.HttpMethod
-import io.vaxcer.web.http.HttpRequest
-import io.vaxcer.web.json.JacksonJsonCodec
-import io.vaxcer.web.json.defaultJsonMapper
-import io.vaxcer.web.routing.RouteMatch
+import io.vaxcer.web.json.JsonCodec
 import io.vaxcer.web.routing.Router
 import io.vaxcer.web.routing.routes
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.assertEquals
@@ -23,56 +21,59 @@ class HealthEndpointTest {
         override suspend fun check() = check()
     }
 
-    private fun call(indicators: List<HealthIndicator>, path: String, stopping: Boolean = false): Pair<Int, String> = runBlocking {
-        val endpoint = HealthEndpoint(indicators, "/health", 50.milliseconds, JacksonJsonCodec(defaultJsonMapper()), AtomicBoolean(stopping))
-        val router = Router().routes(endpoint::register)
-        val request = object : HttpRequest {
-            override val method = HttpMethod.GET
-            override val path = path
-            override val headers = HttpHeaders()
-            override val queryParameters = emptyMap<String, List<String>>()
-            override val pathVariables = emptyMap<String, String>()
-            override val body = ByteArray(0)
-        }
-        val response = (router.match(HttpMethod.GET, path) as RouteMatch.Found).route.handler.handle(request)
-        response.status.code to String(response.body)
+    private suspend fun call(path: String, vararg indicators: HealthIndicator, stopping: Boolean = false): Pair<Int, Map<*, *>> {
+        val payload = slot<Map<*, *>>()
+        val codec = mockk<JsonCodec> { every { write(capture(payload)) } returns byteArrayOf() }
+        val endpoint = HealthEndpoint(indicators.toList(), "/health", 50.milliseconds, codec, AtomicBoolean(stopping))
+        val route = Router().routes(endpoint::register).routes.single { it.pattern.raw == path }
+        return route.handler.handle(mockk()).status.code to payload.captured
     }
 
     @Test
-    fun `reports UP when every check passes`() {
-        val (status, body) = call(listOf(indicator("db") { Health.up(mapOf("pool" to 3)) }), "/health/ready")
+    fun `when all indicators are healthy then readiness includes their details`() = runTest {
+        val (status, report) = call("/health/ready", indicator("db") { Health.up(mapOf("pool" to 3)) })
+
         assertEquals(200, status)
-        assertEquals("""{"status":"UP","checks":{"db":{"status":"UP","details":{"pool":3}}}}""", body)
+        assertEquals("UP", report["status"])
+        assertEquals(mapOf("db" to mapOf("status" to "UP", "details" to mapOf("pool" to 3))), report["checks"])
     }
 
     @Test
-    fun `reports DOWN for a failing, throwing, or slow check`() {
-        val (status, body) = call(
-            listOf(
-                indicator("down") { Health.down() },
-                indicator("error") { error("password=secret") },
-                indicator("slow") { awaitCancellation() },
-            ),
-            "/health",
+    fun `when checks fail or time out then readiness reports each failure without leaking its message`() = runTest {
+        val (status, report) = call("/health",
+            indicator("down") { Health.down() },
+            indicator("error") { error("password=secret") },
+            indicator("slow") { awaitCancellation() },
         )
+
         assertEquals(503, status)
-        assertEquals(
-            """{"status":"DOWN","checks":{"down":{"status":"DOWN"},"error":{"status":"DOWN","details":{"error":"java.lang.IllegalStateException"}},""" +
-                """"slow":{"status":"DOWN","details":{"error":"timed out after 50ms"}}}}""",
-            body,
-        )
+        assertEquals("DOWN", report["status"])
+        assertEquals(mapOf(
+            "down" to mapOf("status" to "DOWN"),
+            "error" to mapOf("status" to "DOWN", "details" to mapOf("error" to "java.lang.IllegalStateException")),
+            "slow" to mapOf("status" to "DOWN", "details" to mapOf("error" to "timed out after 50ms")),
+        ), report["checks"])
     }
 
     @Test
-    fun `liveness runs no checks`() {
-        assertEquals(200 to """{"status":"UP"}""", call(listOf(indicator("down") { Health.down() }), "/health/live"))
+    fun `when liveness is requested then it reports UP without running indicators`() = runTest {
+        var checks = 0
+        val (status, report) = call("/health/live", indicator("db") { checks++; Health.down() })
+
+        assertEquals(0, checks)
+        assertEquals(200, status)
+        assertEquals(mapOf("status" to "UP"), report)
     }
 
     @Test
-    fun `reports OUT_OF_SERVICE on readiness while stopping and keeps liveness UP`() {
-        val up = listOf(indicator("db") { Health.up() })
-        assertEquals(503 to """{"status":"OUT_OF_SERVICE"}""", call(up, "/health/ready", stopping = true))
-        assertEquals(503, call(up, "/health", stopping = true).first)
-        assertEquals(200, call(up, "/health/live", stopping = true).first)
+    fun `when stopping then readiness leaves service and liveness stays up without running checks`() = runTest {
+        var checks = 0
+        val db = indicator("db") { checks++; Health.up() }
+        val unavailable = 503 to mapOf("status" to "OUT_OF_SERVICE")
+
+        assertEquals(unavailable, call("/health/ready", db, stopping = true))
+        assertEquals(unavailable, call("/health", db, stopping = true))
+        assertEquals(200 to mapOf("status" to "UP"), call("/health/live", db, stopping = true))
+        assertEquals(0, checks)
     }
 }

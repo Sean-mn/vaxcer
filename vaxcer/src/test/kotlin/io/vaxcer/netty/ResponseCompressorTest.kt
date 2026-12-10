@@ -43,13 +43,13 @@ class ResponseCompressorTest {
     }
 
     @Test
-    fun `compresses a listed media type above the minimum size`() {
+    fun `when a listed media type exceeds the size threshold then compression is enabled`() {
         assertEquals("gzip", encodingOf("application/json", 500))
         assertEquals("deflate", encodingOf("text/html; charset=UTF-8", 500, acceptEncoding = "deflate"))
     }
 
     @Test
-    fun `leaves other, small, and already encoded responses unchanged`() {
+    fun `when a response is ineligible for compression then its encoding stays unchanged`() {
         assertNull(encodingOf("image/png", 500))
         assertNull(encodingOf("text/event-stream", 500))
         assertNull(encodingOf("application/json", 50))
@@ -58,8 +58,12 @@ class ResponseCompressorTest {
     }
 
     @Test
-    fun `skips partial responses and weakens a strong ETag when it compresses`() {
+    fun `when a response contains a byte range then compression is skipped`() {
         assertNull(headersOf("text/plain", 500, extra = mapOf("Content-Range" to "bytes 0-499/2000")).get(HttpHeaderNames.CONTENT_ENCODING))
+    }
+
+    @Test
+    fun `when compression changes the representation then a strong ETag becomes weak`() {
         val compressed = headersOf("text/plain", 500, extra = mapOf("ETag" to "\"abc\""))
         assertEquals("gzip", compressed.get(HttpHeaderNames.CONTENT_ENCODING))
         assertEquals("W/\"abc\"", compressed.get(HttpHeaderNames.ETAG))

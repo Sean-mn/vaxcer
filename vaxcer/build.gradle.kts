@@ -27,4 +27,7 @@ dependencies {
     runtimeOnly(variantOf(libs.netty.native.kqueue) { classifier("osx-x86_64") })
 
     compileOnly(libs.jakarta.validation.api)
+
+    testImplementation(libs.coroutines.test)
+    testImplementation(libs.mockk)
 }

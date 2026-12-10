@@ -1,5 +1,7 @@
 package io.vaxcer
 
+import io.mockk.every
+import io.mockk.mockk
 import io.vaxcer.core.ApplicationWorker
 import io.vaxcer.core.container.VaxelContainer
 import io.vaxcer.web.server.HttpServer
@@ -12,9 +14,8 @@ import kotlin.time.Duration
 
 class VaxcerApplicationTest {
     private val events = mutableListOf<String>()
-    private val container = VaxelContainer().apply {
-        registerInstance("resource", AutoCloseable { events += "close resource" })
-        refresh()
+    private val container = mockk<VaxelContainer> {
+        every { close() } answers { events += "close container" }
     }
     private val server = object : HttpServer {
         override val port = 0
@@ -44,7 +45,7 @@ class VaxcerApplicationTest {
     }
 
     @Test
-    fun `starts workers in registration order and stops them once in reverse order`() {
+    fun `when the application stops twice then workers stop once in reverse startup order`() {
         app.startWorkers(listOf(worker("first"), worker("second")))
         app.stop()
         app.stop()
@@ -52,12 +53,12 @@ class VaxcerApplicationTest {
         assertEquals(listOf(
             "start first", "start second",
             "quiesce second", "quiesce first", "stop server",
-            "stop second", "stop first", "close resource",
+            "stop second", "stop first", "close container",
         ), events)
     }
 
     @Test
-    fun `cleans up through the failing worker and does not start subsequent workers`() {
+    fun `when a worker fails to start then shutdown includes that worker and skips later workers`() {
         val failure = IllegalStateException("failed to start")
         val thrown = assertFailsWith<IllegalStateException> {
             app.startWorkers(listOf(worker("ready"), worker("failed", failure), worker("pending")))
@@ -67,7 +68,7 @@ class VaxcerApplicationTest {
         assertEquals(listOf(
             "start ready", "start failed",
             "quiesce failed", "quiesce ready", "stop server",
-            "stop failed", "stop ready", "close resource",
+            "stop failed", "stop ready", "close container",
         ), events)
     }
 }

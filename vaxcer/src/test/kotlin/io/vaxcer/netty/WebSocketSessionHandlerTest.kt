@@ -16,6 +16,7 @@ import io.vaxcer.web.websocket.WebSocketMessage
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.awaitCancellation
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
@@ -57,7 +58,7 @@ class WebSocketSessionHandlerTest {
     private fun closeCode(): Int = channel.readOutbound<CloseWebSocketFrame>().let { frame -> frame.statusCode().also { frame.release() } }
 
     @Test
-    fun `delivers messages to the handler and sends replies`() {
+    fun `when a text frame arrives then the handler can send a reply`() {
         start { session -> for (message in session.incoming) session.send("echo:" + (message as WebSocketMessage.Text).text) }
         inbound(TextWebSocketFrame("hi"))
         val reply = channel.readOutbound<TextWebSocketFrame>()
@@ -66,8 +67,8 @@ class WebSocketSessionHandlerTest {
     }
 
     @Test
-    fun `answers pings and echoes a client close`() {
-        start { session -> for (message in session.incoming) Unit }
+    fun `when the peer sends control frames then the session answers ping and echoes close`() {
+        start { awaitCancellation() }
         inbound(PingWebSocketFrame(Unpooled.wrappedBuffer(byteArrayOf(7))))
         val pong = channel.readOutbound<PongWebSocketFrame>()
         assertEquals(7, pong.content().getByte(0).toInt())
@@ -79,38 +80,42 @@ class WebSocketSessionHandlerTest {
     }
 
     @Test
-    fun `closes with a code that matches how the handler ended`() {
+    fun `when the handler completes normally then the session closes with code 1000`() {
         start { }
         assertEquals(1000, closeCode())
     }
 
     @Test
-    fun `closes with 1011 when the handler throws and truncates long reasons`() {
+    fun `when the handler throws then the session closes with code 1011`() {
         start { error("boom") }
         assertEquals(1011, closeCode())
-
-        val other = EmbeddedChannel()
-        val session = WebSocketSessionHandler(request, runtime, { it.close(4001, "é".repeat(100)) }, other.eventLoop().asCoroutineDispatcher())
-        other.pipeline().addLast(session)
-        session.start()
-        other.runPendingTasks()
-        val frame = other.readOutbound<CloseWebSocketFrame>()
-        assertEquals(4001, frame.statusCode())
-        assertTrue(frame.reasonText().toByteArray().size <= 123)
-        frame.release()
-        other.finishAndReleaseAll()
     }
 
     @Test
-    fun `maps frame errors to close codes`() {
-        start { session -> for (message in session.incoming) Unit }
+    fun `when a close reason exceeds the frame limit then its UTF-8 text is truncated`() {
+        start { it.close(4001, "é".repeat(100)) }
+        val frame = channel.readOutbound<CloseWebSocketFrame>()
+        try {
+            assertEquals(4001, frame.statusCode())
+            val reason = frame.reasonText()
+            assertTrue(reason.isNotEmpty())
+            assertTrue("é".repeat(100).startsWith(reason))
+            assertTrue(reason.toByteArray().size <= 123)
+        } finally {
+            frame.release()
+        }
+    }
+
+    @Test
+    fun `when a frame exceeds the limit then the session closes with code 1009`() {
+        start { awaitCancellation() }
         channel.pipeline().fireExceptionCaught(TooLongFrameException("too long"))
         assertEquals(1009, closeCode())
     }
 
     @Test
-    fun `pings an idle client and closes after a second idle period`() {
-        start { session -> for (message in session.incoming) Unit }
+    fun `when the client stays idle after a ping then the connection closes`() {
+        start { awaitCancellation() }
         channel.pipeline().fireUserEventTriggered(IdleStateEvent.FIRST_READER_IDLE_STATE_EVENT)
         assertIs<PingWebSocketFrame>(channel.readOutbound<Any>()).release()
         assertTrue(channel.isActive)
@@ -119,7 +124,7 @@ class WebSocketSessionHandlerTest {
     }
 
     @Test
-    fun `pauses socket reads while the handler is not reading`() {
+    fun `when incoming messages accumulate then reads pause until the handler catches up`() {
         val release = CompletableDeferred<Unit>()
         val received = mutableListOf<String>()
         start { session ->

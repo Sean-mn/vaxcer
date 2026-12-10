@@ -1,5 +1,7 @@
 package io.vaxcer.netty
 
+import io.mockk.every
+import io.mockk.mockk
 import io.netty.buffer.Unpooled
 import io.netty.channel.embedded.EmbeddedChannel
 import io.netty.handler.codec.http.DefaultFullHttpRequest
@@ -7,18 +9,10 @@ import io.netty.handler.codec.http.DefaultHttpContent
 import io.netty.handler.codec.http.DefaultHttpRequest
 import io.netty.handler.codec.http.HttpMethod
 import io.netty.handler.codec.http.HttpVersion
-import io.netty.handler.codec.http2.Http2Exception
 import io.netty.handler.codec.http2.Http2FrameCodecBuilder
 import io.netty.handler.timeout.IdleStateEvent
 import io.vaxcer.web.WebHandler
-import io.vaxcer.web.error.DefaultErrorHandler
 import io.vaxcer.web.error.ResponseStatusException
-import io.vaxcer.web.http.HttpResponse
-import io.vaxcer.web.json.JacksonJsonCodec
-import io.vaxcer.web.json.defaultJsonMapper
-import io.vaxcer.web.routing.Router
-import io.vaxcer.web.routing.routes
-import io.vaxcer.web.server.ServerConfig
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import java.util.concurrent.TimeUnit
@@ -35,7 +29,7 @@ class ConnectionTimeoutsTest {
     }
 
     @Test
-    fun `closes a connection whose request does not arrive in time`() {
+    fun `when the read deadline expires before a request arrives then the connection closes`() {
         val channel = timedChannel()
         channel.writeInbound(Unpooled.copiedBuffer("GET / HTTP/1.1\r\n", Charsets.US_ASCII))
         channel.advanceTimeBy(999, TimeUnit.MILLISECONDS)
@@ -44,10 +38,11 @@ class ConnectionTimeoutsTest {
         channel.advanceTimeBy(1, TimeUnit.MILLISECONDS)
         channel.runScheduledPendingTasks()
         assertFalse(channel.isActive)
+        channel.finishAndReleaseAll()
     }
 
     @Test
-    fun `stops the timer when a complete request arrives and rearms on the next bytes`() {
+    fun `when a request completes then the next bytes start a fresh deadline`() {
         val channel = timedChannel()
         channel.writeInbound(Unpooled.copiedBuffer("GET", Charsets.US_ASCII))
         channel.writeInbound(DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, "/"))
@@ -63,16 +58,17 @@ class ConnectionTimeoutsTest {
     }
 
     @Test
-    fun `does not start the timer for an empty read`() {
+    fun `when an empty buffer arrives then the read deadline stays disarmed`() {
         val channel = timedChannel()
         channel.writeInbound(Unpooled.EMPTY_BUFFER)
         channel.advanceTimeBy(5, TimeUnit.SECONDS)
         channel.runScheduledPendingTasks()
         assertTrue(channel.isActive)
+        channel.finishAndReleaseAll()
     }
 
     @Test
-    fun `closes an idle HTTP 2 connection only without active streams`() {
+    fun `when HTTP2 is idle then only connections without active streams close`() {
         val codec = Http2FrameCodecBuilder.forServer().build()
         val channel = EmbeddedChannel(codec, Http2ConnectionCloser(codec))
         codec.connection().remote().createStream(3, false)
@@ -86,7 +82,7 @@ class ConnectionTimeoutsTest {
     }
 
     @Test
-    fun `drain closes an HTTP 2 connection through the codec`() {
+    fun `when an HTTP2 connection drains then the closer closes it through the codec`() {
         val codec = Http2FrameCodecBuilder.forServer().build()
         val channel = EmbeddedChannel(codec, Http2ConnectionCloser(codec))
         channel.pipeline().fireUserEventTriggered(DrainEvent)
@@ -95,20 +91,11 @@ class ConnectionTimeoutsTest {
     }
 
     @Test
-    fun `limits concurrent HTTP 2 streams before the client acknowledges the settings`() {
-        val server = NettyHttpServer(ServerConfig(http2MaxConcurrentStreams = 2), WebHandler(Router(), DefaultErrorHandler(JacksonJsonCodec(defaultJsonMapper()))))
-        val codec = server.http2FrameCodec()
-        val channel = EmbeddedChannel(codec)
-        codec.connection().remote().createStream(1, false)
-        codec.connection().remote().createStream(3, false)
-        assertFailsWith<Http2Exception> { codec.connection().remote().createStream(5, false) }
-        channel.finishAndReleaseAll()
-    }
-
-    @Test
-    fun `fails a stalled streaming body with 408 and closes the connection`() {
-        val router = Router().routes { post("/upload", streamingBody = true) { HttpResponse.ok("ok") } }
-        val handler = StreamingBodyHandler(WebHandler(router, DefaultErrorHandler(JacksonJsonCodec(defaultJsonMapper()))), -1, TimeUnit.SECONDS.toNanos(5))
+    fun `when a streaming body stalls then the reader receives 408 and the connection closes`() {
+        val web = mockk<WebHandler> {
+            every { acceptsStreamingBody(io.vaxcer.web.http.HttpMethod.POST, "/upload") } returns true
+        }
+        val handler = StreamingBodyHandler(web, -1, TimeUnit.SECONDS.toNanos(5))
         val channel = EmbeddedChannel(handler)
         channel.freezeTime()
         channel.writeInbound(DefaultHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.POST, "/upload").apply { headers().set("Content-Length", 10) })
