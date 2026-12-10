@@ -43,6 +43,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /** The Netty implementation of [HttpServer]. Applications create it through `vaxcer { }` or `runVaxcer`. */
 internal class NettyHttpServer(
@@ -50,6 +51,8 @@ internal class NettyHttpServer(
     private val webHandler: WebHandler,
     private val observer: HttpExchangeObserver? = null,
     onBlocked: (BlockedThreadEvent) -> Unit = BlockingMonitor::logBlocked,
+    /** Grace period for the JVM shutdown hook that [ServerConfig.installShutdownHook] installs. */
+    private val hookGracePeriod: Duration = 10.seconds,
 ) : HttpServer {
 
     private val runtime = ServerRuntime(config.blockedThreadThreshold?.let { BlockingMonitor(it, onBlocked) })
@@ -107,7 +110,7 @@ internal class NettyHttpServer(
         }
 
         if (config.installShutdownHook) {
-            shutdownHook = Thread({ stop() }, "vaxcer-shutdown").also { Runtime.getRuntime().addShutdownHook(it) }
+            shutdownHook = Thread({ stop(hookGracePeriod) }, "vaxcer-shutdown").also { Runtime.getRuntime().addShutdownHook(it) }
         }
         val protocols = buildList {
             add(if (sslContext != null) "https" else "http")

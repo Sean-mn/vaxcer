@@ -373,7 +373,8 @@ internal class RequestDispatchHandler(
         val start = DefaultHttpResponse(HttpVersion.HTTP_1_1, HttpResponseStatus.valueOf(response.status.code, response.status.reason))
         response.headers.forEach { name, value -> start.headers().add(name, value) }
         // Keep a Content-Length that the handler set, for example for a file. Otherwise use chunked encoding.
-        if (response.headers[HttpHeaderNames.CONTENT_LENGTH.toString()]?.toLongOrNull() == null) {
+        val declared = response.headers[HttpHeaderNames.CONTENT_LENGTH.toString()]?.toLongOrNull()?.takeIf { it >= 0 }
+        if (declared == null) {
             start.headers().remove(HttpHeaderNames.CONTENT_LENGTH)
             HttpUtil.setTransferEncodingChunked(start, true)
         }
@@ -384,12 +385,16 @@ internal class RequestDispatchHandler(
             return
         }
         ctx.writeAndFlush(start)
+        var written = 0L
         try {
             stream.collect { bytes ->
                 if (bytes.isEmpty()) return@collect
+                written += bytes.size
+                if (declared != null && written > declared) throw IOException("Response stream exceeds Content-Length $declared")
                 val future = ctx.writeAndFlush(DefaultHttpContent(Unpooled.wrappedBuffer(bytes)))
                 if (!channel.isWritable) future.awaitWritten()
             }
+            if (declared != null && written != declared) throw IOException("Response stream ended after $written of $declared bytes")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {

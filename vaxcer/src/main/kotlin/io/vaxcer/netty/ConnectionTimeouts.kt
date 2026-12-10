@@ -75,8 +75,8 @@ internal object DrainEvent
 internal class Http2ConnectionCloser(private val codec: Http2FrameCodec) : ChannelInboundHandlerAdapter() {
     override fun userEventTriggered(ctx: ChannelHandlerContext, evt: Any) {
         when {
-            evt is IdleStateEvent -> if (codec.connection().numActiveStreams() == 0) ctx.close()
-            // Close from the tail so that the close passes through the codec, which handles the graceful shutdown.
+            evt is IdleStateEvent -> if (codec.connection().numActiveStreams() == 0) ctx.channel().close()
+            // Close from the tail so that the close passes through the codec, which sends GOAWAY first.
             evt === DrainEvent -> ctx.channel().close()
             else -> ctx.fireUserEventTriggered(evt)
         }

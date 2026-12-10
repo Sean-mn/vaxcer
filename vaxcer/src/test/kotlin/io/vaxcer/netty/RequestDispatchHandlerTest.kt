@@ -13,7 +13,9 @@ import io.netty.handler.codec.http.websocketx.extensions.compression.PerMessageD
 import io.netty.handler.timeout.IdleStateEvent
 import io.vaxcer.web.WebHandler
 import io.vaxcer.web.error.DefaultErrorHandler
+import io.vaxcer.web.http.HttpHeaders
 import io.vaxcer.web.http.HttpResponse
+import io.vaxcer.web.http.HttpStatus
 import io.vaxcer.web.json.JacksonJsonCodec
 import io.vaxcer.web.json.defaultJsonMapper
 import io.vaxcer.web.routing.Router
@@ -22,6 +24,7 @@ import io.vaxcer.web.server.ServerConfig
 import io.vaxcer.web.websocket.WebSocketMessage
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.asFlow
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import kotlin.test.assertContains
@@ -38,6 +41,10 @@ class RequestDispatchHandlerTest {
         get("/wait") { gate.await(); HttpResponse.ok("done") }
         get("/scheme") { request -> HttpResponse.ok("${request.scheme} ${request.remoteAddress}") }
         get("/ws-anyway") { HttpResponse.webSocket { } }
+        get("/sized/{count}") { request ->
+            val chunks = List(request.pathVariable("count").toInt()) { "x".toByteArray() }
+            HttpResponse(HttpStatus.OK, HttpHeaders.of("Content-Length" to "3"), stream = chunks.asFlow())
+        }
         webSocket("/echo") { session ->
             for (message in session.incoming) session.send("echo:" + (message as WebSocketMessage.Text).text)
         }
@@ -177,5 +184,19 @@ class RequestDispatchHandlerTest {
         client.finishAndReleaseAll()
         decoder.finishAndReleaseAll()
         compressed.finishAndReleaseAll()
+    }
+
+    @Test
+    fun `keeps a declared Content-Length on a stream and closes the connection when the stream is shorter`() {
+        get("/sized/3")
+        val exact = output()
+        assertContains(exact, "content-length: 3", ignoreCase = true)
+        assertFalse(exact.contains("transfer-encoding", ignoreCase = true), exact)
+        assertTrue(exact.endsWith("xxx"), exact)
+        assertTrue(channel.isActive)
+
+        get("/sized/2")
+        assertTrue(output().endsWith("xx"))
+        assertFalse(channel.isActive)
     }
 }

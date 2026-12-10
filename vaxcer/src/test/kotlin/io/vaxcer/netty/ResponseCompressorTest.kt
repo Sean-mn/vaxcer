@@ -15,7 +15,16 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class ResponseCompressorTest {
-    private fun encodingOf(contentType: String, size: Int, contentEncoding: String? = null, acceptEncoding: String = "gzip, deflate"): String? {
+    private fun encodingOf(contentType: String, size: Int, contentEncoding: String? = null, acceptEncoding: String = "gzip, deflate"): String? =
+        headersOf(contentType, size, contentEncoding, acceptEncoding).get(HttpHeaderNames.CONTENT_ENCODING)
+
+    private fun headersOf(
+        contentType: String,
+        size: Int,
+        contentEncoding: String? = null,
+        acceptEncoding: String = "gzip, deflate",
+        extra: Map<String, String> = emptyMap(),
+    ): io.netty.handler.codec.http.HttpHeaders {
         val channel = EmbeddedChannel(ResponseCompressor(CompressionConfig(minResponseSize = 100)))
         channel.writeInbound(DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, "/").apply {
             headers().set(HttpHeaderNames.ACCEPT_ENCODING, acceptEncoding)
@@ -24,12 +33,13 @@ class ResponseCompressorTest {
         val response = DefaultFullHttpResponse(HttpVersion.HTTP_1_1, HttpResponseStatus.OK, Unpooled.wrappedBuffer(ByteArray(size) { 'a'.code.toByte() }))
         response.headers().set(HttpHeaderNames.CONTENT_TYPE, contentType).set(HttpHeaderNames.CONTENT_LENGTH, size)
         contentEncoding?.let { response.headers().set(HttpHeaderNames.CONTENT_ENCODING, it) }
+        extra.forEach { (name, value) -> response.headers().set(name, value) }
         channel.writeOutbound(response)
         val head = channel.readOutbound<HttpResponse>()
-        val encoding = head.headers().get(HttpHeaderNames.CONTENT_ENCODING)
+        val headers = head.headers().copy()
         channel.finishAndReleaseAll()
         io.netty.util.ReferenceCountUtil.release(head)
-        return encoding
+        return headers
     }
 
     @Test
@@ -45,5 +55,14 @@ class ResponseCompressorTest {
         assertNull(encodingOf("application/json", 50))
         assertEquals("br", encodingOf("application/json", 500, contentEncoding = "br"))
         assertNull(encodingOf("application/json", 500, acceptEncoding = "identity"))
+    }
+
+    @Test
+    fun `skips partial responses and weakens a strong ETag when it compresses`() {
+        assertNull(headersOf("text/plain", 500, extra = mapOf("Content-Range" to "bytes 0-499/2000")).get(HttpHeaderNames.CONTENT_ENCODING))
+        val compressed = headersOf("text/plain", 500, extra = mapOf("ETag" to "\"abc\""))
+        assertEquals("gzip", compressed.get(HttpHeaderNames.CONTENT_ENCODING))
+        assertEquals("W/\"abc\"", compressed.get(HttpHeaderNames.ETAG))
+        assertEquals("\"abc\"", headersOf("image/png", 500, extra = mapOf("ETag" to "\"abc\"")).get(HttpHeaderNames.ETAG))
     }
 }

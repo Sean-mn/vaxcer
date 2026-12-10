@@ -96,7 +96,7 @@ public fun vaxcer(block: VaxcerBuilder.() -> Unit): HttpServer {
         notFound = settings.staticResources(),
         multipart = settings.multipart,
     )
-    return NettyHttpServer(settings.serverConfig(builder.installShutdownHook), webHandler)
+    return NettyHttpServer(settings.serverConfig(builder.installShutdownHook), webHandler, hookGracePeriod = settings.shutdownGracePeriod)
 }
 
 /**
