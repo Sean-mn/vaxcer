@@ -34,17 +34,26 @@ import kotlin.reflect.KType
 import kotlin.reflect.KTypeParameter
 import kotlin.reflect.KVisibility
 import kotlin.reflect.full.findAnnotation
+import kotlin.reflect.full.findAnnotations
 import kotlin.reflect.full.isSubclassOf
 import kotlin.reflect.full.memberProperties
 import kotlin.reflect.full.primaryConstructor
+import kotlin.reflect.full.starProjectedType
 import kotlin.reflect.jvm.javaField
 
-/** Document metadata for [OpenApiGenerator]. */
+/**
+ * Document metadata for [OpenApiGenerator].
+ *
+ * With [bearerAuth], the document declares a `bearerAuth` HTTP bearer scheme and requires it on every operation,
+ * except routes in [publicRoutes]. Write each public route as `GET /path`, with the registered path pattern.
+ */
 public data class OpenApiInfo(
     val title: String = "API",
     val version: String = "1.0.0",
     val description: String? = null,
     val servers: List<String> = emptyList(),
+    val bearerAuth: Boolean = false,
+    val publicRoutes: Set<String> = emptySet(),
 )
 
 /**
@@ -53,6 +62,7 @@ public data class OpenApiInfo(
  * - Controller routes contribute parameters, request bodies, and response schemas from their Kotlin signatures.
  * - Lambda routes contribute their method, path, and path variables only.
  * - Classes become schemas under `components/schemas`, with properties named as Jackson serializes them.
+ * - [ApiOperation], [ApiResponse], and [Schema] add descriptions, extra responses, and examples. `@Deprecated` marks an operation deprecated.
  */
 public class OpenApiGenerator(private val info: OpenApiInfo = OpenApiInfo()) {
     private val schemas = sortedMapOf<String, Map<String, Any?>>()
@@ -77,7 +87,12 @@ public class OpenApiGenerator(private val info: OpenApiInfo = OpenApiInfo()) {
             })
             if (info.servers.isNotEmpty()) put("servers", info.servers.map { mapOf("url" to it) })
             put("paths", paths)
-            if (schemas.isNotEmpty()) put("components", mapOf("schemas" to schemas))
+            if (info.bearerAuth) put("security", listOf(mapOf(BEARER_SCHEME to emptyList<String>())))
+            val components = buildMap {
+                if (schemas.isNotEmpty()) put("schemas", schemas)
+                if (info.bearerAuth) put("securitySchemes", mapOf(BEARER_SCHEME to mapOf("type" to "http", "scheme" to "bearer", "bearerFormat" to "JWT")))
+            }
+            if (components.isNotEmpty()) put("components", components)
         }
     }
 
@@ -89,8 +104,12 @@ public class OpenApiGenerator(private val info: OpenApiInfo = OpenApiInfo()) {
         var hasInput = false
 
         if (handler != null) {
+            val documented = handler.function.findAnnotation<ApiOperation>()
+            documented?.summary?.takeIf { it.isNotEmpty() }?.let { operation["summary"] = it }
+            documented?.description?.takeIf { it.isNotEmpty() }?.let { operation["description"] = it }
             operation["operationId"] = "${handler.controllerType.simpleName}.${handler.function.name}"
-            operation["tags"] = listOf(handler.controllerType.simpleName)
+            operation["tags"] = documented?.tags?.takeIf { it.isNotEmpty() }?.toList() ?: listOf(handler.controllerType.simpleName)
+            if (handler.function.annotations.any { it is Deprecated || it is java.lang.Deprecated }) operation["deprecated"] = true
             val form = linkedMapOf<String, Any?>()
             val formRequired = mutableListOf<String>()
             var multipart = false
@@ -99,28 +118,29 @@ public class OpenApiGenerator(private val info: OpenApiInfo = OpenApiInfo()) {
                 val name = parameter.name ?: continue
                 val required = !parameter.type.isMarkedNullable && !parameter.isOptional
                 val classifier = parameter.type.classifier as? KClass<*>
+                val doc = parameter.findAnnotation<Schema>()
                 parameter.findAnnotation<PathVariable>()?.let {
                     val variable = it.name.ifBlank { name }
                     bound += variable
-                    parameters += parameter(variable, "path", true, schema(parameter.type))
+                    parameters += parameter(variable, "path", true, schema(parameter.type), doc)
                     return@let
                 } ?: parameter.findAnnotation<RequestParam>()?.let {
-                    parameters += parameter(it.name.ifBlank { name }, "query", required, schema(parameter.type))
+                    parameters += parameter(it.name.ifBlank { name }, "query", required, schema(parameter.type), doc)
                 } ?: parameter.findAnnotation<RequestHeader>()?.let {
                     val header = if (it.header == HttpHeader.PARAMETER_NAME) it.name.ifBlank { headerName(name) } else it.header.fieldName
-                    parameters += parameter(header, "header", required, schema(parameter.type))
+                    parameters += parameter(header, "header", required, schema(parameter.type), doc)
                 } ?: parameter.findAnnotation<CookieValue>()?.let {
-                    parameters += parameter(it.name.ifBlank { name }, "cookie", required, schema(parameter.type))
+                    parameters += parameter(it.name.ifBlank { name }, "cookie", required, schema(parameter.type), doc)
                 } ?: parameter.findAnnotation<FormField>()?.let {
                     val field = it.name.ifBlank { name }
-                    form[field] = schema(parameter.type)
+                    form[field] = documentSchema(schema(parameter.type), doc)
                     if (required) formRequired += field
                     if (classifier == FilePart::class || parameter.type.arguments.firstOrNull()?.type?.classifier == FilePart::class) multipart = true
                 } ?: parameter.findAnnotation<RequestBody>()?.let {
                     operation["requestBody"] = mapOf("required" to required, "content" to requestContent(parameter.type))
                 } ?: run {
                     if (classifier != null && isSimpleOrCollection(parameter.type)) {
-                        parameters += parameter(name, "query", required, schema(parameter.type))
+                        parameters += parameter(name, "query", required, schema(parameter.type), doc)
                     }
                 }
                 hasInput = true
@@ -139,12 +159,40 @@ public class OpenApiGenerator(private val info: OpenApiInfo = OpenApiInfo()) {
             if (variable !in bound) parameters.add(0, parameter(variable, "path", true, mapOf("type" to "string")))
         }
         if (parameters.isNotEmpty()) operation["parameters"] = parameters
-        operation["responses"] = responses(handler, hasInput)
+        val secured = info.bearerAuth && "${route.method.name} ${route.pattern.raw}" !in info.publicRoutes
+        if (info.bearerAuth && !secured) operation["security"] = emptyList<Any>()
+        operation["responses"] = responses(handler, hasInput, secured)
         return operation
     }
 
-    private fun parameter(name: String, location: String, required: Boolean, schema: Map<String, Any?>) =
-        mapOf("name" to name, "in" to location, "required" to required, "schema" to schema)
+    private fun parameter(name: String, location: String, required: Boolean, schema: Map<String, Any?>, doc: Schema? = null) = buildMap {
+        put("name", name)
+        put("in", location)
+        doc?.description?.takeIf { it.isNotEmpty() }?.let { put("description", it) }
+        put("required", required)
+        put("schema", schema)
+        doc?.example?.takeIf { it.isNotEmpty() }?.let { put("example", example(it, schema)) }
+    }
+
+    /** Adds the description and example of [doc] to [schema]. */
+    private fun documentSchema(schema: Map<String, Any?>, doc: Schema?): Map<String, Any?> {
+        if (doc == null || doc.description.isEmpty() && doc.example.isEmpty()) return schema
+        return buildMap {
+            putAll(schema)
+            doc.description.takeIf { it.isNotEmpty() }?.let { put("description", it) }
+            doc.example.takeIf { it.isNotEmpty() }?.let { put("examples", listOf(example(it, schema))) }
+        }
+    }
+
+    private fun example(value: String, schema: Map<String, Any?>): Any {
+        val type = (schema["type"] as? List<*>)?.firstOrNull() ?: schema["type"]
+        return when (type) {
+            "integer" -> value.toBigIntegerOrNull()
+            "number" -> value.toBigDecimalOrNull()
+            "boolean" -> value.toBooleanStrictOrNull()
+            else -> null
+        } ?: value
+    }
 
     private fun requestContent(type: KType): Map<String, Any?> {
         val classifier = type.classifier as? KClass<*>
@@ -164,10 +212,11 @@ public class OpenApiGenerator(private val info: OpenApiInfo = OpenApiInfo()) {
         }
     }
 
-    private fun responses(handler: HandlerInfo?, hasInput: Boolean): Map<String, Any?> {
+    private fun responses(handler: HandlerInfo?, hasInput: Boolean, secured: Boolean): Map<String, Any?> {
         val responses = linkedMapOf<String, Any?>()
         if (handler == null) {
             responses["default"] = mapOf("description" to "Response")
+            if (secured) addSecurityResponses(responses)
             return responses
         }
         val status = handler.function.findAnnotation<ResponseStatus>()?.let {
@@ -178,7 +227,18 @@ public class OpenApiGenerator(private val info: OpenApiInfo = OpenApiInfo()) {
         responses[status.toString()] = if (content == null) mapOf("description" to describe(status))
         else mapOf("description" to describe(status), "content" to content)
         if (hasInput) responses["400"] = mapOf("description" to "Invalid request")
-        return responses
+        if (secured) addSecurityResponses(responses)
+        for (documented in handler.function.findAnnotations<ApiResponse>()) {
+            val description = documented.description.ifEmpty { describe(documented.status) }
+            responses[documented.status.toString()] = if (documented.type == Unit::class) mapOf("description" to description)
+            else mapOf("description" to description, "content" to mapOf("application/json" to mapOf("schema" to schema(documented.type.starProjectedType))))
+        }
+        return responses.toSortedMap(compareBy { it.toIntOrNull() ?: Int.MAX_VALUE })
+    }
+
+    private fun addSecurityResponses(responses: MutableMap<String, Any?>) {
+        responses["401"] = mapOf("description" to "Missing or invalid bearer token")
+        responses["403"] = mapOf("description" to "Insufficient scope or role")
     }
 
     /** Returns response content by media type, or null for an empty body. */
@@ -265,11 +325,13 @@ public class OpenApiGenerator(private val info: OpenApiInfo = OpenApiInfo()) {
             val propertyType = property.returnType
             var propertySchema = schema(propertyType, bindings)
             if (propertyType.isMarkedNullable) propertySchema = nullable(propertySchema)
+            propertySchema = documentSchema(propertySchema, annotations.filterIsInstance<Schema>().firstOrNull())
             properties[jsonName] = propertySchema
             if (!propertyType.isMarkedNullable && constructorParameter?.isOptional != true) required += jsonName
         }
         schemas[name] = buildMap {
             put("type", "object")
+            classifier.findAnnotation<Schema>()?.description?.takeIf { it.isNotEmpty() }?.let { put("description", it) }
             put("properties", properties)
             if (required.isNotEmpty()) put("required", required)
         }
@@ -303,6 +365,7 @@ public class OpenApiGenerator(private val info: OpenApiInfo = OpenApiInfo()) {
 
     private companion object {
         val BINARY: Map<String, Any?> = mapOf("type" to "string", "format" to "binary")
+        const val BEARER_SCHEME = "bearerAuth"
         val COLLECTIONS: Set<KClass<*>> = setOf(List::class, Collection::class, Iterable::class, Set::class)
 
         fun headerName(name: String): String = name.replace(Regex("([a-z0-9])([A-Z])"), "$1-$2").lowercase()

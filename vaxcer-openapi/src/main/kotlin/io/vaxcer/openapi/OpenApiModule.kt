@@ -5,6 +5,7 @@ import io.vaxcer.core.container.InjectionPoint
 import io.vaxcer.core.container.VaxelContainer
 import io.vaxcer.core.container.VaxelDefinition
 import io.vaxcer.web.http.HttpHeaders
+import io.vaxcer.web.http.HttpMethod
 import io.vaxcer.web.http.HttpResponse
 import io.vaxcer.web.json.JsonCodec
 import io.vaxcer.web.routing.RouteContributor
@@ -30,6 +31,11 @@ public data class OpenApiProperties(
     /** Serves Swagger UI at [uiPath]. The page loads Swagger UI from the jsDelivr CDN. */
     val ui: Boolean = false,
     val uiPath: String = "/swagger-ui",
+    /**
+     * Declares a JWT bearer scheme and requires it on operations. Routes with a PUBLIC policy under `vaxcer.security.routes`
+     * are marked as open. Leave unset to follow `vaxcer.security.enabled`.
+     */
+    val bearerAuth: Boolean? = null,
 ) {
     init {
         for (value in listOf(path, uiPath)) {
@@ -45,17 +51,37 @@ public class OpenApiModule : VaxcerModule {
     override fun configure(container: VaxelContainer) {
         val environment = container.environment
         if (environment.property<Boolean>("vaxcer.openapi.enabled") != true) return
+        val properties = environment.bind<OpenApiProperties>("vaxcer.openapi")
+        val securityEnabled = environment.property<Boolean>("vaxcer.security.enabled") == true
+        val bearerAuth = properties.bearerAuth ?: securityEnabled
+        // Read the route policies without a dependency on vaxcer-security.
+        val publicRoutes = if (bearerAuth && securityEnabled) {
+            environment.bind<SecurityRoutes>("vaxcer.security").routes
+                .filter { it.access.equals("public", ignoreCase = true) }
+                .mapTo(HashSet()) { "${it.method.name} ${it.path}" }
+        } else {
+            emptySet()
+        }
+        val info = OpenApiInfo(properties.title, properties.version, properties.description, properties.servers, bearerAuth, publicRoutes)
         container.register(VaxelDefinition("openApiEndpoint", OpenApiEndpoint::class, source = "vaxcer-openapi") { resolver ->
-            OpenApiEndpoint(environment.bind<OpenApiProperties>("vaxcer.openapi"), resolver.resolve(InjectionPoint(JsonCodec::class))!!)
+            OpenApiEndpoint(properties, info, resolver.resolve(InjectionPoint(JsonCodec::class))!!)
         })
     }
 }
 
+/** The part of `vaxcer.security` that the document needs. */
+internal data class SecurityRoutes(val routes: List<SecurityRoute> = emptyList())
+
+internal data class SecurityRoute(val method: HttpMethod, val path: String, val access: String)
+
 /** Generates the document on the first request, after every route is registered. */
-internal class OpenApiEndpoint(private val properties: OpenApiProperties, private val codec: JsonCodec) : RouteContributor {
+internal class OpenApiEndpoint(
+    private val properties: OpenApiProperties,
+    private val info: OpenApiInfo,
+    private val codec: JsonCodec,
+) : RouteContributor {
     override fun register(routes: RoutesBuilder) {
         val document by lazy {
-            val info = OpenApiInfo(properties.title, properties.version, properties.description, properties.servers)
             val excluded = if (properties.ui) setOf(properties.path, properties.uiPath) else setOf(properties.path)
             codec.write(OpenApiGenerator(info).generate(routes.registeredRoutes, excluded))
         }

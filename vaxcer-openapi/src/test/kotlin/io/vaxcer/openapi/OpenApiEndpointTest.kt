@@ -32,7 +32,7 @@ class OpenApiEndpointTest {
 
     @Test
     fun `serves a document that lists later routes but not its own paths`() {
-        val endpoint = OpenApiEndpoint(OpenApiProperties(ui = true, title = "<Shop>"), JacksonJsonCodec(defaultJsonMapper()))
+        val endpoint = OpenApiEndpoint(OpenApiProperties(ui = true, title = "<Shop>"), OpenApiInfo(title = "<Shop>"), JacksonJsonCodec(defaultJsonMapper()))
         router.routes(endpoint::register)
         router.routes { get("/items") { HttpResponse.ok("") } }
 
