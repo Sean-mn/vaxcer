@@ -98,6 +98,17 @@ class FormTest {
         assertEquals("1", request.form().field("a"))
     }
 
+    @Test
+    fun `when a quoted parameter contains a semicolon or an escaped quote then it is read whole`() {
+        val disposition = "form-data; name=\"doc\"; filename=\"report;v2 \\\"final\\\".pdf\"; size=3"
+        assertEquals("doc", MediaTypes.parameter(disposition, "name"))
+        assertEquals("report;v2 \"final\".pdf", MediaTypes.parameter(disposition, "filename"))
+        assertEquals("3", MediaTypes.parameter(disposition, "size"))
+        assertEquals(null, MediaTypes.parameter(disposition, "filename*"))
+        assertEquals("abc", MediaTypes.parameter("multipart/form-data; boundary=abc", "boundary"))
+        assertEquals("a b", MediaTypes.parameter("multipart/form-data;boundary=\"a b\"", "BOUNDARY"))
+    }
+
     private fun multipart(name: String, content: ByteArray): ByteArray =
         "--bx\r\nContent-Disposition: form-data; name=\"$name\"; filename=\"$name.bin\"\r\n\r\n".toByteArray() + content + "\r\n--bx--\r\n".toByteArray()
 

@@ -204,13 +204,35 @@ public class Form(
 public suspend fun HttpRequest.form(): Form = Form.cached(this)
 
 internal object MediaTypes {
-    /** Returns a parameter of a media type such as `multipart/form-data; boundary="abc"`. */
-    fun parameter(contentType: String, name: String): String? {
-        for (part in contentType.split(';').drop(1)) {
-            val eq = part.indexOf('=')
-            if (eq < 0 || !part.substring(0, eq).trim().equals(name, ignoreCase = true)) continue
-            val value = part.substring(eq + 1).trim()
-            return if (value.length >= 2 && value.startsWith('"') && value.endsWith('"')) value.substring(1, value.length - 1) else value
+    /**
+     * Returns a parameter of a header value such as `multipart/form-data; boundary="abc"` or `form-data; filename="a;b.txt"`.
+     * A quoted value can contain `;` and backslash escapes (RFC 9110 5.6.4).
+     */
+    fun parameter(header: String, name: String): String? {
+        var i = header.indexOf(';')
+        while (i in header.indices) {
+            val eq = header.indexOf('=', i + 1)
+            if (eq < 0) return null
+            val key = header.substring(i + 1, eq).trim()
+            val value = StringBuilder()
+            var quoted = false
+            var j = eq + 1
+            while (j < header.length && header[j] == ' ') j++
+            if (j < header.length && header[j] == '"') {
+                quoted = true
+                j++
+                while (j < header.length && header[j] != '"') {
+                    if (header[j] == '\\' && j + 1 < header.length) j++
+                    value.append(header[j++])
+                }
+                j = header.indexOf(';', j).let { if (it < 0) header.length else it }
+            } else {
+                val end = header.indexOf(';', j).let { if (it < 0) header.length else it }
+                value.append(header, j, end)
+                j = end
+            }
+            if (key.equals(name, ignoreCase = true)) return if (quoted) value.toString() else value.toString().trim()
+            i = j
         }
         return null
     }
