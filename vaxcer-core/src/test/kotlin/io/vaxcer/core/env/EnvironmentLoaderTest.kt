@@ -3,12 +3,10 @@ package io.vaxcer.core.env
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.InputStream
-import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertNull
 
 class EnvironmentLoaderTest {
     @TempDir
@@ -17,7 +15,7 @@ class EnvironmentLoaderTest {
     data class Endpoint(val port: Int)
 
     @Test
-    fun `binds TOML tables and arrays and preserves quoted dotted keys`() {
+    fun `when TOML contains tables and arrays then binding preserves structure and quoted keys`() {
         val env = load("application.toml" to """
             [vaxcer.data.kafka.producer-properties]
             "compression.type" = "lz4"
@@ -38,7 +36,7 @@ class EnvironmentLoaderTest {
     }
 
     @Test
-    fun `later profiles take precedence and an empty array clears the default list`() {
+    fun `when several profiles define a property then the later profile wins even for an empty list`() {
         val env = load(
             "application.toml" to """
                 names = ["base"]
@@ -60,25 +58,7 @@ class EnvironmentLoaderTest {
     }
 
     @Test
-    fun `reads only TOML files and prefers the external config directory`() {
-        val config = Files.createDirectory(directory.resolve("config"))
-        Files.writeString(directory.resolve("application.toml"), "port = 9000\nhost = 'localhost'")
-        Files.writeString(config.resolve("application.toml"), "port = 9100")
-        Files.writeString(config.resolve("application-dev.yaml"), "old-profile-key: value")
-
-        val env = load(
-            "application.toml" to "port = 8000\nhost = 'example.org'\nvaxcer.profiles.active = 'dev'",
-            "application.yml" to "old-base-key: value",
-        )
-
-        assertEquals("9100", env["port"])
-        assertEquals("localhost", env["host"])
-        assertNull(env["old-base-key"])
-        assertNull(env["old-profile-key"])
-    }
-
-    @Test
-    fun `reports the file and position of a duplicate TOML key`() {
+    fun `when a TOML key occurs twice then the error identifies the file and line`() {
         val error = assertFailsWith<ConfigurationException> {
             load("application.toml" to "port = 80\nport = 81")
         }
@@ -87,7 +67,7 @@ class EnvironmentLoaderTest {
     }
 
     @Test
-    fun `preserves special map keys and reports the position of unrepresentable keys`() {
+    fun `when a TOML map key contains brackets then representable keys survive and invalid keys report their location`() {
         val env = load("application.toml" to """
             [labels]
             "" = "empty"

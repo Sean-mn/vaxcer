@@ -15,7 +15,7 @@ import kotlin.time.Duration.Companion.seconds
 
 class EnvironmentTest {
     @Test
-    fun `higher priority values override matching keys and replace lower priority lists`() {
+    fun `when sources overlap then higher priority values replace matching keys and lists`() {
         val high = PropertySource("override", mapOf("app.name" to "custom", "app.servers[0].host" to "primary"))
         val low = PropertySource("base", mapOf(
             "app.name" to "default",
@@ -31,7 +31,7 @@ class EnvironmentTest {
     }
 
     @Test
-    fun `evaluates active profiles and negated expressions`() {
+    fun `when a profile expression is negated then only inactive profiles satisfy it`() {
         val env = Environment.of(profiles = listOf("dev", "local"))
         assertTrue(env.acceptsProfiles("local"))
         assertTrue(env.acceptsProfiles("!prod"))
@@ -39,21 +39,21 @@ class EnvironmentTest {
     }
 
     @Test
-    fun `treats kebab, camel, and snake case as equivalent keys`() {
+    fun `when key spelling varies by case or separator then lookup finds the same property`() {
         val env = Environment.of("vaxcer.server.max-content-length" to "10MB")
         assertEquals("10MB", env["vaxcer.server.maxContentLength"])
         assertEquals("10MB", env["VAXCER.SERVER.MAX_CONTENT_LENGTH"])
     }
 
     @Test
-    fun `treats numeric environment variable segments as list indexes`() {
+    fun `when an environment key contains a numeric segment then it becomes a list index`() {
         assertEquals("app.servers[0].host", PropertyKeys.fromEnvironmentVariable("APP_SERVERS_0_HOST"))
     }
 
     // ---------- Placeholders ----------
 
     @Test
-    fun `resolves defaults, environment names, and nested placeholders and rejects cycles and missing keys`() {
+    fun `when placeholders reference other keys then resolution follows defaults and detects broken references`() {
         val env = Environment(
             sources = listOf(PropertySource("inline", mapOf(
                 "a" to "\${missing:fallback}",
@@ -76,7 +76,7 @@ class EnvironmentTest {
     // ---------- Binding ----------
 
     @Test
-    fun `list placeholders use the environment when the property has no value or indices`() {
+    fun `when a list has no scalar or indexed values then its placeholder falls back to the environment`() {
         fun hosts(vararg properties: Pair<String, String>): Any? {
             val env = Environment(
                 listOf(PropertySource("config", properties.toMap())), emptyList(), mapOf("APP_HOSTS" to "a,b"),
@@ -105,7 +105,7 @@ class EnvironmentTest {
     )
 
     @Test
-    fun `binds objects, lists, maps, durations, sizes, and enums`() {
+    fun `when configuration describes a nested object then binding converts its fields and keeps defaults`() {
         val env = Environment.of(
             "app.name" to "demo",
             "app.timeout" to "500ms",
@@ -131,7 +131,7 @@ class EnvironmentTest {
     }
 
     @Test
-    fun `merges dotted and bracketed string map keys by source priority`() {
+    fun `when dotted and bracketed map keys overlap then source priority selects the value`() {
         val high = PropertySource("profile", mapOf(
             "options.ssl.protocol" to "\${protocol}",
             "options.[ssl.protocol.version]" to "TLSv1.3",
@@ -151,7 +151,7 @@ class EnvironmentTest {
     }
 
     @Test
-    fun `binds nested keys in maps of objects and lists`() {
+    fun `when map entries contain objects or lists then binding preserves their nested keys`() {
         val env = Environment.of(
             "pools.[east.primary].size" to "2",
             "labels.[east.primary][0]" to "a",
@@ -164,7 +164,7 @@ class EnvironmentTest {
     }
 
     @Test
-    fun `reports the full path for missing properties and conversion failures`() {
+    fun `when a property is missing or invalid then the error includes its full path`() {
         assertContains(
             assertFailsWith<ConfigurationException> { Environment.of().bind<AppProps>("app") }.message!!,
             "app.name",
@@ -177,7 +177,7 @@ class EnvironmentTest {
     }
 
     @Test
-    fun `reads a scalar as the requested type`() {
+    fun `when a typed property is requested then lookup converts available values and returns null for missing keys`() {
         val env = Environment.of("a.port" to "8080", "a.list[0]" to "1", "a.list[1]" to "2")
         assertEquals(8080, env.property<Int>("a.port"))
         assertEquals(listOf(1, 2), env.property<List<Int>>("a.list"))

@@ -27,7 +27,7 @@ class VaxelContainerTest {
     class Controller(val service: Service, val repo: Repo)
 
     @Test
-    fun `constructor injection uses the same singleton`() {
+    fun `when two dependencies request the same component then both receive its singleton`() {
         val c = container(Controller::class, Service::class, Repo::class)
         val controller = c.get<Controller>()
         assertSame(c.get<Service>(), controller.service)
@@ -36,7 +36,7 @@ class VaxelContainerTest {
     }
 
     @Test
-    fun `looks up a Vaxel by interface type`() {
+    fun `when an interface has one implementation then lookup returns that instance`() {
         val c = container(MemoryStore::class)
         assertSame(c.get<MemoryStore>(), c.get<Store>())
     }
@@ -50,7 +50,7 @@ class VaxelContainerTest {
     class UsesStore(val store: Store)
 
     @Test
-    fun `selects the Primary candidate when several Vaxels match`() {
+    fun `when multiple implementations include a primary then the primary is injected`() {
         val c = container(MemoryStore::class, DiskStore::class, UsesStore::class)
         assertTrue(c.get<UsesStore>().store is DiskStore)
     }
@@ -72,20 +72,20 @@ class VaxelContainerTest {
     class LocalStore : Store
 
     @Test
-    fun `looks up a component by its composed annotation name`() {
+    fun `when a composed annotation names a component then lookup finds it by that name`() {
         val c = container(LocalStore::class)
         assertSame(c.get<LocalStore>(), c.get<Store>("localStore"))
     }
 
     @Test
-    fun `selects candidates by Qualifier and parameter name`() {
+    fun `when candidates share a type then qualifiers and parameter names resolve them`() {
         val c = container(Cache1::class, Cache2::class, UsesQualified::class, UsesByName::class)
         assertTrue(c.get<UsesQualified>().store is Cache2)
         assertTrue(c.get<UsesByName>().cache1 is Cache1)
     }
 
     @Test
-    fun `lists ambiguous candidates in the error`() {
+    fun `when no candidate has priority then the error lists the competing names`() {
         val e = assertFailsWith<NoUniqueVaxelException> { container(Cache1::class, Cache2::class, Ambiguous::class) }
         assertContains(e.message!!, "cache1")
         assertContains(e.message!!, "cache2")
@@ -94,16 +94,16 @@ class VaxelContainerTest {
     class UsesAll(val stores: List<Store>)
 
     @Test
-    fun `injects all candidates into a List parameter`() {
+    fun `when a constructor requests a list then all matching singletons are injected`() {
         val c = container(Cache1::class, Cache2::class, UsesAll::class)
-        assertEquals(2, c.get<UsesAll>().stores.size)
+        assertEquals(listOf(c.get<Cache1>(), c.get<Cache2>()), c.get<UsesAll>().stores)
     }
 
     class Missing
     class OptionalDeps(val missing: Missing?, val label: String = "default")
 
     @Test
-    fun `nullable parameters and parameters with defaults accept missing dependencies`() {
+    fun `when an optional dependency is absent then injection uses null or its declared default`() {
         val c = container(OptionalDeps::class)
         val vaxel = c.get<OptionalDeps>()
         assertNull(vaxel.missing)
@@ -113,7 +113,7 @@ class VaxelContainerTest {
     class NeedsMissing(val missing: Missing)
 
     @Test
-    fun `identifies the parameter whose required dependency is missing`() {
+    fun `when a required dependency is absent then the error identifies the constructor parameter`() {
         val e = assertFailsWith<NoSuchVaxelException> { container(NeedsMissing::class) }
         assertContains(e.message!!, "NeedsMissing")
         assertContains(e.message!!, "missing")
@@ -124,7 +124,7 @@ class VaxelContainerTest {
     class C(val a: A)
 
     @Test
-    fun `reports the path of a circular dependency`() {
+    fun `when dependencies form a cycle then the error reports the complete cycle`() {
         val e = assertFailsWith<CircularDependencyException> { container(A::class, B::class, C::class) }
         assertContains(e.message!!, "a -> b -> c -> a")
     }
@@ -144,7 +144,7 @@ class VaxelContainerTest {
     }
 
     @Test
-    fun `injects the result of one factory method into another`() {
+    fun `when one factory needs another factory result then it receives that result`() {
         val c = container(ClientConfig::class)
         assertEquals("http://example", c.get<Api>().client.url)
         assertTrue("api" in c.vaxelNames)
@@ -159,7 +159,7 @@ class VaxelContainerTest {
     class Counts(val count: Int, val counts: List<Int>)
 
     @Test
-    fun `injects primitive factory values by name, supertype, and list`() {
+    fun `when a factory supplies a primitive then injection uses it in place of the fallback`() {
         val c = VaxelContainer().apply {
             registerInstance("defaultCount", 10, fallback = true)
             registerClass(CountConfig::class)
@@ -178,7 +178,7 @@ class VaxelContainerTest {
     class CustomCodec : Codec("custom")
 
     @Test
-    fun `a user Vaxel replaces a matching fallback`() {
+    fun `when a user component matches a fallback then only the user component remains`() {
         val c = VaxelContainer().apply {
             registerInstance("defaultCodec", Codec("default"), fallback = true)
             registerClass(CustomCodec::class)
@@ -189,7 +189,7 @@ class VaxelContainerTest {
     }
 
     @Test
-    fun `uses the fallback when no user Vaxel matches`() {
+    fun `when a fallback has no replacement then lookup returns the fallback`() {
         val c = VaxelContainer().apply {
             registerInstance("defaultCodec", Codec("default"), fallback = true)
             refresh()
@@ -219,7 +219,7 @@ class VaxelContainerTest {
     }
 
     @Test
-    fun `calls PostConstruct in creation order and closes in reverse order`() {
+    fun `when dependent components close then destruction reverses initialization order`() {
         val c = container(Second::class, First::class, Events::class)
         val events = c.get<Events>()
         c.close()
@@ -231,14 +231,46 @@ class VaxelContainerTest {
     }
 
     @Test
-    fun `a constructor failure includes the Vaxel name and cause`() {
+    fun `when a constructor throws then the error identifies the component and preserves the cause`() {
         val e = assertFailsWith<VaxelCreationException> { container(Exploding::class) }
         assertContains(e.message!!, "exploding")
         assertEquals("boom", e.cause?.message)
     }
 
     @Test
-    fun `injects the container itself`() {
+    fun `when refresh fails then the container closes created dependencies once in reverse order`() {
+        val events = Events()
+        val container = VaxelContainer().apply {
+            registerInstance("events", events)
+            registerClass(Second::class)
+            registerClass(First::class)
+            registerClass(Exploding::class)
+        }
+
+        assertFailsWith<VaxelCreationException> { container.refresh() }
+        val expected = listOf("first:init", "second:init", "second:close", "first:destroy")
+        assertEquals(expected, events.log)
+        container.close()
+        assertEquals(expected, events.log)
+    }
+
+    @Test
+    fun `when implementations are replaced then injection uses only the supplied instance`() {
+        val replacement = MemoryStore()
+        val container = VaxelContainer().apply {
+            registerClass(Cache1::class)
+            registerClass(Cache2::class)
+            registerClass(UsesStore::class)
+            replace(Store::class, replacement, "replacement")
+            refresh()
+        }
+        assertSame(replacement, container.get<UsesStore>().store)
+        assertSame(replacement, container.get<Store>("replacement"))
+        assertEquals(listOf(replacement), container.getAll<Store>())
+    }
+
+    @Test
+    fun `when the container is requested by type or name then both lookups return the same container`() {
         val c = container()
         assertSame(c, c.get<VaxelContainer>())
         assertSame(c, c.get<VaxelContainer>("vaxelContainer"))
