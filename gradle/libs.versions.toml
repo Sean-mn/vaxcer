@@ -5,6 +5,7 @@ netty = "4.2.21.Final"
 slf4j = "2.0.19"
 logback = "1.6.8"
 junit = "6.1.3"
+mockk = "1.14.13"
 classgraph = "6.0.3"
 tomlj = "2.2.0"
 r2dbc-spi = "1.0.0.RELEASE"
@@ -27,6 +28,7 @@ nimbus-jose-jwt = "10.11"
 opentelemetry = "1.68.0"
 
 [libraries]
+mockk = { module = "io.mockk:mockk", version.ref = "mockk" }
 exposed-r2dbc = { module = "org.jetbrains.exposed:exposed-r2dbc", version.ref = "exposed" }
 komapper-r2dbc = { module = "org.komapper:komapper-r2dbc", version.ref = "komapper" }
 komapper-annotation = { module = "org.komapper:komapper-annotation", version.ref = "komapper" }

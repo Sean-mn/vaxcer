@@ -12,7 +12,7 @@ class TableMappingTest {
     }
 
     @Test
-    fun `CRUD uses the mapped key and quotes each identifier in the selected dialect`() {
+    fun `when a table uses a mapped key then CRUD statements quote its identifiers for the dialect`() {
         for (dialect in Dialect.entries) {
             val mapping = TableMapping(dialect, "catalog.order", Book::class, Book::bookId, mapOf(Book::bookId to "Key"))
             val delimiter = if (dialect == Dialect.POSTGRESQL) "\"" else "`"
@@ -30,7 +30,7 @@ class TableMappingTest {
     }
 
     @Test
-    fun `write bindings keep the declared type of nulls and omit the key and derived properties`() {
+    fun `when an entity contains a null field then write bindings retain its type and omit non-writable fields`() {
         val mapping = TableMapping(Dialect.MYSQL, "books", Book::class, Book::bookId, emptyMap())
         val values = mutableListOf<Triple<String, Any?, KClass<*>>>()
         mapping.forEachValue(Book("First", 25, null)) { name, value, type -> values.add(Triple(name, value, type)) }
@@ -44,7 +44,7 @@ class TableMappingTest {
     private data class Ticket(val id: Long? = null)
 
     @Test
-    fun `JSON codecs belong to one mapping and preserve SQL nulls`() {
+    fun `when a mapping defines a JSON codec then only its column uses it and SQL null stays null`() {
         val json = JsonColumns<Book>().apply {
             json(Book::ISBNCode, { code -> "[\"$code\"]" }, { text -> text.removeSurrounding("[\"", "\"]") })
         }
@@ -60,7 +60,7 @@ class TableMappingTest {
     }
 
     @Test
-    fun `selection binds values and adds the mapped key to break page ties`() {
+    fun `when a selection has tied sort values then bound predicates and the mapped key produce stable pages`() {
         for (dialect in Dialect.entries) {
             val mapping = TableMapping(dialect, "books", Book::class, Book::bookId, mapOf(Book::title to "name"))
             val selection = TableSelect(mapping).apply {
@@ -82,7 +82,7 @@ class TableMappingTest {
     }
 
     @Test
-    fun `default and explicit key ordering produce stable pages`() {
+    fun `when a page is sorted then the key provides a stable order without a duplicate key sort`() {
         val mapping = TableMapping(Dialect.POSTGRESQL, "books", Book::class, Book::bookId, emptyMap())
         val selection = TableSelect(mapping)
         assertEquals(mapping.selectAll, selection.sql())
@@ -95,7 +95,7 @@ class TableMappingTest {
     }
 
     @Test
-    fun `partial updates use mapped names and reject invalid columns and values`() {
+    fun `when an update selects columns then mapped names are used and invalid assignments fail`() {
         val mapping = TableMapping(Dialect.MYSQL, "books", Book::class, Book::bookId, mapOf(Book::ISBNCode to "ISBN"))
         val isbn = mapping.column(Book::ISBNCode)
         isbn.checkValue(null)
@@ -107,7 +107,7 @@ class TableMappingTest {
     }
 
     @Test
-    fun `inserting a generated ID alone uses the dialect default row syntax`() {
+    fun `when only the generated key is mapped then insertion uses the dialect default row syntax`() {
         for (dialect in Dialect.entries) {
             val table = TableMapping(dialect, "tickets", Ticket::class, Ticket::id, emptyMap())
             val expected = if (dialect == Dialect.POSTGRESQL) "INSERT INTO \"tickets\" DEFAULT VALUES"
@@ -118,7 +118,7 @@ class TableMappingTest {
     }
 
     @Test
-    fun `invalid identifiers duplicate columns and unmapped properties fail during mapping`() {
+    fun `when a column mapping is invalid then construction rejects the mapping`() {
         val dialect = Dialect.POSTGRESQL
         for (name in listOf("", "books.", "catalog..books", "catalog.\u0000")) {
             assertFailsWith<IllegalArgumentException> { TableMapping(dialect, name, Book::class, Book::bookId, emptyMap()) }
@@ -130,7 +130,7 @@ class TableMappingTest {
     }
 
     @Test
-    fun `custom identifiers preserve embedded delimiters spaces and colon characters`() {
+    fun `when custom identifiers contain delimiters then quoting preserves the identifier text`() {
         for (dialect in Dialect.entries) {
             val delimiter = if (dialect == Dialect.POSTGRESQL) "\"" else "`"
             val mapping = TableMapping(

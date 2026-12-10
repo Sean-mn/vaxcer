@@ -1,9 +1,10 @@
 package io.vaxcer.data
 
+import io.mockk.every
+import io.mockk.mockk
 import io.r2dbc.spi.ColumnMetadata
 import io.r2dbc.spi.RowMetadata
 import org.junit.jupiter.api.Test
-import java.lang.reflect.Proxy
 import java.math.BigDecimal
 import java.math.BigInteger
 import kotlin.reflect.KClass
@@ -18,21 +19,21 @@ class RowTest {
     private data class Columns(val a_b: Int, val ab: Int, val createdAt: Int)
 
     @Test
-    fun `DTO mapping prefers exact columns and accepts a unique normalized name`() {
+    fun `when several columns normalize to the same name then mapping requires an exact match`() {
         val row = rowOf("a_b" to 10, "ab" to 20, "created_at" to 30)
         assertEquals(Columns(10, 20, 30), RowMappers.forType(Columns::class).map(row))
         assertContains(assertFailsWith<IllegalArgumentException> { row.get<Int>("aB") }.message.orEmpty(), "Ambiguous")
     }
 
     @Test
-    fun `exact aliases that differ only by case read their physical positions`() {
+    fun `when aliases differ only by case then each exact name reads its own column`() {
         val row = rowOf("id" to 1, "ID" to 2)
         assertEquals(1, row.get<Int>("id"))
         assertEquals(2, row.get<Int>("ID"))
     }
 
     @Test
-    fun `a join projection reads JSON by property name and relative position`() {
+    fun `when a join projects JSON columns then lookup uses local names and positions`() {
         val row = rowOf("l_0" to 8, "right_present" to 1, "r_0" to 42, "r_1" to null)
         val right = row.projection(mapOf("payload" to "r_0", "optional" to "r_1"), 2)
         assertEquals(SqlJson("42"), right.get<SqlJson>("pay_load"))
@@ -43,7 +44,7 @@ class RowTest {
     }
 
     @Test
-    fun `integer conversions preserve exact values at the boundaries`() {
+    fun `when a number fits its integer target exactly then conversion preserves its value`() {
         assertEquals(Byte.MIN_VALUE, Row.convert(-128L, Byte::class, "n"))
         assertEquals(Short.MAX_VALUE, Row.convert(32767.0f, Short::class, "n"))
         assertEquals(Int.MAX_VALUE, Row.convert(BigDecimal("2147483647.00"), Int::class, "n"))
@@ -52,7 +53,7 @@ class RowTest {
     }
 
     @Test
-    fun `inexact integer conversions identify the column and target type`() {
+    fun `when a number cannot be represented exactly then the error names the column and target`() {
         fun reject(value: Number, type: KClass<*>) {
             val failure = assertFailsWith<IllegalStateException> { Row.convert(value, type, "amount") }
             assertContains(failure.message.orEmpty(), "amount")
@@ -70,24 +71,13 @@ class RowTest {
     }
 
     private fun rowOf(vararg columns: Pair<String, Int?>): Row {
-        val names = columns.map { (name, _) -> stub<ColumnMetadata> { _, _ -> name } }
-        val metadata = stub<RowMetadata> { _, _ -> names }
-        val row = stub<R2dbcRow> { method, args ->
-            check(method == "get")
-            val value = when (val key = args[0]) {
-                is Int -> columns[key].second
-                is String -> columns.first { it.first.equals(key, ignoreCase = true) }.second
-                else -> error("Unexpected column key: $key")
-            }
-            if (args.getOrNull(1) == String::class.java) value?.toString() else value
+        val columnMetadata = columns.map { (label, _) -> mockk<ColumnMetadata> { every { name } returns label } }
+        val metadata = mockk<RowMetadata> { every { columnMetadatas } returns columnMetadata }
+        val row = mockk<R2dbcRow>()
+        columns.forEachIndexed { index, (_, value) ->
+            every { row.get(index) } returns value
+            every { row.get(index, String::class.java) } returns value?.toString()
         }
         return Row(row, metadata)
-    }
-
-    private inline fun <reified T> stub(crossinline call: (String, Array<out Any?>) -> Any?): T {
-        val type = T::class.java
-        return type.cast(Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { _, method, args ->
-            call(method.name, args.orEmpty())
-        })
     }
 }
