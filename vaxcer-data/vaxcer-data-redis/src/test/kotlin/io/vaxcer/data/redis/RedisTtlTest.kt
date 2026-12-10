@@ -11,7 +11,7 @@ import kotlin.time.Duration.Companion.nanoseconds
 
 class RedisTtlTest {
     @Test
-    fun `positive TTLs round up to a whole millisecond`() {
+    fun `when a positive TTL includes part of a millisecond then expiration rounds up`() {
         assertEquals(1L, 1.nanoseconds.toRedisTtlMillis())
         assertEquals(2L, 1_001.microseconds.toRedisTtlMillis())
         assertEquals(3L, 3.milliseconds.toRedisTtlMillis())
@@ -20,7 +20,7 @@ class RedisTtlTest {
     }
 
     @Test
-    fun `SET expiration requires a finite positive TTL`() {
+    fun `when SET has an expiration then the TTL must be finite and positive`() {
         for (invalid in listOf(Duration.ZERO, (-1).nanoseconds, Duration.INFINITE, -Duration.INFINITE)) {
             assertFailsWith<IllegalArgumentException> { invalid.toRedisTtlMillis() }
         }

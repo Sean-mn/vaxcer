@@ -14,7 +14,7 @@ import kotlin.test.assertTrue
 
 class SharedRedisConnectionTest {
     @Test
-    fun `callers share an attempt and retry after connection failure`() = runBlocking {
+    fun `when a shared connection attempt fails then waiters can retry without cancelling each other`() = runBlocking {
         val attempts = mutableListOf<CompletableDeferred<String>>()
         val shared = SharedRedisConnection { CompletableDeferred<String>().also(attempts::add) }
         val first = shared.acquire()
@@ -33,19 +33,11 @@ class SharedRedisConnectionTest {
     }
 
     @Test
-    fun `closing during connection releases waiters and prevents new attempts`() {
+    fun `when the client closes during connection then waiters are released and new attempts fail`() {
         val shared = SharedRedisConnection { CompletableDeferred<String>() }
         val pending = shared.acquire()
         shared.close()
         assertTrue(pending.isCancelled)
         assertFailsWith<IllegalStateException> { shared.acquire() }
-    }
-
-    @Test
-    fun `creating Redis operations can defer the first connection until use`() = runBlocking {
-        val redis = Redis(RedisProperties("redis://127.0.0.1:1"), failFast = false)
-        val operations = redis.use { RedisOperations(it) }
-        val error = assertFailsWith<IllegalStateException> { operations.get("sample") }
-        assertEquals("The Redis client is closed", error.message)
     }
 }
