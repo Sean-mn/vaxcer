@@ -21,3 +21,13 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
       - name: Build and Test
         run: ./gradlew build
+
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Out Source Code
+        uses: actions/checkout@v7
+      - name: Build Native Check Image
+        run: docker build -f samples/native-check/Dockerfile -t vaxcer-native-check .
+      - name: Run Native Checks
+        run: docker run --rm vaxcer-native-check

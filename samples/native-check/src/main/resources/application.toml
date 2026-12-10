@@ -1,0 +1,29 @@
+[vaxcer.server]
+port = 8080
+shutdown = "graceful"
+shutdown-grace-period = "10s"
+body-read-timeout = "1s"
+
+[vaxcer.server.http2]
+enabled = true
+max-concurrent-streams = 50
+
+[vaxcer.server.websocket]
+compression = true
+
+[vaxcer.server.multipart]
+max-file-size = "5MB"
+max-request-size = "6MB"
+file-size-threshold = "64KB"
+location = "/tmp/uploads"
+
+[vaxcer.static]
+precompressed = true
+
+[vaxcer.openapi]
+enabled = true
+title = "Verify"
+bearer-auth = true
+
+[vaxcer.blocking]
+warn-threshold = "200ms"
