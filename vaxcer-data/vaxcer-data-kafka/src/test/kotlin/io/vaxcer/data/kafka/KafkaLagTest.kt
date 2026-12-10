@@ -10,7 +10,7 @@ import kotlin.test.assertEquals
 
 class KafkaLagTest {
     @Test
-    fun `lag uses the last completed position and clears on partition revocation`() {
+    fun `when a partition is tracked and then revoked then lag uses completed offsets and is cleared on revocation`() {
         val partition = TopicPartition("orders", 1)
         val consumer = MockConsumer<ByteArray, ByteArray>("earliest")
         consumer.assign(listOf(partition))

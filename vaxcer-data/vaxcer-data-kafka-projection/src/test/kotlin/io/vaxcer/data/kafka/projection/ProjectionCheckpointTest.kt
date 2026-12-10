@@ -7,7 +7,7 @@ import kotlin.test.assertNull
 
 class ProjectionCheckpointTest {
     @Test
-    fun `the checkpoint advances from the record offset even for the first record or after a gap`() {
+    fun `when an owned record is processed then the next checkpoint follows its offset across gaps`() {
         assertEquals(43L, ProjectionCheckpoint("worker", null).after("worker", 42))
         val checkpoint = ProjectionCheckpoint("worker", 7)
         assertEquals(8L, checkpoint.after("worker", 7))
@@ -16,7 +16,7 @@ class ProjectionCheckpointTest {
     }
 
     @Test
-    fun `the previous owner cannot write after reassignment at any offset`() {
+    fun `when a partition has a new owner then the former owner cannot advance its checkpoint`() {
         val checkpoint = ProjectionCheckpoint("new-owner", 7)
         assertFailsWith<IllegalStateException> { checkpoint.after("old-owner", 6) }
         assertFailsWith<IllegalStateException> { checkpoint.after("old-owner", 9) }
