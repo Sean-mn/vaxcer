@@ -1,10 +1,10 @@
 ---
-description: Server, data, metrics, and security configuration keys and defaults on main
+description: Server, static file, health, data, metrics, tracing, OpenAPI, and security configuration keys and defaults in vaxcer 1.3.0
 ---
 
 # Configuration reference
 
-On `main`, all framework configuration keys start with `vaxcer.`. For release `1.2.1` from Maven Central, see the [1.2.1 configuration keys and defaults (Korean)](https://github.com/vaxcer/vaxcer/blob/v1.2.1/docs/reference/configuration.md).
+In vaxcer 1.3.0, all framework configuration keys start with `vaxcer.`.
 
 ## vaxcer.server {#server}
 
@@ -17,6 +17,26 @@ On `main`, all framework configuration keys start with `vaxcer.`. For release `1
 | `vaxcer.server.max-content-length` | `10MB` | Maximum buffered request body size. Larger bodies receive 413 |
 | `vaxcer.server.max-streaming-content-length` | Unlimited | Maximum streaming request body size |
 | `vaxcer.server.shutdown-grace-period` | `10s` | Time to wait for in-flight requests during shutdown |
+| `vaxcer.server.idle-timeout` | `60s` | Closes a connection with no request in progress and no traffic. `0s` turns it off |
+| `vaxcer.server.request-read-timeout` | `30s` | On HTTP/1.1, time from the first byte until the request headers and any buffered body arrive. `0s` turns it off |
+| `vaxcer.server.request-timeout` | `0s` | Time limit for filters and the handler to return a response. Exceeding it returns 503. `0s` turns it off |
+| `vaxcer.server.ssl.enabled` | `false` | Enable HTTPS |
+| `vaxcer.server.ssl.certificate-chain` | None | Path to the PEM certificate chain |
+| `vaxcer.server.ssl.private-key` | None | Path to the PKCS#8 PEM private key |
+| `vaxcer.server.ssl.private-key-password` | None | Password of an encrypted private key |
+| `vaxcer.server.ssl.key-store` | None | Path to a key store, used instead of PEM files |
+| `vaxcer.server.ssl.key-store-password` | None | Key store password |
+| `vaxcer.server.ssl.key-store-type` | `PKCS12` | `PKCS12` or `JKS` |
+| `vaxcer.server.ssl.protocols` | `[TLSv1.3, TLSv1.2]` | Allowed TLS protocols |
+| `vaxcer.server.http2.enabled` | `false` | Enable HTTP/2. ALPN with HTTPS, h2c without |
+| `vaxcer.server.compression.enabled` | `false` | Enable gzip and deflate response compression |
+| `vaxcer.server.compression.min-response-size` | `1KB` | Smallest response to compress |
+| `vaxcer.server.compression.mime-types` | Text, JSON, XML, SVG, and others | Media types to compress. Accepts whole types such as `text/*`. `text/event-stream` is not in the default list |
+| `vaxcer.server.forwarded-headers.enabled` | `false` | Take the client address, scheme, and host from `Forwarded` or `X-Forwarded-*` headers |
+| `vaxcer.server.forwarded-headers.trusted-proxies` | Loopback, private, and link-local ranges | Proxy addresses or CIDR ranges whose headers are trusted |
+| `vaxcer.server.access-log.enabled` | `false` | Write one line per request to the `io.vaxcer.access` logger |
+| `vaxcer.server.websocket.max-frame-size` | `64KB` | Largest WebSocket frame |
+| `vaxcer.server.websocket.max-message-size` | `1MB` | Largest WebSocket message after its fragments are joined |
 | `vaxcer.server.cors.enabled` | `false` | Enable the CORS filter |
 | `vaxcer.server.cors.allowed-origins` | `[*]` | Allowed origins. List each origin explicitly when `allow-credentials` is `true` |
 | `vaxcer.server.cors.allowed-methods` | `[GET, HEAD, POST]` | HTTP methods allowed in CORS preflight requests |
@@ -24,6 +44,25 @@ On `main`, all framework configuration keys start with `vaxcer.`. For release `1
 | `vaxcer.server.cors.exposed-headers` | `[]` | Additional response headers that browser scripts can read |
 | `vaxcer.server.cors.allow-credentials` | `false` | Allow cross-origin requests with credentials |
 | `vaxcer.server.cors.max-age` | `30m` | Time browsers can cache a preflight result |
+
+For the behavior of each setting, see [Running the server](../guide/server) and [WebSocket](../guide/websocket). The default `trusted-proxies` are `127.0.0.0/8`, `::1/128`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16`, `fc00::/7`, and `fe80::/10`.
+
+## vaxcer.static {#static}
+
+| Key | Default | Description |
+|---|---|---|
+| `vaxcer.static.enabled` | `true` | Serve [static files](../guide/static-files) |
+| `vaxcer.static.locations` | `[classpath:static]` | Locations that start with `classpath:` or `file:`, checked in order |
+| `vaxcer.static.path` | `/` | URL path where static files start |
+| `vaxcer.static.cache-control` | None | `Cache-Control` value for static responses |
+
+## vaxcer.health {#health}
+
+| Key | Default | Description |
+|---|---|---|
+| `vaxcer.health.enabled` | `true` | Register the [health endpoints](../guide/health) |
+| `vaxcer.health.path` | `/health` | Base path. `/live` and `/ready` go below it |
+| `vaxcer.health.timeout` | `5s` | Time limit for one check. A slower check reports `DOWN` |
 
 ## vaxcer
 
@@ -97,6 +136,25 @@ For producer acknowledgments and offset handling in managed subscriptions, see [
 | `vaxcer.metrics.enabled` | `false` | Enable HTTP and messaging instrumentation and register the Prometheus scrape endpoint |
 | `vaxcer.metrics.path` | `/metrics` | Fixed GET path for the scraper |
 | `vaxcer.metrics.jvm` | `true` | Collect JVM memory, garbage collection, and thread metrics |
+
+## vaxcer.tracing (vaxcer-tracing) {#tracing-vaxcer-tracing}
+
+| Key | Default | Description |
+|---|---|---|
+| `vaxcer.tracing.enabled` | `false` | Record [OpenTelemetry spans](../guide/tracing) for server requests and HTTP client calls |
+
+## vaxcer.openapi (vaxcer-openapi) {#openapi-vaxcer-openapi}
+
+| Key | Default | Description |
+|---|---|---|
+| `vaxcer.openapi.enabled` | `false` | Register the [OpenAPI document](../guide/openapi) path |
+| `vaxcer.openapi.path` | `/openapi.json` | Document path |
+| `vaxcer.openapi.title` | `API` | `info.title` |
+| `vaxcer.openapi.version` | `1.0.0` | `info.version` |
+| `vaxcer.openapi.description` | None | `info.description` |
+| `vaxcer.openapi.servers` | `[]` | URLs for `servers` |
+| `vaxcer.openapi.ui` | `false` | Register the Swagger UI page |
+| `vaxcer.openapi.ui-path` | `/swagger-ui` | Swagger UI path |
 
 ## vaxcer.security (vaxcer-security) {#security-vaxcer-security}
 

@@ -6,10 +6,10 @@ description: 메시지 발행과 구독, Kafka 소비자 그룹과 오프셋
 
 Kafka로 메시지를 주고받으려면 앱에 `vaxcer-data-kafka`를 추가하세요. 이 모듈은 Kafka 클라이언트와 `vaxcer-core`의 공통 API를 함께 가져옵니다. 메시지 형식과 발행·구독 인터페이스는 `io.vaxcer.messaging` 패키지에 있습니다. 메트릭 모듈도 이 API로 처리 결과와 지연을 측정합니다.
 
-예제는 `main` 소스 기준입니다. 공통 API를 쓰는 라이브러리를 `1.2.1`에서 `main`으로 옮길 때는 `vaxcer-messaging` 의존성을 `vaxcer-core`로 바꾸세요.
+메시징 인터페이스만 쓰는 라이브러리는 `vaxcer-core`에 의존하면 됩니다.
 
 ```kotlin
-implementation(project(":vaxcer-data:vaxcer-data-kafka"))
+implementation("io.github.vaxcer:vaxcer-data-kafka:1.3.0")
 ```
 
 ## 브로커 연결

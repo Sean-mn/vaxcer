@@ -71,6 +71,22 @@ class PaymentGateway(webClient: WebClient) {
 - Connection failures and timeouts throw `WebClientRequestException`.
 - `withBaseUrl` and `withHeader` return new clients that share the connection pool.
 
+## Interceptors
+
+To add a header to every call or to time calls, register a `ClientInterceptor` as a Vaxel. It applies to the default `WebClient` and the `@HttpClient` proxies that use it. Multiple interceptors run in `@Order` order, and the first one wraps the others.
+
+```kotlin
+@Service
+class ApiKeyInterceptor(@Value("\${payments.api-key}") private val apiKey: String) : ClientInterceptor {
+    override suspend fun intercept(request: ClientRequest, next: ClientExchange): ClientResponse {
+        if (request.url.host == "pay.example.com") request.header("X-Api-Key", apiKey)
+        return next.proceed(request)
+    }
+}
+```
+
+Clients created with `withBaseUrl` and `withHeader` use the same interceptors. The [distributed tracing](./tracing) module adds the `traceparent` header this way.
+
 ## Configuration
 
 ```toml

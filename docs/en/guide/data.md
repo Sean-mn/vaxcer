@@ -12,11 +12,11 @@ Use `vaxcer-data-kafka` to send and receive Kafka messages. To update a SQL read
 
 ## Connect to a database
 
-These examples apply to `main`. Each data module reads its settings from `vaxcer.data` in `application.toml`.
+Each data module reads its settings from `vaxcer.data` in `application.toml`.
 
 ```kotlin
 dependencies {
-    implementation(project(":vaxcer-data"))
+    implementation("io.github.vaxcer:vaxcer-data:1.3.0")
     runtimeOnly("org.postgresql:r2dbc-postgresql:1.1.3.RELEASE")   // Or use one of the following drivers.
     // runtimeOnly("io.asyncer:r2dbc-mysql:1.4.3")
     // runtimeOnly("org.mariadb:r2dbc-mariadb:1.4.2")
@@ -176,7 +176,7 @@ val document = db.sql("select payload from events where id = :id")
 Add the optional Jackson module to use a Kotlin data class or a generic type such as `List<Tag>` for a property.
 
 ```kotlin
-implementation(project(":vaxcer-data:vaxcer-data-json"))
+implementation("io.github.vaxcer:vaxcer-data-json:1.3.0")
 ```
 
 ```kotlin
@@ -204,7 +204,7 @@ Use Exposed to define tables and queries with its Kotlin DSL. [R2DBC connections
 
 ```kotlin
 dependencies {
-    implementation(project(":vaxcer-data:vaxcer-data-exposed"))
+    implementation("io.github.vaxcer:vaxcer-data-exposed:1.3.0")
     runtimeOnly("org.postgresql:r2dbc-postgresql:1.1.3.RELEASE")
 }
 ```
@@ -237,7 +237,7 @@ plugins {
 }
 
 dependencies {
-    implementation(project(":vaxcer-data:vaxcer-data-komapper"))
+    implementation("io.github.vaxcer:vaxcer-data-komapper:1.3.0")
     runtimeOnly("org.komapper:komapper-dialect-postgresql-r2dbc:7.0.0")
     ksp("org.komapper:komapper-processor:7.0.0")
 }

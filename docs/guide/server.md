@@ -1,0 +1,120 @@
+---
+description: 연결 타임아웃, HTTPS, HTTP/2, 응답 압축, 리버스 프록시, 액세스 로그
+---
+
+# 서버 운영
+
+서버 설정은 `application.toml`의 `[vaxcer.server]` 아래에 둡니다. 키와 기본값 전체는 [설정 레퍼런스](../reference/configuration#server)에 있습니다.
+
+## 타임아웃
+
+HTTP/1.1에서는 기본으로 유휴 연결과 요청을 읽는 시간에 제한을 둡니다. HTTP/2에서는 열린 스트림이 없는 연결에 유휴 시간 제한을 적용합니다.
+
+| 키 | 기본값 | 동작 |
+|---|---|---|
+| `idle-timeout` | `60s` | 처리 중인 요청이 없고 송수신도 없는 연결을 닫습니다. 실행 중인 핸들러나 응답 스트림이 있으면 닫지 않습니다. |
+| `request-read-timeout` | `30s` | HTTP/1.1에서 첫 바이트를 받은 뒤 이 시간 안에 헤더와 버퍼링하는 본문이 도착해야 합니다. HTTP/2 스트림에는 이 타이머가 적용되지 않습니다. |
+| `request-timeout` | `0s` (끔) | 핸들러가 이 시간 안에 응답을 만들지 못하면 핸들러를 취소하고 503으로 응답합니다. |
+
+```toml
+[vaxcer.server]
+idle-timeout = "60s"
+request-read-timeout = "30s"
+request-timeout = "10s"
+```
+
+`0s`를 지정하면 해당 제한을 끕니다. 다음 경우는 각 타임아웃이 다루지 않습니다.
+
+- 스트리밍 라우트는 요청 헤더가 도착하면 `request-read-timeout` 타이머를 멈춥니다. 본문을 읽는 시간은 핸들러가 제어합니다.
+- `request-timeout`은 필터 체인에 진입해 `HttpResponse`를 받을 때까지 잽니다. 그 뒤 응답 스트림을 보내는 시간은 포함하지 않습니다.
+- `request-timeout`은 코루틴을 취소합니다. `@Blocking` 핸들러의 블로킹 호출은 취소에 반응하지 않으므로, 호출이 끝난 뒤에 503이 나갑니다.
+
+## HTTPS
+
+인증서와 개인 키를 PEM 파일로 지정하세요. 개인 키는 PKCS#8 형식(`-----BEGIN PRIVATE KEY-----`)이어야 합니다.
+
+```toml
+[vaxcer.server.ssl]
+enabled = true
+certificate-chain = "/etc/tls/fullchain.pem"
+private-key = "/etc/tls/privkey.pem"
+```
+
+PKCS#12나 JKS 키 저장소를 쓰려면 `key-store`를 지정하세요.
+
+```toml
+[vaxcer.server.ssl]
+enabled = true
+key-store = "/etc/tls/server.p12"
+key-store-password = "${TLS_KEYSTORE_PASSWORD}"
+```
+
+PEM 파일과 키 저장소 중 하나만 지정해야 합니다. 파일을 읽지 못하면 서버가 포트를 열기 전에 시작이 실패합니다. 기본 프로토콜은 `TLSv1.3`과 `TLSv1.2`이며 `protocols`로 바꿀 수 있습니다. 시작 로그에 `https`가 표시되는지 확인하세요.
+
+```text
+Vaxcer started on 0.0.0.0:8080 (12 routes, kqueue, https)
+```
+
+## HTTP/2
+
+```toml
+[vaxcer.server.http2]
+enabled = true
+```
+
+- HTTPS와 함께 켜면 TLS ALPN으로 `h2`와 `http/1.1` 중 하나를 협상합니다.
+- HTTPS 없이 켜면 평문 HTTP/2(h2c)를 받습니다. 클라이언트는 사전 지식(prior knowledge)으로 바로 HTTP/2를 쓰거나 `Upgrade: h2c`로 전환할 수 있습니다. HTTP/1.1 요청도 그대로 처리합니다.
+
+HTTP/2 요청도 HTTP/1.1과 같은 필터, 핸들러, 오류 처리를 거칩니다. [WebSocket](./websocket)은 HTTP/1.1 연결에서만 동작합니다. 확인하려면 다음 명령을 실행하세요.
+
+```console
+$ curl -s -o /dev/null -w "%{http_version}\n" --http2-prior-knowledge http://localhost:8080/health/live
+2
+```
+
+## 응답 압축
+
+```toml
+[vaxcer.server.compression]
+enabled = true
+min-response-size = "1KB"
+```
+
+클라이언트가 `Accept-Encoding`에 gzip이나 deflate를 보내면 응답을 압축합니다. 기본으로 HTML, CSS, JavaScript, JSON, NDJSON, XML, SVG, 일반 텍스트를 압축합니다. 목록을 바꾸려면 `mime-types`를 지정하세요. `text/plain`처럼 정확한 타입이나 `text/*`처럼 타입 전체를 쓸 수 있습니다.
+
+`text/event-stream`은 기본 목록에 없습니다. 압축하면 이벤트 전달이 늦어질 수 있기 때문입니다. 핸들러가 `Content-Encoding`을 이미 지정한 응답은 다시 압축하지 않습니다.
+
+## 리버스 프록시 뒤에서 실행하기
+
+로드 밸런서나 nginx 뒤에서는 서버가 보는 연결 주소가 프록시 주소입니다. 원래 클라이언트 주소와 scheme을 쓰려면 forwarded 헤더 처리를 켜세요.
+
+```toml
+[vaxcer.server.forwarded-headers]
+enabled = true
+trusted-proxies = ["10.0.0.0/8"]
+```
+
+켜면 `request.remoteAddress`, `request.scheme`, `request.host`가 `Forwarded`(RFC 7239) 헤더나 `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`, `X-Forwarded-Port` 헤더의 값을 따릅니다.
+
+- 연결이 `trusted-proxies`에 있는 주소에서 왔을 때만 헤더를 읽습니다. 기본값은 루프백, 링크 로컬, 사설 네트워크 대역입니다.
+- 주소 목록을 프록시 쪽에서부터 거슬러 읽고, 신뢰하지 않는 첫 주소를 클라이언트 주소로 씁니다. 클라이언트가 `X-Forwarded-For`에 임의 값을 넣어도 프록시가 덧붙인 값이 이깁니다.
+- scheme은 `http`와 `https`만 받고, 호스트 이름에 허용하지 않는 문자가 있으면 무시합니다.
+
+프록시가 이 헤더를 덮어쓰거나 덧붙이도록 설정하세요. 프록시를 거치지 않고 서버에 직접 닿는 경로가 있다면 `trusted-proxies`를 프록시 주소로 좁히세요.
+
+## 액세스 로그
+
+```toml
+[vaxcer.server.access-log]
+enabled = true
+```
+
+요청마다 `io.vaxcer.access` 로거에 INFO 수준으로 한 줄을 기록합니다.
+
+```text
+203.0.113.7 "GET /orders/42" 200 512 3ms
+```
+
+순서대로 클라이언트 주소, 메서드, 경로, 상태 코드, 본문 바이트 수, 처리 시간입니다. 쿼리 문자열에는 토큰 같은 비밀이 들어 있을 수 있어서 기록하지 않습니다. 스트리밍 응답은 스트림이 끝날 때 기록하고, 전송이 중단되면 줄 끝에 `incomplete`를 붙입니다. forwarded 헤더 처리를 켜면 클라이언트 주소는 원래 클라이언트의 주소입니다.
+
+액세스 로그를 별도 파일로 보내려면 로깅 설정에서 `io.vaxcer.access` 로거를 다른 appender에 연결하세요. 로그 패턴에 `%X{requestId}`를 넣으면 요청 ID도 함께 남습니다.

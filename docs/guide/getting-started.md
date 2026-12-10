@@ -106,7 +106,7 @@ runVaxcer<App> {
 ```kotlin
 runVaxcer<App> {
     routes {
-        get("/health") { HttpResponse.ok("UP") }
+        get("/ping") { HttpResponse.ok("pong") }
         prefix("/api") {
             get("/items/{id}") { request -> HttpResponse.ok(request.pathVariable("id")) }
         }

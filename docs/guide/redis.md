@@ -4,11 +4,11 @@ description: vaxcer-data-redis의 RedisOperations와 Lettuce 코루틴 API
 
 # Redis
 
-`main`에서 Redis를 사용하려면 `vaxcer-data-redis` 모듈을 추가하세요. 배포판 `1.2.1`의 모듈 이름은 `vaxcer-redis`입니다. `main` 소스의 아티팩트 이름은 `io.github.vaxcer:vaxcer-data-redis`입니다.
+Redis에 연결하려면 `vaxcer-data-redis` 모듈을 추가하세요.
 
 ```kotlin
 dependencies {
-    implementation(project(":vaxcer-data:vaxcer-data-redis"))
+    implementation("io.github.vaxcer:vaxcer-data-redis:1.3.0")
 }
 ```
 

@@ -71,6 +71,22 @@ class PaymentGateway(webClient: WebClient) {
 - 연결에 실패하거나 제한 시간을 초과하면 `WebClientRequestException`이 발생합니다.
 - `withBaseUrl`, `withHeader`는 연결 풀을 공유하는 새 클라이언트를 돌려줍니다.
 
+## 인터셉터
+
+모든 호출에 헤더를 붙이거나 호출 시간을 재려면 `ClientInterceptor`를 Vaxel로 등록하세요. 기본 `WebClient`와 이를 쓰는 `@HttpClient` 프록시에 적용됩니다. 여러 개면 `@Order` 순서대로 실행하며, 먼저 실행하는 인터셉터가 바깥쪽에서 감쌉니다.
+
+```kotlin
+@Service
+class ApiKeyInterceptor(@Value("\${payments.api-key}") private val apiKey: String) : ClientInterceptor {
+    override suspend fun intercept(request: ClientRequest, next: ClientExchange): ClientResponse {
+        if (request.url.host == "pay.example.com") request.header("X-Api-Key", apiKey)
+        return next.proceed(request)
+    }
+}
+```
+
+`withBaseUrl`, `withHeader`로 만든 클라이언트도 같은 인터셉터를 사용합니다. [분산 추적](./tracing) 모듈은 이 방식으로 `traceparent` 헤더를 붙입니다.
+
 ## 설정
 
 ```toml

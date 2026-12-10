@@ -4,7 +4,7 @@ description: Configuration files, profiles, precedence, @ConfigurationProperties
 
 # Configuration
 
-On `main`, framework settings live under `vaxcer`. Choose your own paths for application settings such as `app` or `payment`. For release `1.2.1`, see its [configuration reference (Korean)](https://github.com/vaxcer/vaxcer/blob/v1.2.1/docs/reference/configuration.md).
+Put framework settings under `vaxcer`. Choose your own paths for application settings such as `app` or `payment`.
 
 ## Sources and precedence
 

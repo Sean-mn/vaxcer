@@ -1,0 +1,53 @@
+---
+description: OpenTelemetry로 서버 요청과 HTTP 클라이언트 호출을 추적하고 로그에 trace ID 남기기
+---
+
+# 분산 추적
+
+`vaxcer-tracing` 모듈은 OpenTelemetry API로 요청마다 span을 만듭니다. W3C Trace Context 전파를 설정하면 수신 요청의 `traceparent`를 읽고 `WebClient`와 `@HttpClient` 호출에 `traceparent` 헤더를 추가합니다.
+
+```kotlin
+implementation("io.github.vaxcer:vaxcer-tracing:1.3.0")
+```
+
+```toml
+[vaxcer.tracing]
+enabled = true
+```
+
+## OpenTelemetry SDK 연결
+
+이 모듈은 OpenTelemetry API만 사용합니다. span을 수집기로 보내려면 SDK와 exporter를 직접 구성하세요. 다음 예제는 `opentelemetry-sdk-extension-autoconfigure`로 `OTEL_*` 환경 변수에서 SDK를 만듭니다.
+
+```kotlin
+@Configuration
+class TelemetryConfiguration {
+    @Vaxel
+    fun openTelemetry(): OpenTelemetry = AutoConfiguredOpenTelemetrySdk.initialize().openTelemetrySdk
+}
+```
+
+`OpenTelemetry` Vaxel이 없으면 `GlobalOpenTelemetry`를 사용합니다. SDK나 에이전트를 구성하지 않으면 기본 구현은 span을 기록하지 않습니다.
+
+## 서버 span
+
+| 항목 | 값 |
+|---|---|
+| 이름 | `GET /users/{id}`처럼 메서드와 등록한 경로 패턴. 경로를 찾지 못한 요청은 메서드만 씁니다. |
+| 종류 | `SERVER` |
+| 속성 | `http.request.method`, `http.route`, `url.path`, `url.scheme`, `client.address`, `user_agent.original`, `http.response.status_code` |
+| 오류 | 상태 코드 500 이상이면 span 상태를 `ERROR`로 지정 |
+
+스트리밍 응답의 span은 스트림이 끝날 때 닫힙니다. 쿼리 문자열은 기록하지 않습니다. [forwarded 헤더 처리](./server#리버스-프록시-뒤에서-실행하기)를 켜면 `client.address`와 `url.scheme`은 원래 클라이언트의 값입니다.
+
+## 클라이언트 span
+
+기본 `WebClient`와 이를 쓰는 `@HttpClient` 프록시는 호출마다 `CLIENT` span을 만들고 `traceparent` 헤더를 붙입니다. `url.full`에는 쿼리 문자열을 넣지 않습니다. 응답 상태가 400 이상이면 span 상태를 `ERROR`로 지정합니다.
+
+## 로그에 trace ID 남기기
+
+요청을 처리하는 동안 MDC의 `traceId`, `spanId` 키에 현재 span의 ID가 들어갑니다. 로그 패턴에 추가하세요.
+
+```xml
+<pattern>%d %-5level [%X{traceId}] %logger - %msg%n</pattern>
+```

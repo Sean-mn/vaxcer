@@ -1,5 +1,5 @@
 ---
-description: 매핑 어노테이션, 파라미터 바인딩, 타입 변환, 반환값 처리
+description: 매핑 어노테이션, 파라미터 바인딩, 타입 변환, 반환값 처리, 쿠키, 폼과 파일 업로드
 ---
 
 # 컨트롤러
@@ -52,6 +52,10 @@ class OrderController(private val orders: OrderService) {
 | `@RequestHeader(header = HttpHeader.AUTHORIZATION) token: String` | `Authorization` 헤더 |
 | `@RequestHeader("X-Tenant") tenant: String` | 직접 지정한 이름의 헤더 |
 | `@RequestBody body: T` | JSON 본문 (Jackson). `@Valid`를 붙이면 검증 |
+| `@CookieValue session: String` | 쿠키 `session`. 이름을 바꾸려면 `@CookieValue("sid")` |
+| `@FormField name: String` | 폼 필드. [폼과 파일 업로드](#폼과-파일-업로드) 참고 |
+| `@FormField file: FilePart` | 업로드한 파일. `List<FilePart>`로 선언하면 같은 이름의 파일을 모두 받습니다 |
+| `form: Form` | 폼 전체 |
 | `request: HttpRequest` | 요청 전체 |
 | `headers: HttpHeaders` | 요청 헤더 |
 | `ctx: RequestContext` | [요청 컨텍스트](./execution-model#요청-컨텍스트) |
@@ -98,7 +102,7 @@ class OrderController(private val orders: OrderService) {
 
 기본 상태 코드는 200입니다. 201로 응답하려면 `@ResponseStatus(status = StandardHttpStatus.CREATED)` 또는 `@ResponseStatus(201)`을 붙이세요. 사용자 정의 상태 코드도 `@ResponseStatus(499)`처럼 100~599 사이의 정수로 지정할 수 있습니다. 204와 304 응답에는 본문이 없습니다.
 
-`main`에서는 어노테이션에 `io.vaxcer.web.http` 패키지의 `StandardHttpStatus`, `HttpMethod`, `HttpHeader`를 쓸 수 있습니다. 응답 객체에는 `HttpStatus.CREATED`나 `StandardHttpStatus.CREATED.httpStatus`를 전달하세요.
+어노테이션에 `io.vaxcer.web.http` 패키지의 `StandardHttpStatus`, `HttpMethod`, `HttpHeader`를 쓸 수 있습니다. 응답 객체에는 `HttpStatus.CREATED`나 `StandardHttpStatus.CREATED.httpStatus`를 전달하세요.
 
 ```kotlin
 @PostMapping
@@ -123,6 +127,50 @@ class JsonConfig {
         .build()
 }
 ```
+
+## 쿠키
+
+요청 쿠키는 `@CookieValue`나 `request.cookies`로 읽습니다. 같은 이름이 여러 번 오면 첫 값을 사용합니다.
+
+응답에 쿠키를 넣으려면 `HttpResponse.withCookie()`나 `ResponseEntity.cookie()`에 `Cookie`를 전달하세요.
+
+```kotlin
+@PostMapping("/login")
+suspend fun login(@RequestBody request: LoginRequest): HttpResponse {
+    val token = sessions.create(request)
+    return HttpResponse.ok("signed in").withCookie(Cookie("session", token, maxAge = 1.hours, secure = true))
+}
+
+@PostMapping("/logout")
+fun logout(): HttpResponse = HttpResponse.noContent().withCookie(Cookie.expired("session"))
+```
+
+`Cookie`의 기본값은 `Path=/`, `HttpOnly`, `SameSite=Lax`입니다. HTTPS를 쓰면 `secure = true`를 지정하세요. `SameSite.NONE`은 `secure = true`일 때만 허용합니다. 쿠키 이름이나 값에 `;`, 공백, 제어 문자처럼 헤더를 깨뜨릴 수 있는 문자가 있으면 `IllegalArgumentException`이 발생합니다.
+
+## 폼과 파일 업로드
+
+`@FormField`는 `application/x-www-form-urlencoded`와 `multipart/form-data` 본문의 필드를 바인딩합니다. 파일은 `FilePart` 타입으로 받습니다.
+
+```kotlin
+@PostMapping("/avatars")
+suspend fun upload(
+    @FormField userId: Long,
+    @FormField file: FilePart,
+    @FormField caption: String? = null,
+): String {
+    avatars.save(userId, file.filename, file.contentType, file.content)
+    return "saved ${file.size} bytes"
+}
+```
+
+- 필드 텍스트는 [문자열 변환](#문자열-변환) 규칙으로 선언한 타입에 맞춥니다.
+- 값이 없을 때의 처리는 다른 파라미터와 같습니다. 기본값, `null`, 400 순서로 적용합니다.
+- 다른 `Content-Type`이면 415로 응답합니다. 형식이 잘못된 본문은 400, 필드가 1,000개를 넘으면 413으로 응답합니다.
+- `FilePart.filename`은 클라이언트가 보낸 값입니다. 파일 경로로 쓰기 전에 검증하세요.
+
+파일은 메모리에 버퍼링한 본문에서 읽으므로 `vaxcer.server.max-content-length`(기본 `10MB`)가 업로드 크기의 상한입니다. 더 큰 파일을 받으려면 이 값을 늘리거나, 본문을 [나눠 읽는 스트리밍 라우트](./streaming#요청-본문)를 사용하세요.
+
+람다 라우트에서는 `request.form()`으로 같은 결과를 얻습니다. 한 요청 안에서는 처음 파싱한 결과를 재사용합니다.
 
 ## 사용자 정의 파라미터
 

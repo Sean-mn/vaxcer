@@ -60,11 +60,11 @@ Add the modules your application needs for [SQL](/en/guide/data), [Redis](/en/gu
 
 Generate handler invocation code at compile time with [KSP](/en/guide/ksp). To deploy a native executable, see [Build a GraalVM native image](/en/guide/native-image).
 
-[Runtime requirements](/en/guide/getting-started) · [Configuration reference](/en/reference/configuration) · [Prometheus metrics](/en/guide/metrics)
+[Java and Kotlin compatibility](/en/guide/getting-started#compatibility) · [Configuration reference](/en/reference/configuration) · [Prometheus metrics](/en/guide/metrics)
 
 </div>
 </div>
 
-The settings and modules on this site describe the `main` branch. For release `1.2.1`, see the [versioned documentation (Korean)](https://github.com/vaxcer/vaxcer/tree/v1.2.1/docs).
+This documentation covers vaxcer 1.3.0. Applications require Java 25 or later.
 
 The [documentation index](/llms.txt) and [full text](/llms-full.txt) include both English and Korean pages.

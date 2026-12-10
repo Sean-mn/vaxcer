@@ -81,11 +81,11 @@ For an NIO-only app, set the transport in `application.toml`.
 transport = "nio"
 ```
 
-To omit the epoll and kqueue binaries from the distribution, exclude their modules from the Gradle dependency. This example uses the source tree.
+To omit the epoll and kqueue binaries from the distribution, exclude their modules from the Gradle dependency.
 
 ```kotlin
 dependencies {
-    implementation(project(":vaxcer")) {
+    implementation("io.github.vaxcer:vaxcer:1.3.0") {
         exclude(group = "io.netty", module = "netty-transport-native-epoll")
         exclude(group = "io.netty", module = "netty-transport-native-kqueue")
     }

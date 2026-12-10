@@ -1,5 +1,5 @@
 ---
-description: Route annotations, parameter binding, type conversion, and return values
+description: Route annotations, parameter binding, type conversion, return values, cookies, forms, and file uploads
 ---
 
 # Controllers
@@ -52,6 +52,10 @@ class OrderController(private val orders: OrderService) {
 | `@RequestHeader(header = HttpHeader.AUTHORIZATION) token: String` | The `Authorization` header |
 | `@RequestHeader("X-Tenant") tenant: String` | Header with the specified name |
 | `@RequestBody body: T` | JSON body decoded by Jackson. Add `@Valid` to validate it. |
+| `@CookieValue session: String` | The `session` cookie. Use `@CookieValue("sid")` to bind a different name. |
+| `@FormField name: String` | A form field. See [Forms and file uploads](#forms-and-file-uploads). |
+| `@FormField file: FilePart` | An uploaded file. Declare `List<FilePart>` to receive all files with that name. |
+| `form: Form` | The complete form |
 | `request: HttpRequest` | The complete request |
 | `headers: HttpHeaders` | Request headers |
 | `ctx: RequestContext` | [Request context](./execution-model#request-context) |
@@ -98,7 +102,7 @@ If a request parameter cannot be converted, the server returns 400.
 
 The default status is 200. Use `@ResponseStatus(status = StandardHttpStatus.CREATED)` or `@ResponseStatus(201)` to return 201. For a custom status, pass an integer from 100 to 599, as in `@ResponseStatus(499)`. Responses with status 204 or 304 have no body.
 
-On `main`, annotations accept `StandardHttpStatus`, `HttpMethod`, and `HttpHeader` from the `io.vaxcer.web.http` package. For response objects, pass `HttpStatus.CREATED` or `StandardHttpStatus.CREATED.httpStatus`.
+Annotations accept `StandardHttpStatus`, `HttpMethod`, and `HttpHeader` from the `io.vaxcer.web.http` package. For response objects, pass `HttpStatus.CREATED` or `StandardHttpStatus.CREATED.httpStatus`.
 
 ```kotlin
 @PostMapping
@@ -123,6 +127,50 @@ class JsonConfig {
         .build()
 }
 ```
+
+## Cookies
+
+Read request cookies with `@CookieValue` or `request.cookies`. If a name repeats, the first value wins.
+
+To set a cookie, pass a `Cookie` to `HttpResponse.withCookie()` or `ResponseEntity.cookie()`.
+
+```kotlin
+@PostMapping("/login")
+suspend fun login(@RequestBody request: LoginRequest): HttpResponse {
+    val token = sessions.create(request)
+    return HttpResponse.ok("signed in").withCookie(Cookie("session", token, maxAge = 1.hours, secure = true))
+}
+
+@PostMapping("/logout")
+fun logout(): HttpResponse = HttpResponse.noContent().withCookie(Cookie.expired("session"))
+```
+
+A `Cookie` defaults to `Path=/`, `HttpOnly`, and `SameSite=Lax`. Set `secure = true` when the site uses HTTPS. `SameSite.NONE` requires `secure = true`. A name or value with a character that could break the header, such as `;`, a space, or a control character, throws `IllegalArgumentException`.
+
+## Forms and file uploads
+
+`@FormField` binds fields of an `application/x-www-form-urlencoded` or `multipart/form-data` body. Declare a `FilePart` parameter to receive a file.
+
+```kotlin
+@PostMapping("/avatars")
+suspend fun upload(
+    @FormField userId: Long,
+    @FormField file: FilePart,
+    @FormField caption: String? = null,
+): String {
+    avatars.save(userId, file.filename, file.contentType, file.content)
+    return "saved ${file.size} bytes"
+}
+```
+
+- Field text converts to the declared type by the [string conversion](#string-conversion) rules.
+- A missing value follows the same rules as other parameters: the default, then `null`, then 400.
+- Another `Content-Type` returns 415. A malformed body returns 400, and a form with more than 1,000 fields returns 413.
+- `FilePart.filename` comes from the client. Validate it before you use it in a file path.
+
+The server buffers the body in memory, so `vaxcer.server.max-content-length` (default `10MB`) limits the upload size. To accept larger files, raise the limit or use a [streaming route](./streaming#request-body).
+
+In a lambda route, call `request.form()` for the same result. Within one request, later calls reuse the first parse.
 
 ## Custom parameters
 

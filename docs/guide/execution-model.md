@@ -81,11 +81,11 @@ NIO만 쓰는 앱은 `application.toml`에 전송 방식을 지정하세요.
 transport = "nio"
 ```
 
-배포 파일에서 epoll과 kqueue용 바이너리도 빼려면 Gradle 의존성에서 두 모듈을 제외하세요. 다음은 현재 소스 트리의 예입니다.
+배포 파일에서 epoll과 kqueue용 바이너리도 빼려면 Gradle 의존성에서 두 모듈을 제외하세요.
 
 ```kotlin
 dependencies {
-    implementation(project(":vaxcer")) {
+    implementation("io.github.vaxcer:vaxcer:1.3.0") {
         exclude(group = "io.netty", module = "netty-transport-native-epoll")
         exclude(group = "io.netty", module = "netty-transport-native-kqueue")
     }

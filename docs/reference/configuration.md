@@ -1,10 +1,10 @@
 ---
-description: main 소스에서 사용하는 서버, 데이터, 메트릭, 보안 설정 키와 기본값
+description: vaxcer 1.3.0의 서버, 정적 파일, 헬스 체크, 데이터, 메트릭, 추적, OpenAPI, 보안 설정 키와 기본값
 ---
 
 # 설정 레퍼런스
 
-`main`에서 프레임워크 설정 키는 모두 `vaxcer.`로 시작합니다. Maven Central의 배포판 `1.2.1`을 사용한다면 [1.2.1 설정 키와 기본값](https://github.com/vaxcer/vaxcer/blob/v1.2.1/docs/reference/configuration.md)을 확인하세요.
+vaxcer 1.3.0의 프레임워크 설정 키는 모두 `vaxcer.`로 시작합니다.
 
 ## vaxcer.server {#server}
 
@@ -17,6 +17,26 @@ description: main 소스에서 사용하는 서버, 데이터, 메트릭, 보안
 | `vaxcer.server.max-content-length` | `10MB` | 일반 요청 본문 최대 크기. 넘으면 413 |
 | `vaxcer.server.max-streaming-content-length` | 없음 | 스트리밍 본문 최대 크기 |
 | `vaxcer.server.shutdown-grace-period` | `10s` | 종료 시 처리 중인 요청을 기다리는 시간 |
+| `vaxcer.server.idle-timeout` | `60s` | 처리 중인 요청과 송수신이 없는 연결을 닫는 시간. `0s`이면 끔 |
+| `vaxcer.server.request-read-timeout` | `30s` | HTTP/1.1에서 첫 바이트부터 요청 헤더와 버퍼링하는 본문을 모두 받을 때까지의 제한 시간. `0s`이면 끔 |
+| `vaxcer.server.request-timeout` | `0s` | 필터와 핸들러가 응답을 반환할 때까지의 제한 시간. 넘으면 503. `0s`이면 끔 |
+| `vaxcer.server.ssl.enabled` | `false` | HTTPS 사용 여부 |
+| `vaxcer.server.ssl.certificate-chain` | 없음 | PEM 인증서 체인 파일 경로 |
+| `vaxcer.server.ssl.private-key` | 없음 | PKCS#8 PEM 개인 키 파일 경로 |
+| `vaxcer.server.ssl.private-key-password` | 없음 | 암호화된 개인 키의 비밀번호 |
+| `vaxcer.server.ssl.key-store` | 없음 | 키 저장소 파일 경로. PEM 파일 대신 사용 |
+| `vaxcer.server.ssl.key-store-password` | 없음 | 키 저장소 비밀번호 |
+| `vaxcer.server.ssl.key-store-type` | `PKCS12` | `PKCS12` 또는 `JKS` |
+| `vaxcer.server.ssl.protocols` | `[TLSv1.3, TLSv1.2]` | 허용할 TLS 프로토콜 |
+| `vaxcer.server.http2.enabled` | `false` | HTTP/2 사용 여부. HTTPS면 ALPN, 아니면 h2c |
+| `vaxcer.server.compression.enabled` | `false` | gzip, deflate 응답 압축 사용 여부 |
+| `vaxcer.server.compression.min-response-size` | `1KB` | 압축할 최소 응답 크기 |
+| `vaxcer.server.compression.mime-types` | 텍스트, JSON, XML, SVG 등 | 압축할 미디어 타입. `text/*`처럼 타입 전체도 지정 가능. `text/event-stream`은 기본 목록에 없음 |
+| `vaxcer.server.forwarded-headers.enabled` | `false` | `Forwarded`, `X-Forwarded-*` 헤더로 클라이언트 주소, scheme, 호스트 결정 |
+| `vaxcer.server.forwarded-headers.trusted-proxies` | 루프백, 사설, 링크 로컬 대역 | 헤더를 믿을 프록시의 주소나 CIDR 대역 |
+| `vaxcer.server.access-log.enabled` | `false` | `io.vaxcer.access` 로거에 요청마다 한 줄 기록 |
+| `vaxcer.server.websocket.max-frame-size` | `64KB` | WebSocket 프레임 하나의 최대 크기 |
+| `vaxcer.server.websocket.max-message-size` | `1MB` | 조각을 합친 WebSocket 메시지 하나의 최대 크기 |
 | `vaxcer.server.cors.enabled` | `false` | CORS 필터 활성화 여부 |
 | `vaxcer.server.cors.allowed-origins` | `[*]` | 허용할 출처. `allow-credentials`가 `true`이면 출처를 하나씩 지정해야 합니다 |
 | `vaxcer.server.cors.allowed-methods` | `[GET, HEAD, POST]` | CORS 사전 요청에서 허용할 HTTP 메서드 |
@@ -24,6 +44,25 @@ description: main 소스에서 사용하는 서버, 데이터, 메트릭, 보안
 | `vaxcer.server.cors.exposed-headers` | `[]` | 브라우저 스크립트가 읽을 수 있도록 추가로 공개할 응답 헤더 |
 | `vaxcer.server.cors.allow-credentials` | `false` | 자격 증명을 포함한 교차 출처 요청 허용 여부 |
 | `vaxcer.server.cors.max-age` | `30m` | 브라우저가 사전 요청 결과를 캐시할 수 있는 시간 |
+
+각 항목의 동작은 [서버 운영](../guide/server)과 [WebSocket](../guide/websocket)을 참고하세요. `trusted-proxies`의 기본값은 `127.0.0.0/8`, `::1/128`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16`, `fc00::/7`, `fe80::/10`입니다.
+
+## vaxcer.static {#static}
+
+| 키 | 기본값 | 설명 |
+|---|---|---|
+| `vaxcer.static.enabled` | `true` | [정적 파일](../guide/static-files) 제공 여부 |
+| `vaxcer.static.locations` | `[classpath:static]` | `classpath:` 또는 `file:`로 시작하는 위치. 앞에서부터 찾음 |
+| `vaxcer.static.path` | `/` | 정적 파일을 제공할 URL 경로 |
+| `vaxcer.static.cache-control` | 없음 | 정적 응답의 `Cache-Control` 값 |
+
+## vaxcer.health {#health}
+
+| 키 | 기본값 | 설명 |
+|---|---|---|
+| `vaxcer.health.enabled` | `true` | [헬스 엔드포인트](../guide/health) 등록 여부 |
+| `vaxcer.health.path` | `/health` | 기본 경로. `/live`, `/ready`가 이 경로 아래에 붙음 |
+| `vaxcer.health.timeout` | `5s` | 검사 하나의 제한 시간. 넘으면 `DOWN` |
 
 ## vaxcer
 
@@ -97,6 +136,25 @@ description: main 소스에서 사용하는 서버, 데이터, 메트릭, 보안
 | `vaxcer.metrics.enabled` | `false` | HTTP·메시지 계측과 Prometheus 수집 경로 등록 |
 | `vaxcer.metrics.path` | `/metrics` | 수집기가 읽는 고정 GET 경로 |
 | `vaxcer.metrics.jvm` | `true` | JVM 메모리·가비지 컬렉션·스레드 계측 |
+
+## vaxcer.tracing (vaxcer-tracing) {#tracing-vaxcer-tracing}
+
+| 키 | 기본값 | 설명 |
+|---|---|---|
+| `vaxcer.tracing.enabled` | `false` | 서버 요청과 HTTP 클라이언트 호출의 [OpenTelemetry span](../guide/tracing) 기록 |
+
+## vaxcer.openapi (vaxcer-openapi) {#openapi-vaxcer-openapi}
+
+| 키 | 기본값 | 설명 |
+|---|---|---|
+| `vaxcer.openapi.enabled` | `false` | [OpenAPI 문서](../guide/openapi) 경로 등록 |
+| `vaxcer.openapi.path` | `/openapi.json` | 문서 경로 |
+| `vaxcer.openapi.title` | `API` | `info.title` |
+| `vaxcer.openapi.version` | `1.0.0` | `info.version` |
+| `vaxcer.openapi.description` | 없음 | `info.description` |
+| `vaxcer.openapi.servers` | `[]` | `servers`에 넣을 URL 목록 |
+| `vaxcer.openapi.ui` | `false` | Swagger UI 페이지 등록 여부 |
+| `vaxcer.openapi.ui-path` | `/swagger-ui` | Swagger UI 경로 |
 
 ## vaxcer.security (vaxcer-security) {#security-vaxcer-security}
 

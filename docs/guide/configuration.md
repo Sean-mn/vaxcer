@@ -4,7 +4,7 @@ description: 설정 파일 위치, 프로필, 우선순위, @ConfigurationProper
 
 # 설정
 
-`main`에서 프레임워크 설정은 `vaxcer` 아래에 둡니다. 앱에서 정의한 `app`, `payment` 등의 설정은 원하는 경로에 두세요. 배포판 `1.2.1`의 키는 [해당 버전의 설정 레퍼런스](https://github.com/vaxcer/vaxcer/blob/v1.2.1/docs/reference/configuration.md)에서 확인하세요.
+프레임워크 설정은 `vaxcer` 아래에 두세요. 앱에서 정의한 `app`, `payment` 등의 설정은 원하는 경로에 둘 수 있습니다.
 
 ## 소스와 우선순위
 

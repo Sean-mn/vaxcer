@@ -12,11 +12,11 @@ Kafka 메시지를 주고받으려면 `vaxcer-data-kafka`를 사용하세요. �
 
 ## 데이터베이스 연결
 
-예제는 `main` 소스 기준입니다. 각 데이터 모듈은 `application.toml`의 `vaxcer.data` 아래에서 설정을 읽습니다.
+각 데이터 모듈은 `application.toml`의 `vaxcer.data` 아래에서 설정을 읽습니다.
 
 ```kotlin
 dependencies {
-    implementation(project(":vaxcer-data"))
+    implementation("io.github.vaxcer:vaxcer-data:1.3.0")
     runtimeOnly("org.postgresql:r2dbc-postgresql:1.1.3.RELEASE")   // Or use one of the following drivers.
     // runtimeOnly("io.asyncer:r2dbc-mysql:1.4.3")
     // runtimeOnly("org.mariadb:r2dbc-mariadb:1.4.2")
@@ -176,7 +176,7 @@ val document = db.sql("select payload from events where id = :id")
 프로퍼티에 Kotlin 데이터 클래스나 `List<Tag>`처럼 제네릭 타입을 쓰려면 Jackson 선택 모듈을 추가하세요.
 
 ```kotlin
-implementation(project(":vaxcer-data:vaxcer-data-json"))
+implementation("io.github.vaxcer:vaxcer-data-json:1.3.0")
 ```
 
 ```kotlin
@@ -204,7 +204,7 @@ Exposed와 Komapper 어댑터는 각각 `vaxcer-data`를 가져옵니다. 사용
 
 ```kotlin
 dependencies {
-    implementation(project(":vaxcer-data:vaxcer-data-exposed"))
+    implementation("io.github.vaxcer:vaxcer-data-exposed:1.3.0")
     runtimeOnly("org.postgresql:r2dbc-postgresql:1.1.3.RELEASE")
 }
 ```
@@ -237,7 +237,7 @@ plugins {
 }
 
 dependencies {
-    implementation(project(":vaxcer-data:vaxcer-data-komapper"))
+    implementation("io.github.vaxcer:vaxcer-data-komapper:1.3.0")
     runtimeOnly("org.komapper:komapper-dialect-postgresql-r2dbc:7.0.0")
     ksp("org.komapper:komapper-processor:7.0.0")
 }

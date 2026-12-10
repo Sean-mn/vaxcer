@@ -6,10 +6,10 @@ description: Publish and consume messages with Kafka consumer groups and offsets
 
 Add `vaxcer-data-kafka` to send and receive Kafka messages. The module includes the Kafka client and the common API from `vaxcer-core`. The `io.vaxcer.messaging` package defines the message format and the publishing and subscription interfaces. The metrics module uses this API to measure processing outcomes and lag.
 
-These examples apply to `main`. When migrating a library that uses the common API from `1.2.1` to `main`, replace the `vaxcer-messaging` dependency with `vaxcer-core`.
+Libraries that only need the messaging interfaces can depend on `vaxcer-core`.
 
 ```kotlin
-implementation(project(":vaxcer-data:vaxcer-data-kafka"))
+implementation("io.github.vaxcer:vaxcer-data-kafka:1.3.0")
 ```
 
 ## Connect to a broker

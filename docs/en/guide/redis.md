@@ -4,11 +4,11 @@ description: Use RedisOperations and the Lettuce coroutine API with vaxcer-data-
 
 # Redis
 
-To use Redis on `main`, add `vaxcer-data-redis`. Release `1.2.1` uses the module name `vaxcer-redis`. The artifact on `main` is `io.github.vaxcer:vaxcer-data-redis`.
+Add `vaxcer-data-redis` to connect to Redis.
 
 ```kotlin
 dependencies {
-    implementation(project(":vaxcer-data:vaxcer-data-redis"))
+    implementation("io.github.vaxcer:vaxcer-data-redis:1.3.0")
 }
 ```
 

@@ -60,11 +60,11 @@ class HelloController {
 
 [KSP](/guide/ksp)로 컴파일할 때 핸들러 호출 코드를 생성하세요. 실행 파일을 배포하려면 [GraalVM 네이티브 이미지 빌드 방법](/guide/native-image)을 참고하세요.
 
-[버전별 실행 요건](/guide/getting-started) · [설정 레퍼런스](/reference/configuration) · [Prometheus 메트릭](/guide/metrics)
+[Java와 Kotlin 지원 범위](/guide/getting-started#지원-범위) · [설정 레퍼런스](/reference/configuration) · [Prometheus 메트릭](/guide/metrics)
 
 </div>
 </div>
 
-이 사이트의 설정과 모듈 구성은 `main` 소스 기준입니다. 배포판 `1.2.1`을 사용한다면 [해당 버전의 문서](https://github.com/vaxcer/vaxcer/tree/v1.2.1/docs)를 확인하세요.
+이 문서는 vaxcer 1.3.0 기준입니다. 애플리케이션을 실행하려면 Java 25 이상이 필요합니다.
 
 AI 도구에서 읽을 수 있는 [문서 목록](/llms.txt)과 [전체 본문](/llms-full.txt)도 제공합니다.

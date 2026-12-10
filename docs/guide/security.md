@@ -4,19 +4,19 @@ description: JWT 액세스 토큰과 라우트별 접근 정책
 
 # 인증과 인가
 
-외부 인증 서버가 발급한 액세스 토큰으로 API를 보호하려면 `vaxcer-security`를 추가하세요. 다음 설정은 `main` 소스 기준입니다.
+외부 인증 서버가 발급한 액세스 토큰으로 API를 보호하려면 `vaxcer-security`를 추가하세요.
 
-인증·인가는 기본으로 꺼져 있습니다. 이전 버전에서 `main`으로 옮길 때는 활성화 설정과 라우트 규칙을 함께 `vaxcer.security` 아래에 두세요.
+인증·인가는 기본으로 꺼져 있습니다. 활성화 설정과 라우트 규칙을 함께 `vaxcer.security` 아래에 두세요.
 
 ```kotlin
-implementation(project(":vaxcer-security"))
+implementation("io.github.vaxcer:vaxcer-security:1.3.0")
 ```
 
 ## 라우트별 접근 정책
 
 `runVaxcer<App>()`으로 시작하는 앱은 `vaxcer.security.enabled`로 인증·인가를 켜세요. 경량 `vaxcer { }` 빌더에서는 `routeAccess = JwtRouteAccess(properties)`를 직접 지정하세요.
 
-클라이언트는 HTTPS 요청의 `Authorization: Bearer <access-token>` 헤더로 토큰을 보냅니다. Vaxcer를 HTTP로 실행하는 환경에서는 앞단 프록시에서 TLS를 종료하세요.
+클라이언트는 HTTPS 요청의 `Authorization: Bearer <access-token>` 헤더로 토큰을 보냅니다. Vaxcer에서 [HTTPS를 켜거나](./server#https) 앞단 프록시에서 TLS를 종료하세요.
 
 ```toml
 [vaxcer.security]
@@ -54,7 +54,7 @@ scope는 토큰의 `scope` 문자열을 공백으로 나눠 읽습니다. role�
 
 정책의 경로는 라우터에 등록한 템플릿과 일치해야 합니다. 어노테이션 컨트롤러와 람다 라우트에 같은 규칙이 적용됩니다. 등록된 라우트를 정책에서 생략하면 접근을 거부합니다. GET 라우트가 HEAD 요청을 처리하면 해당 GET 규칙을 따릅니다.
 
-CORS 필터는 라우팅 전에 사전 요청에 응답합니다. 요청을 직접 끝내는 애플리케이션 필터도 라우트 정책보다 먼저 실행됩니다. 보호할 기능은 라우트에 등록하세요. 메트릭을 켰다면 수집 경로에도 요청 메서드와 접근 정책을 지정하세요.
+CORS 필터는 라우팅 전에 사전 요청에 응답합니다. 요청을 직접 끝내는 애플리케이션 필터도 라우트 정책보다 먼저 실행됩니다. 보호할 기능은 라우트에 등록하세요. 메트릭을 켰다면 수집 경로에도 요청 메서드와 접근 정책을 지정하세요. [헬스 체크](./health#보안-모듈과-함께-쓰기) 경로와 [OpenAPI 문서](./openapi) 경로도 마찬가지입니다. [정적 파일](./static-files)은 라우트가 아니므로 접근 정책을 거치지 않습니다.
 
 ## 토큰 검증과 사용자 정보
 

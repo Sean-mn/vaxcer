@@ -8,7 +8,7 @@ description: vaxcer-test로 HTTP 응답 검증하기와 테스트용 Vaxel 등�
 
 ```kotlin
 dependencies {
-    testImplementation("io.github.vaxcer:vaxcer-test:1.2.1")
+    testImplementation("io.github.vaxcer:vaxcer-test:1.3.0")
 }
 ```
 

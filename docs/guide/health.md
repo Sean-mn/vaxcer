@@ -1,0 +1,72 @@
+---
+description: 쿠버네티스 프로브용 헬스 엔드포인트와 사용자 정의 HealthIndicator
+---
+
+# 헬스 체크
+
+`runVaxcer`로 시작한 앱은 기본으로 다음 경로를 제공합니다.
+
+| 경로 | 용도 | 응답 |
+|---|---|---|
+| `GET /health/live` | 활성 프로브(liveness) | 검사 없이 항상 200 |
+| `GET /health/ready` | 준비 프로브(readiness) | 등록된 모든 `HealthIndicator`를 실행. 모두 `UP`이면 200, 하나라도 `DOWN`이면 503 |
+| `GET /health` | `/health/ready`와 같음 | |
+
+```console
+$ curl -s localhost:8080/health
+{"status":"UP","checks":{"database":{"status":"UP"},"redis":{"status":"UP"}}}
+```
+
+위 응답은 SQL과 Redis를 모두 설정한 예입니다. `vaxcer-data`는 `vaxcer.data.datasource.url`이 있으면 `database` 검사를, `vaxcer-data-redis`는 `vaxcer.data.redis.url`이 있으면 `redis` 검사를 등록합니다. 등록된 검사가 없으면 준비 상태는 `UP`이고 `checks`는 빈 객체입니다. 응답에는 `Cache-Control: no-store`가 붙습니다.
+
+쿠버네티스에서는 다음처럼 지정하세요. 활성 프로브에 외부 의존성 검사를 넣으면 데이터베이스가 잠깐 끊겼을 때 파드가 재시작되므로, 활성 프로브는 `/health/live`를 쓰세요.
+
+```yaml
+livenessProbe:
+  httpGet: { path: /health/live, port: 8080 }
+readinessProbe:
+  httpGet: { path: /health/ready, port: 8080 }
+```
+
+## 설정
+
+```toml
+[vaxcer.health]
+enabled = true
+path = "/health"
+timeout = "5s"
+```
+
+`timeout` 안에 끝나지 않은 검사는 `DOWN`으로 보고합니다. 검사는 동시에 실행합니다. 앱의 고정 GET 라우트가 세 경로 중 하나와 겹치면 시작할 때 오류가 발생합니다. 그 라우트를 지우거나, `vaxcer.health.path`를 다른 기본 경로로 지정하거나, `enabled = false`로 기본 엔드포인트를 끄세요.
+
+## 사용자 정의 검사
+
+`HealthIndicator`를 Vaxel로 등록하면 준비 상태 검사에 포함됩니다.
+
+```kotlin
+@Service
+class PaymentGatewayHealth(private val gateway: PaymentGateway) : HealthIndicator {
+    override val name = "payment-gateway"
+
+    override suspend fun check(): Health =
+        if (gateway.ping()) Health.up() else Health.down(mapOf("reason" to "ping failed"))
+}
+```
+
+검사가 예외를 던지면 `DOWN`과 함께 예외 클래스 이름만 보고합니다. 예외 메시지는 응답에 넣지 않습니다. `details`에 넣은 값은 응답에 그대로 나가므로 비밀번호나 내부 주소를 넣지 마세요.
+
+## 보안 모듈과 함께 쓰기
+
+보안 모듈을 켜면 정책에 없는 경로는 거부됩니다. 프로브가 토큰 없이 접근하도록 프로브 경로에 `PUBLIC` 규칙을 추가하세요.
+
+```toml
+[[vaxcer.security.routes]]
+method = "GET"
+path = "/health/live"
+access = "PUBLIC"
+
+[[vaxcer.security.routes]]
+method = "GET"
+path = "/health/ready"
+access = "PUBLIC"
+```

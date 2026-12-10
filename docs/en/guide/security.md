@@ -4,19 +4,19 @@ description: Protect routes with JWT access tokens and route-specific access pol
 
 # Authentication and authorization
 
-Add `vaxcer-security` to protect an API with access tokens issued by an external authorization server. The configuration below applies to `main`.
+Add `vaxcer-security` to protect an API with access tokens issued by an external authorization server.
 
-Authentication and authorization are disabled by default. When migrating to `main`, put both the enable flag and the route rules under `vaxcer.security`.
+Authentication and authorization are disabled by default. Put both the enable flag and the route rules under `vaxcer.security`.
 
 ```kotlin
-implementation(project(":vaxcer-security"))
+implementation("io.github.vaxcer:vaxcer-security:1.3.0")
 ```
 
 ## Route access policies
 
 For applications started with `runVaxcer<App>()`, enable route security with `vaxcer.security.enabled`. With the lightweight `vaxcer { }` builder, set `routeAccess = JwtRouteAccess(properties)` directly.
 
-Clients send tokens in the `Authorization: Bearer <access-token>` header over HTTPS. If vaxcer serves plain HTTP, terminate TLS at the proxy in front of it.
+Clients send tokens in the `Authorization: Bearer <access-token>` header over HTTPS. [Enable HTTPS in vaxcer](./server#https) or terminate TLS at the proxy in front of it.
 
 ```toml
 [vaxcer.security]
@@ -54,7 +54,7 @@ vaxcer reads scopes from the space-separated `scope` string in the token. It rea
 
 Use the route template registered with the router as the policy path. The same rules apply to annotated controllers and lambda routes. vaxcer denies access to registered routes that have no policy. When a GET route handles a HEAD request, the GET rule applies.
 
-The CORS filter responds to preflight requests before routing. Application filters that send their own responses also run before route policies. Register operations that need protection as routes. If metrics are enabled, configure a method and an access policy for the scrape endpoint.
+The CORS filter responds to preflight requests before routing. Application filters that send their own responses also run before route policies. Register operations that need protection as routes. If metrics are enabled, configure a method and an access policy for the scrape endpoint. The same applies to the [health check](./health#with-the-security-module) and [OpenAPI document](./openapi) paths. [Static files](./static-files) are not routes, so access policies do not apply to them.
 
 ## Token validation and user identity
 
