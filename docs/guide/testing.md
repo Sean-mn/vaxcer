@@ -1,5 +1,5 @@
 ---
-description: vaxcer-test로 HTTP 응답 검증하기와 테스트용 Vaxel 등록하기
+description: vaxcer-test로 HTTP 응답 검증, 폼·파일·쿠키·WebSocket 테스트, 테스트용 Vaxel 등록
 ---
 
 # 테스트
@@ -41,9 +41,9 @@ class UserApiTest(private val client: TestClient, private val users: UserReposit
 | 용도 | API |
 |---|---|
 | 요청 | `get`, `delete`, `head`, `post(path, body)`, `put`, `patch`, `request(method, path, body)` |
-| 요청 설정 | `{ header(name, value); query(name, value); bearer(token); rawBody = "..."; timeout = ... }` |
-| 검증 | `expectStatus(201)`, `expectHeader(name, value)`, `expectJson("/a/0/b", value)`, `expectBody(value)` |
-| 값 | `status`, `body`(문자열), `json`(`JsonNode`), `body<T>()`, `header(name)` |
+| 요청 설정 | `{ header(name, value); query(name, value); bearer(token); cookie(name, value); rawBody = "..."; body(bytes, contentType); form(...); multipart { ... }; timeout = ... }` |
+| 검증 | `expectStatus(201)`, `expectHeader(name, value)`, `expectCookie(name, value)`, `expectJson("/a/0/b", value)`, `expectBody(value)` |
+| 값 | `status`, `body`(문자열), `bytes`(바이트 배열), `json`(`JsonNode`), `body<T>()`, `header(name)`, `cookies`(`Set-Cookie`의 이름과 값) |
 
 `body`로 전달한 값은 JSON으로 보냅니다. NDJSON처럼 본문 형식을 직접 지정하려면 예제처럼 `rawBody`에 문자열을 넣으세요.
 
@@ -55,6 +55,46 @@ client.post("/events") {
     rawBody = "{\"name\":\"a\"}\n{\"name\":\"b\"}"
 }.expectStatus(200)
 ```
+## 폼, 파일, 쿠키
+
+`form`은 `application/x-www-form-urlencoded` 본문을, `multipart`는 `multipart/form-data` 본문을 만듭니다. `cookie`는 `Cookie` 헤더에 값을 더합니다.
+
+```kotlin
+client.post("/login") { form("user" to "kim", "password" to "secret") }
+    .expectStatus(200)
+    .expectCookie("session", "abc")
+
+client.post("/avatars") {
+    cookie("session", "abc")
+    multipart {
+        field("userId", "1")
+        file("file", "avatar.png", pngBytes, "image/png")
+    }
+}.expectStatus(200)
+```
+
+`file`의 `contentType`을 생략하면 `application/octet-stream`입니다. `cookies`는 속성(`Path`, `Max-Age` 등)을 뺀 이름과 값만 담습니다.
+
+## WebSocket
+
+`webSocket(path)`은 핸드셰이크가 끝날 때까지 기다린 뒤 `TestWebSocket`을 반환합니다. `use`로 닫으세요.
+
+```kotlin
+client.webSocket("/echo").use { socket ->
+    socket.send("hi")
+    assertEquals("echo:hi", socket.receiveText())
+}
+```
+
+| API | 동작 |
+|---|---|
+| `send(text)`, `send(bytes)` | 텍스트 또는 바이너리 메시지 전송 |
+| `receiveText()`, `receiveBinary()` | 다음 메시지를 기다림. 조각난 메시지는 합쳐서 반환. 다른 종류의 메시지가 오면 실패 |
+| `awaitClose()` | 서버가 연결을 닫을 때까지 기다리고 닫기 코드를 반환 |
+| `close()` | `1000`으로 닫고 서버의 닫기 프레임을 기다림 |
+
+`webSocket(path, headers, timeout)`으로 핸드셰이크 헤더와 대기 시간(기본 5초)을 지정합니다. 이 시간 안에 메시지가 오지 않으면 `AssertionFailedError`로 실패합니다.
+
 
 ## Vaxel 교체
 

@@ -1,5 +1,5 @@
 ---
-description: Check HTTP responses and register test Vaxels with vaxcer-test
+description: Check HTTP responses with vaxcer-test, test forms, files, cookies, and WebSocket, and register test Vaxels
 ---
 
 # Testing
@@ -41,9 +41,9 @@ class UserApiTest(private val client: TestClient, private val users: UserReposit
 | Purpose | API |
 |---|---|
 | Send a request | `get`, `delete`, `head`, `post(path, body)`, `put`, `patch`, `request(method, path, body)` |
-| Configure a request | `{ header(name, value); query(name, value); bearer(token); rawBody = "..."; timeout = ... }` |
-| Check a response | `expectStatus(201)`, `expectHeader(name, value)`, `expectJson("/a/0/b", value)`, `expectBody(value)` |
-| Read a value | `status`, `body` (string), `json` (`JsonNode`), `body<T>()`, `header(name)` |
+| Configure a request | `{ header(name, value); query(name, value); bearer(token); cookie(name, value); rawBody = "..."; body(bytes, contentType); form(...); multipart { ... }; timeout = ... }` |
+| Check a response | `expectStatus(201)`, `expectHeader(name, value)`, `expectCookie(name, value)`, `expectJson("/a/0/b", value)`, `expectBody(value)` |
+| Read a value | `status`, `body` (string), `bytes` (byte array), `json` (`JsonNode`), `body<T>()`, `header(name)`, `cookies` (names and values from `Set-Cookie`) |
 
 Values passed as `body` are sent as JSON. To send another format such as NDJSON, assign a string to `rawBody` as shown in the example.
 
@@ -55,6 +55,46 @@ client.post("/events") {
     rawBody = "{\"name\":\"a\"}\n{\"name\":\"b\"}"
 }.expectStatus(200)
 ```
+## Forms, files, and cookies
+
+`form` builds an `application/x-www-form-urlencoded` body, and `multipart` builds a `multipart/form-data` body. `cookie` adds a value to the `Cookie` header.
+
+```kotlin
+client.post("/login") { form("user" to "kim", "password" to "secret") }
+    .expectStatus(200)
+    .expectCookie("session", "abc")
+
+client.post("/avatars") {
+    cookie("session", "abc")
+    multipart {
+        field("userId", "1")
+        file("file", "avatar.png", pngBytes, "image/png")
+    }
+}.expectStatus(200)
+```
+
+Without a `contentType`, `file` uses `application/octet-stream`. `cookies` holds names and values only, without attributes such as `Path` or `Max-Age`.
+
+## WebSocket
+
+`webSocket(path)` waits for the handshake and returns a `TestWebSocket`. Close it with `use`.
+
+```kotlin
+client.webSocket("/echo").use { socket ->
+    socket.send("hi")
+    assertEquals("echo:hi", socket.receiveText())
+}
+```
+
+| API | Behavior |
+|---|---|
+| `send(text)`, `send(bytes)` | Sends a text or binary message |
+| `receiveText()`, `receiveBinary()` | Waits for the next message. Joins fragments into one message. Fails if the message has the other type |
+| `awaitClose()` | Waits until the server closes the connection and returns the close code |
+| `close()` | Closes with `1000` and waits for the server's close frame |
+
+Set handshake headers and the wait time (default 5 seconds) with `webSocket(path, headers, timeout)`. If no message arrives in time, the call fails with `AssertionFailedError`.
+
 
 ## Replace a Vaxel
 

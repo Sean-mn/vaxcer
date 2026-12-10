@@ -1,5 +1,5 @@
 ---
-description: 연결 타임아웃, HTTPS, HTTP/2, 응답 압축, 리버스 프록시, 액세스 로그
+description: 연결 타임아웃, HTTPS, HTTP/2, 응답 압축, 리버스 프록시, 액세스 로그, 정상 종료
 ---
 
 # 서버 운영
@@ -15,17 +15,19 @@ HTTP/1.1에서는 기본으로 유휴 연결과 요청을 읽는 시간에 제�
 | `idle-timeout` | `60s` | 처리 중인 요청이 없고 송수신도 없는 연결을 닫습니다. 실행 중인 핸들러나 응답 스트림이 있으면 닫지 않습니다. |
 | `request-read-timeout` | `30s` | HTTP/1.1에서 첫 바이트를 받은 뒤 이 시간 안에 헤더와 버퍼링하는 본문이 도착해야 합니다. HTTP/2 스트림에는 이 타이머가 적용되지 않습니다. |
 | `request-timeout` | `0s` (끔) | 핸들러가 이 시간 안에 응답을 만들지 못하면 핸들러를 취소하고 503으로 응답합니다. |
+| `body-read-timeout` | `30s` | 스트리밍 요청 본문에서 이 시간 동안 데이터가 오지 않으면 408로 실패시키고 연결을 닫습니다. |
 
 ```toml
 [vaxcer.server]
 idle-timeout = "60s"
 request-read-timeout = "30s"
+body-read-timeout = "30s"
 request-timeout = "10s"
 ```
 
 `0s`를 지정하면 해당 제한을 끕니다. 다음 경우는 각 타임아웃이 다루지 않습니다.
 
-- 스트리밍 라우트는 요청 헤더가 도착하면 `request-read-timeout` 타이머를 멈춥니다. 본문을 읽는 시간은 핸들러가 제어합니다.
+- 스트리밍 라우트는 요청 헤더가 도착하면 `request-read-timeout` 타이머를 멈추고 본문에 `body-read-timeout`을 적용합니다. 이 타이머는 데이터가 오지 않는 시간만 잽니다. 핸들러가 본문을 천천히 읽어 서버가 소켓 읽기를 멈춘 시간은 세지 않습니다.
 - `request-timeout`은 필터 체인에 진입해 `HttpResponse`를 받을 때까지 잽니다. 그 뒤 응답 스트림을 보내는 시간은 포함하지 않습니다.
 - `request-timeout`은 코루틴을 취소합니다. `@Blocking` 핸들러의 블로킹 호출은 취소에 반응하지 않으므로, 호출이 끝난 뒤에 503이 나갑니다.
 
@@ -59,11 +61,13 @@ Vaxcer started on 0.0.0.0:8080 (12 routes, kqueue, https)
 
 ```toml
 [vaxcer.server.http2]
+max-concurrent-streams = 100
 enabled = true
 ```
 
 - HTTPS와 함께 켜면 TLS ALPN으로 `h2`와 `http/1.1` 중 하나를 협상합니다.
 - HTTPS 없이 켜면 평문 HTTP/2(h2c)를 받습니다. 클라이언트는 사전 지식(prior knowledge)으로 바로 HTTP/2를 쓰거나 `Upgrade: h2c`로 전환할 수 있습니다. HTTP/1.1 요청도 그대로 처리합니다.
+- 연결 하나에서 클라이언트가 동시에 열 수 있는 스트림은 `max-concurrent-streams`(기본 100)개입니다. 서버는 이 값을 `SETTINGS`로 알리고, 클라이언트가 확인하기 전부터 한도를 넘는 스트림을 `REFUSED_STREAM`으로 거절합니다.
 
 HTTP/2 요청도 HTTP/1.1과 같은 필터, 핸들러, 오류 처리를 거칩니다. [WebSocket](./websocket)은 HTTP/1.1 연결에서만 동작합니다. 확인하려면 다음 명령을 실행하세요.
 
@@ -118,3 +122,38 @@ enabled = true
 순서대로 클라이언트 주소, 메서드, 경로, 상태 코드, 본문 바이트 수, 처리 시간입니다. 쿼리 문자열에는 토큰 같은 비밀이 들어 있을 수 있어서 기록하지 않습니다. 스트리밍 응답은 스트림이 끝날 때 기록하고, 전송이 중단되면 줄 끝에 `incomplete`를 붙입니다. forwarded 헤더 처리를 켜면 클라이언트 주소는 원래 클라이언트의 주소입니다.
 
 액세스 로그를 별도 파일로 보내려면 로깅 설정에서 `io.vaxcer.access` 로거를 다른 appender에 연결하세요. 로그 패턴에 `%X{requestId}`를 넣으면 요청 ID도 함께 남습니다.
+
+## 정상 종료
+
+`SIGTERM`을 받거나 `VaxcerApplication.stop()`을 호출하면 서버가 멈춥니다. `shutdown`으로 방식을 고릅니다.
+
+```toml
+[vaxcer.server]
+shutdown = "graceful"          # 기본값. "immediate"이면 기다리지 않고 닫습니다
+shutdown-grace-period = "30s"  # 기본 10s
+```
+
+`graceful`이면 다음 순서로 멈춥니다.
+
+1. 준비 상태 엔드포인트(`/health`, `/health/ready`)가 503 `{"status":"OUT_OF_SERVICE"}`로 응답합니다. 활성 상태 엔드포인트(`/health/live`)는 계속 200으로 응답합니다.
+2. 새 연결을 받지 않습니다.
+3. 열린 연결에 종료를 알립니다.
+   - HTTP/1.1: 처리 중인 요청이 없는 연결은 바로 닫습니다. 요청을 처리 중인 연결은 응답에 `Connection: close`를 붙이고, 응답을 보낸 뒤 닫습니다.
+   - HTTP/2: `GOAWAY`를 보내 새 스트림을 막습니다. 진행 중인 스트림이 끝나면 연결을 닫습니다.
+   - WebSocket: 1001(Going Away)로 세션을 닫습니다.
+4. 처리 중인 요청을 `shutdown-grace-period`까지 기다립니다. 시간이 지나면 남은 요청을 취소하고 연결을 닫습니다.
+
+`immediate`이면 3, 4단계를 건너뛰고 열린 연결을 바로 닫습니다. 코드에서 `shutdownGracePeriod`를 지정하면 두 설정보다 우선합니다.
+
+Kubernetes는 파드를 서비스 엔드포인트에서 빼는 작업과 `SIGTERM` 전송을 동시에 진행합니다. 엔드포인트가 갱신되기 전에 도착한 요청이 거절되지 않도록 `preStop`에서 몇 초 기다리세요. `terminationGracePeriodSeconds`는 `preStop` 대기 시간과 `shutdown-grace-period`를 더한 값보다 길게 지정하세요.
+
+```yaml
+spec:
+  terminationGracePeriodSeconds: 45
+  containers:
+    - name: app
+      lifecycle:
+        preStop:
+          exec:
+            command: ["sleep", "5"]
+```

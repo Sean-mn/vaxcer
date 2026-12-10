@@ -158,7 +158,7 @@ suspend fun upload(
     @FormField file: FilePart,
     @FormField caption: String? = null,
 ): String {
-    avatars.save(userId, file.filename, file.contentType, file.content)
+    file.transferTo(avatars.pathFor(userId))
     return "saved ${file.size} bytes"
 }
 ```
@@ -168,9 +168,30 @@ suspend fun upload(
 - 다른 `Content-Type`이면 415로 응답합니다. 형식이 잘못된 본문은 400, 필드가 1,000개를 넘으면 413으로 응답합니다.
 - `FilePart.filename`은 클라이언트가 보낸 값입니다. 파일 경로로 쓰기 전에 검증하세요.
 
-파일은 메모리에 버퍼링한 본문에서 읽으므로 `vaxcer.server.max-content-length`(기본 `10MB`)가 업로드 크기의 상한입니다. 더 큰 파일을 받으려면 이 값을 늘리거나, 본문을 [나눠 읽는 스트리밍 라우트](./streaming#요청-본문)를 사용하세요.
+`FilePart`의 내용은 다음 멤버로 읽습니다.
 
-람다 라우트에서는 `request.form()`으로 같은 결과를 얻습니다. 한 요청 안에서는 처음 파싱한 결과를 재사용합니다.
+| 멤버 | 동작 |
+|---|---|
+| `size` | 바이트 단위 크기 |
+| `suspend fun bytes()` | 내용 전체를 `ByteArray`로 읽음. 큰 파일에는 다른 멤버를 쓰세요 |
+| `inputStream()` | 내용을 읽는 스트림. 임시 파일을 읽으면 블로킹되므로 이벤트 루프 밖에서 읽으세요 |
+| `suspend fun transferTo(path)` | 지정한 경로에 저장. 임시 파일이면 복사하지 않고 이동함 |
+
+`@FormField`나 `Form` 파라미터가 있는 메서드는 본문을 메모리에 모으지 않고 스트림으로 읽습니다. 그래서 `vaxcer.server.max-content-length`가 아니라 `vaxcer.server.multipart.*` 설정이 업로드 크기를 제한합니다.
+
+```toml
+[vaxcer.server.multipart]
+max-file-size = "100MB"       # 파일 하나의 최대 크기. 기본 10MB
+max-request-size = "200MB"    # 폼 본문 전체의 최대 크기. 기본 10MB
+file-size-threshold = "256KB" # 이 크기를 넘는 파일은 임시 파일에 씀
+location = "/var/tmp/uploads" # 없으면 java.io.tmpdir
+```
+
+- 한도를 넘으면 413으로 응답합니다. `Content-Length`가 한도를 넘으면 본문을 읽기 전에 응답합니다.
+- 텍스트 필드와 작은 파일은 요청 하나당 모두 합쳐 10MB까지 메모리에 둡니다. 텍스트 필드가 이 값을 넘으면 413으로 응답하고, 파일은 임시 파일로 옮깁니다.
+- 임시 파일은 핸들러가 반환하면 삭제됩니다. 파일을 남기려면 핸들러 안에서 `transferTo`를 호출하세요. 응답 스트림에서 임시 파일을 나중에 읽으면 안 됩니다.
+
+람다 라우트에서는 `request.form()`으로 같은 결과를 얻습니다. 한 요청 안에서는 처음 파싱한 결과를 재사용합니다. 람다 라우트는 기본적으로 본문을 버퍼링하므로 `vaxcer.server.max-content-length`도 적용됩니다. 큰 파일을 받으려면 `post("/upload", streamingBody = true) { it.form() }`처럼 등록하세요.
 
 ## 사용자 정의 파라미터
 

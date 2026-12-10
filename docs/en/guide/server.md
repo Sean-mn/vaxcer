@@ -1,5 +1,5 @@
 ---
-description: Connection timeouts, HTTPS, HTTP/2, response compression, reverse proxies, and access logs
+description: Connection timeouts, HTTPS, HTTP/2, response compression, reverse proxies, access logs, and graceful shutdown
 ---
 
 # Running the server
@@ -15,17 +15,19 @@ On HTTP/1.1, the server limits idle time and the time it takes to read a request
 | `idle-timeout` | `60s` | Closes a connection that has no request in progress and no traffic. A running handler or response stream keeps the connection open. |
 | `request-read-timeout` | `30s` | On HTTP/1.1, the headers and any buffered body must arrive within this time after the first byte. This timer does not apply to HTTP/2 streams. |
 | `request-timeout` | `0s` (off) | Cancels a handler that does not produce a response within this time and returns 503. |
+| `body-read-timeout` | `30s` | Fails a streaming request body with 408 and closes the connection when no data arrives for this long. |
 
 ```toml
 [vaxcer.server]
 idle-timeout = "60s"
 request-read-timeout = "30s"
+body-read-timeout = "30s"
 request-timeout = "10s"
 ```
 
 Set a value to `0s` to turn that limit off. The timeouts do not cover these cases:
 
-- A streaming route stops the `request-read-timeout` timer when its headers arrive. The handler controls how long it reads the body.
+- A streaming route stops the `request-read-timeout` timer when its headers arrive and applies `body-read-timeout` to the body. That timer counts only time without data. Time in which the server pauses socket reads because the handler reads slowly does not count.
 - `request-timeout` starts when the filter chain runs and ends when it returns an `HttpResponse`. It does not include the time to send a response stream.
 - `request-timeout` cancels the coroutine. A blocking call in a `@Blocking` handler does not respond to cancellation, so the 503 goes out after the call returns.
 
@@ -59,11 +61,13 @@ Vaxcer started on 0.0.0.0:8080 (12 routes, kqueue, https)
 
 ```toml
 [vaxcer.server.http2]
+max-concurrent-streams = 100
 enabled = true
 ```
 
 - With HTTPS, the server negotiates `h2` or `http/1.1` through TLS ALPN.
 - Without HTTPS, the server accepts cleartext HTTP/2 (h2c). A client can start with HTTP/2 through prior knowledge or switch with `Upgrade: h2c`. HTTP/1.1 requests still work.
+- A client can open up to `max-concurrent-streams` (default 100) streams at the same time on one connection. The server announces the limit in `SETTINGS` and refuses extra streams with `REFUSED_STREAM`, even before the client acknowledges the settings.
 
 HTTP/2 requests go through the same filters, handlers, and error handling as HTTP/1.1 requests. [WebSocket](./websocket) works only on HTTP/1.1 connections. To check the protocol, run:
 
@@ -118,3 +122,38 @@ The server writes one line per request to the `io.vaxcer.access` logger at INFO 
 The fields are the client address, method, path, status code, body bytes, and duration. The line omits the query string because it can contain secrets such as tokens. For a streaming response, the line is written when the stream ends, with `incomplete` at the end if sending stopped early. With forwarded headers enabled, the address is the original client's.
 
 To write the access log to its own file, attach the `io.vaxcer.access` logger to a separate appender in your logging configuration. Add `%X{requestId}` to the pattern to include the request ID.
+
+## Graceful shutdown
+
+The server stops on `SIGTERM` or when you call `VaxcerApplication.stop()`. Choose the behavior with `shutdown`.
+
+```toml
+[vaxcer.server]
+shutdown = "graceful"          # Default. "immediate" closes without waiting
+shutdown-grace-period = "30s"  # Default 10s
+```
+
+With `graceful`, the server stops in this order:
+
+1. The readiness endpoints (`/health`, `/health/ready`) answer 503 `{"status":"OUT_OF_SERVICE"}`. The liveness endpoint (`/health/live`) still answers 200.
+2. The server stops accepting connections.
+3. The server tells open connections to finish.
+   - HTTP/1.1: A connection with no request in progress closes at once. A connection with a request in progress gets `Connection: close` on its response and closes after the response.
+   - HTTP/2: The server sends `GOAWAY` to stop new streams and closes the connection when the active streams finish.
+   - WebSocket: Sessions close with 1001 (Going Away).
+4. The server waits up to `shutdown-grace-period` for requests in progress. After that, it cancels the remaining requests and closes the connections.
+
+With `immediate`, the server skips steps 3 and 4 and closes open connections at once. A `shutdownGracePeriod` set in code takes precedence over both settings.
+
+Kubernetes removes a pod from the service endpoints and sends `SIGTERM` at the same time. Wait a few seconds in `preStop` so that requests that arrive before the endpoints update are not refused. Set `terminationGracePeriodSeconds` longer than the `preStop` wait plus `shutdown-grace-period`.
+
+```yaml
+spec:
+  terminationGracePeriodSeconds: 45
+  containers:
+    - name: app
+      lifecycle:
+        preStop:
+          exec:
+            command: ["sleep", "5"]
+```

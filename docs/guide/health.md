@@ -9,7 +9,7 @@ description: 쿠버네티스 프로브용 헬스 엔드포인트와 사용자 �
 | 경로 | 용도 | 응답 |
 |---|---|---|
 | `GET /health/live` | 활성 프로브(liveness) | 검사 없이 항상 200 |
-| `GET /health/ready` | 준비 프로브(readiness) | 등록된 모든 `HealthIndicator`를 실행. 모두 `UP`이면 200, 하나라도 `DOWN`이면 503 |
+| `GET /health/ready` | 준비 프로브(readiness) | 등록된 모든 `HealthIndicator`를 실행. 모두 `UP`이면 200, 하나라도 `DOWN`이면 503. 서버가 [정상 종료](./server#정상-종료)를 시작하면 검사 없이 503 `OUT_OF_SERVICE` |
 | `GET /health` | `/health/ready`와 같음 | |
 
 ```console

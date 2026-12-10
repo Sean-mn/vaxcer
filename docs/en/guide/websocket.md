@@ -1,5 +1,5 @@
 ---
-description: Register WebSocket routes, send and receive messages, close connections, and set size limits
+description: Register WebSocket routes, send and receive messages, close connections, set size limits, and enable compression
 ---
 
 # WebSocket
@@ -38,7 +38,7 @@ The server joins fragmented frames into one message. It answers pings with pongs
 | Situation | Close code |
 |---|---|
 | The handler returns normally | `1000` |
-| The handler is cancelled, for example at shutdown | `1001` |
+| The server starts a [graceful shutdown](./server#graceful-shutdown), or the handler is cancelled | `1001` |
 | The handler throws | `1011` |
 | A message exceeds a size limit | `1009` |
 | A frame is malformed | `1002` |
@@ -55,7 +55,18 @@ max-message-size = "1MB"
 
 `max-frame-size` limits one frame, and `max-message-size` limits one message after its fragments are joined. A message over a limit closes the connection with `1009`.
 
+## Compression
+
+```toml
+[vaxcer.server.websocket]
+compression = true
+```
+
+With compression on, the server accepts the permessage-deflate extension (RFC 7692) when the client offers it in `Sec-WebSocket-Extensions`. Browsers offer it by default. Handler code does not change: the server compresses and decompresses messages.
+
+- `max-message-size` applies to the decompressed message. A small compressed frame that expands past the limit closes the connection.
+- Compression costs CPU and memory on each connection. It helps most with repetitive text such as JSON. Leave it off for binary data that is already compressed.
+
 ## Limitations
 
 - WebSocket works only on HTTP/1.1 connections. Requests on an HTTP/2 connection are not upgraded (RFC 8441 is not supported). On a server with HTTP/2 enabled, clients that connect with HTTP/1.1 can still use WebSocket.
-- The compression extension (permessage-deflate) is not supported.

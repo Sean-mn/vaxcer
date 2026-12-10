@@ -45,12 +45,15 @@ On GraalVM 25, `vaxcer-metrics` supports Prometheus scraping and `vaxcer-securit
 
 `vaxcer-data-kafka` can receive messages and commit offsets for subscriptions registered through KSP. The native build was verified with the default byte-array serialization and a PLAINTEXT broker.
 
+On GraalVM 25 (linux/arm64), `samples/hello` with added verification controllers was checked for these features: `vaxcer-openapi` document generation and annotations, h2c HTTP/2 with the concurrent stream setting, multipart temporary files, the streaming body read timeout, static file `ETag`, `Range`, and precompressed files, WebSocket permessage-deflate, and graceful shutdown.
+
 ## Metadata coverage
 
 KSP includes the following types in the application metadata.
 
 - Components, controllers, `@ConfigurationProperties` classes, and `@Vaxel` return types
 - Parameter and return types of handlers and `@HttpClient` methods, types reached recursively through their properties, and subclasses of sealed classes
+- Classes named in annotation arguments of handlers, such as `Problem` in `@ApiResponse(type = Problem::class)`
 - Proxies for `@HttpClient` interfaces
 
 Register metadata for types you access through reflection if they do not appear in function declarations. Examples include objects sent inside a `Map<String, Any>` and classes loaded through `Class.forName`. Libraries that use reflection internally also need metadata.
@@ -59,6 +62,7 @@ Save the metadata file as `reachability-metadata.json` under `src/main/resources
 
 ## Limitations
 
+- The framework includes files under `static/` on the classpath in the image. If `vaxcer.static.locations` names another `classpath:` location, register that path in your resource metadata.
 - Classpath scanning is unavailable. Startup fails if there are no generated definitions.
 - In a native image, `vaxcer.server.transport = "auto"` selects NIO. You can select epoll or kqueue explicitly. Each launch then extracts native libraries to temporary files, adding several hundred milliseconds to startup.
 - Logback supports the Console, File, RollingFile, and Async appenders. Add metadata for other appenders.

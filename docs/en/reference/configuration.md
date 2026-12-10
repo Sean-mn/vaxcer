@@ -16,10 +16,12 @@ In vaxcer 1.3.0, all framework configuration keys start with `vaxcer.`.
 | `vaxcer.server.transport` | `auto` | `auto`, `nio`, `epoll`, `kqueue`, or `io_uring`. In native images, `auto` selects `nio` |
 | `vaxcer.server.max-content-length` | `10MB` | Maximum buffered request body size. Larger bodies receive 413 |
 | `vaxcer.server.max-streaming-content-length` | Unlimited | Maximum streaming request body size |
-| `vaxcer.server.shutdown-grace-period` | `10s` | Time to wait for in-flight requests during shutdown |
+| `vaxcer.server.shutdown` | `graceful` | `graceful`: wait for in-flight requests before stopping. `immediate`: close connections at once |
+| `vaxcer.server.shutdown-grace-period` | `10s` | Longest wait for in-flight requests in a `graceful` shutdown |
 | `vaxcer.server.idle-timeout` | `60s` | Closes a connection with no request in progress and no traffic. `0s` turns it off |
 | `vaxcer.server.request-read-timeout` | `30s` | On HTTP/1.1, time from the first byte until the request headers and any buffered body arrive. `0s` turns it off |
 | `vaxcer.server.request-timeout` | `0s` | Time limit for filters and the handler to return a response. Exceeding it returns 503. `0s` turns it off |
+| `vaxcer.server.body-read-timeout` | `30s` | Fails a streaming request body with 408 and closes the connection when no data arrives for this long. Time paused for backpressure does not count. `0s` turns it off |
 | `vaxcer.server.ssl.enabled` | `false` | Enable HTTPS |
 | `vaxcer.server.ssl.certificate-chain` | None | Path to the PEM certificate chain |
 | `vaxcer.server.ssl.private-key` | None | Path to the PKCS#8 PEM private key |
@@ -29,6 +31,7 @@ In vaxcer 1.3.0, all framework configuration keys start with `vaxcer.`.
 | `vaxcer.server.ssl.key-store-type` | `PKCS12` | `PKCS12` or `JKS` |
 | `vaxcer.server.ssl.protocols` | `[TLSv1.3, TLSv1.2]` | Allowed TLS protocols |
 | `vaxcer.server.http2.enabled` | `false` | Enable HTTP/2. ALPN with HTTPS, h2c without |
+| `vaxcer.server.http2.max-concurrent-streams` | `100` | Streams that a client can open at the same time on one HTTP/2 connection |
 | `vaxcer.server.compression.enabled` | `false` | Enable gzip and deflate response compression |
 | `vaxcer.server.compression.min-response-size` | `1KB` | Smallest response to compress |
 | `vaxcer.server.compression.mime-types` | Text, JSON, XML, SVG, and others | Media types to compress. Accepts whole types such as `text/*`. `text/event-stream` is not in the default list |
@@ -37,6 +40,11 @@ In vaxcer 1.3.0, all framework configuration keys start with `vaxcer.`.
 | `vaxcer.server.access-log.enabled` | `false` | Write one line per request to the `io.vaxcer.access` logger |
 | `vaxcer.server.websocket.max-frame-size` | `64KB` | Largest WebSocket frame |
 | `vaxcer.server.websocket.max-message-size` | `1MB` | Largest WebSocket message after its fragments are joined |
+| `vaxcer.server.websocket.compression` | `false` | Accept the permessage-deflate extension (RFC 7692) when the client offers it |
+| `vaxcer.server.multipart.max-file-size` | `10MB` | Largest uploaded file. A larger one returns 413 |
+| `vaxcer.server.multipart.max-request-size` | `10MB` | Largest form body. A larger one returns 413 |
+| `vaxcer.server.multipart.file-size-threshold` | `256KB` | Files larger than this go to a temporary file |
+| `vaxcer.server.multipart.location` | None | Directory for temporary files. Defaults to `java.io.tmpdir` |
 | `vaxcer.server.cors.enabled` | `false` | Enable the CORS filter |
 | `vaxcer.server.cors.allowed-origins` | `[*]` | Allowed origins. List each origin explicitly when `allow-credentials` is `true` |
 | `vaxcer.server.cors.allowed-methods` | `[GET, HEAD, POST]` | HTTP methods allowed in CORS preflight requests |
@@ -55,6 +63,7 @@ For the behavior of each setting, see [Running the server](../guide/server) and 
 | `vaxcer.static.locations` | `[classpath:static]` | Locations that start with `classpath:` or `file:`, checked in order |
 | `vaxcer.static.path` | `/` | URL path where static files start |
 | `vaxcer.static.cache-control` | None | `Cache-Control` value for static responses |
+| `vaxcer.static.precompressed` | `false` | Serve a `.br` or `.gz` file from the same location when the client accepts it |
 
 ## vaxcer.health {#health}
 
@@ -155,6 +164,7 @@ For producer acknowledgments and offset handling in managed subscriptions, see [
 | `vaxcer.openapi.servers` | `[]` | URLs for `servers` |
 | `vaxcer.openapi.ui` | `false` | Register the Swagger UI page |
 | `vaxcer.openapi.ui-path` | `/swagger-ui` | Swagger UI path |
+| `vaxcer.openapi.bearer-auth` | Value of `vaxcer.security.enabled` | Declare a JWT bearer scheme and require it on every operation, except routes with a `PUBLIC` policy |
 
 ## vaxcer.security (vaxcer-security) {#security-vaxcer-security}
 

@@ -9,7 +9,7 @@ By default, an app started with `runVaxcer` serves these paths.
 | Path | Use | Response |
 |---|---|---|
 | `GET /health/live` | Liveness probe | Always 200, with no checks |
-| `GET /health/ready` | Readiness probe | Runs every registered `HealthIndicator`. 200 if all are `UP`, 503 if any is `DOWN` |
+| `GET /health/ready` | Readiness probe | Runs every registered `HealthIndicator`. 200 if all are `UP`, 503 if any is `DOWN`. After the server starts a [graceful shutdown](./server#graceful-shutdown), 503 `OUT_OF_SERVICE` without running checks |
 | `GET /health` | Same as `/health/ready` | |
 
 ```console

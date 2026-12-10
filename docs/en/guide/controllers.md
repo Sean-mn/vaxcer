@@ -158,7 +158,7 @@ suspend fun upload(
     @FormField file: FilePart,
     @FormField caption: String? = null,
 ): String {
-    avatars.save(userId, file.filename, file.contentType, file.content)
+    file.transferTo(avatars.pathFor(userId))
     return "saved ${file.size} bytes"
 }
 ```
@@ -168,9 +168,30 @@ suspend fun upload(
 - Another `Content-Type` returns 415. A malformed body returns 400, and a form with more than 1,000 fields returns 413.
 - `FilePart.filename` comes from the client. Validate it before you use it in a file path.
 
-The server buffers the body in memory, so `vaxcer.server.max-content-length` (default `10MB`) limits the upload size. To accept larger files, raise the limit or use a [streaming route](./streaming#request-body).
+Read the content of a `FilePart` with these members.
 
-In a lambda route, call `request.form()` for the same result. Within one request, later calls reuse the first parse.
+| Member | Behavior |
+|---|---|
+| `size` | Size in bytes |
+| `suspend fun bytes()` | Reads the whole content into a `ByteArray`. Use another member for a large file |
+| `inputStream()` | Opens the content for reading. Reading a temporary file blocks, so read it off the event loop |
+| `suspend fun transferTo(path)` | Saves the content to the path. Moves a temporary file instead of copying it |
+
+A method with a `@FormField` or `Form` parameter reads the body as a stream instead of buffering it. The `vaxcer.server.multipart.*` settings limit the upload size, not `vaxcer.server.max-content-length`.
+
+```toml
+[vaxcer.server.multipart]
+max-file-size = "100MB"       # Largest file. Default 10MB
+max-request-size = "200MB"    # Largest form body. Default 10MB
+file-size-threshold = "256KB" # Larger files go to a temporary file
+location = "/var/tmp/uploads" # Defaults to java.io.tmpdir
+```
+
+- A body over a limit returns 413. A `Content-Length` over the limit returns 413 before the server reads the body.
+- Text fields and small files share 10MB of memory per request. Text fields over that return 413. Files move to temporary files.
+- Temporary files are deleted when the handler returns. Call `transferTo` in the handler to keep a file. A response stream must not read a temporary file later.
+
+In a lambda route, call `request.form()` for the same result. Within one request, later calls reuse the first parse. A lambda route buffers the body by default, so `vaxcer.server.max-content-length` also applies. To accept large files, register the route as `post("/upload", streamingBody = true) { it.form() }`.
 
 ## Custom parameters
 

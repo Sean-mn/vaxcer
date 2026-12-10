@@ -1,5 +1,5 @@
 ---
-description: Serve static files from the classpath or a directory, with cache headers and path rules
+description: Serve static files from the classpath or a directory, with cache headers, range requests, precompressed files, and path rules
 ---
 
 # Static files
@@ -12,6 +12,7 @@ enabled = true
 locations = ["classpath:static", "file:/var/www/uploads"]
 path = "/"
 cache-control = "max-age=3600"
+precompressed = true
 ```
 
 | Key | Default | Behavior |
@@ -20,14 +21,41 @@ cache-control = "max-age=3600"
 | `locations` | `["classpath:static"]` | Where to look for files. `classpath:` names a classpath directory, and `file:` names a file system directory. The server checks them in order. |
 | `path` | `/` | URL path where static files start. With `/assets`, a request for `/assets/app.js` looks for `app.js`. |
 | `cache-control` | none | `Cache-Control` value for static responses |
+| `precompressed` | `false` | Serve a `.br` or `.gz` file from the same location when the client accepts it |
 
 ## Rules
 
 - Registered routes take precedence. Only a GET or HEAD request that matches no route looks for a static file. If no file matches either, the response is 404.
 - A request for a directory path, such as `/` or `/docs/`, serves the `index.html` in that directory.
 - The file extension sets `Content-Type`. An unknown extension gets `application/octet-stream`.
-- If the source provides a modification time, the server sends `Last-Modified`. It returns 304 when that time is at or before the request's `If-Modified-Since` value.
+- If the source provides a modification time, the server sends `Last-Modified` and an `ETag` built from the size and modification time.
+- A request whose `If-None-Match` matches the `ETag` gets 304. When `If-None-Match` is present, the server ignores `If-Modified-Since`. Without it, the server returns 304 when the modification time is at or before `If-Modified-Since`.
 - The server streams files larger than 1 MiB (1,048,576 bytes) and files of unknown size.
+
+## Range requests
+
+For a file of known size, the server sends `Accept-Ranges: bytes` and handles the `Range` header of a GET request. Video players and download managers use this to seek or resume.
+
+| Request | Response |
+|---|---|
+| `Range: bytes=0-1023` | 206 with the first 1,024 bytes and `Content-Range: bytes 0-1023/<size>` |
+| `Range: bytes=1024-` | 206 from byte 1,024 to the end |
+| `Range: bytes=-512` | 206 with the last 512 bytes |
+| A start at or past the file size | 416 with `Content-Range: bytes */<size>` |
+| Several ranges or a malformed value | 200 with the whole file |
+
+With `If-Range`, the range applies only if the value equals the current `ETag` or `Last-Modified`. Otherwise the file has changed, and the server sends 200 with the whole file.
+
+## Precompressed files
+
+With `precompressed = true`, the server serves files compressed at build time. For a request for `app.js` with `Accept-Encoding: br`, it sends `app.js.br` if that file is in the same location. For `gzip`, it looks for `app.js.gz`.
+
+- The response has `Content-Encoding` and the original file's `Content-Type`. It also has `Vary: Accept-Encoding` so that caches keep one response per encoding.
+- If the client accepts both, the server picks the one with the higher `q` value, or the one listed first if they are equal.
+- Without the original file, the request returns 404 even if a compressed file exists.
+- Responses with a precompressed file do not support range requests.
+
+A native image includes files under `static/` on the classpath. To use another classpath location, see [Native images](./native-image#limitations).
 
 ## Security
 

@@ -1,10 +1,10 @@
 ---
-description: Generate an OpenAPI 3.1 document from registered routes and view it in Swagger UI
+description: Generate an OpenAPI 3.1 document from registered routes, add descriptions, examples, and security schemes, and view it in Swagger UI
 ---
 
 # OpenAPI documents
 
-The `vaxcer-openapi` module reads the registered routes and serves an OpenAPI 3.1 document. It needs no extra annotations.
+The `vaxcer-openapi` module reads the registered routes and serves an OpenAPI 3.1 document. It works without annotations. Add annotations to describe operations and give examples.
 
 ```kotlin
 implementation("io.github.vaxcer:vaxcer-openapi:1.3.0")
@@ -33,9 +33,60 @@ The document is at `GET /openapi.json`. With `ui = true`, Swagger UI is at `GET 
 
 A controller function gets the `operationId` `Controller.function` and a tag with the controller name. A lambda route contributes only its path variables.
 
+## Descriptions and examples
+
+Add to the generated document with the annotations in the `io.vaxcer.openapi` package.
+
+```kotlin
+@Schema(description = "An order")
+data class Order(
+    @param:Schema(description = "Order number", example = "A-1001") val id: String,
+    @param:Schema(example = "3") val quantity: Int,
+)
+
+data class Problem(val message: String)
+
+@RestController
+@RequestMapping("/orders")
+class OrderController {
+    @GetMapping("/{id}")
+    @ApiOperation(summary = "Get an order", description = "Returns cancelled orders too.", tags = ["orders"])
+    @ApiResponse(status = 404, description = "No such order", type = Problem::class)
+    fun get(@PathVariable @Schema(description = "Order number", example = "A-1001") id: String): Order = orders.get(id)
+
+    @Deprecated("Use PUT /orders/{id}")
+    @PostMapping("/{id}")
+    fun update(@PathVariable id: String, @RequestBody order: Order): Order = orders.save(order)
+}
+```
+
+| Annotation | Target | Document content |
+|---|---|---|
+| `@ApiOperation` | Controller function | `summary` and `description`. `tags` replace the default tag, the controller name. |
+| `@ApiResponse` | Controller function | One response. Repeat it for each status. `type` is the JSON body type, and the default `Unit::class` means no body. A response for the function's own status replaces the one built from the return type. |
+| `@Schema` | Class, property, constructor parameter, handler parameter | `description` and `example`. A schema property gets `examples`, and a parameter gets `example`. |
+| `@Deprecated` | Controller function | `deprecated: true` |
+
+Write `example` as a string. If the schema type is integer, number, or boolean, the value is converted to that type. If it cannot be converted, it stays a string. On a data class property, set the use-site target as you do for Jackson annotations: `@param:Schema` or `@get:Schema`.
+
+## Security schemes
+
+With the [security module](./security) enabled (`vaxcer.security.enabled = true`), the document declares a JWT bearer scheme.
+
+- `components.securitySchemes.bearerAuth` declares a `type: http`, `scheme: bearer` scheme, and the document requires it everywhere.
+- A route with a `PUBLIC` policy in `vaxcer.security.routes` gets `security: []`, which marks it as callable without authentication.
+- Other routes list 401 and 403 responses.
+
+To choose yourself, for example when a gateway in front of the service authenticates requests, set `bearer-auth`. Without the security module, the generator does not read `PUBLIC` policies, so every operation requires the scheme.
+
+```toml
+[vaxcer.openapi]
+bearer-auth = true    # false leaves the scheme out even with the security module enabled
+```
+
 ## Limitations
 
-- The document is built once, on the first request, with reflection. A native image needs reflection configuration.
-- For a controller function with parameters, the document lists a 400 response alongside the normal response. It omits error body schemas and examples.
+- The document is built once, on the first request, with reflection. In a native image, the module provides reflection metadata for its settings classes and annotations, and [KSP](./ksp) generates metadata for controllers and their parameter and return types. Without KSP, register controller types yourself.
+- For a controller function with parameters, the document lists a 400 response alongside the normal response. Describe error body schemas with `@ApiResponse`.
 - The Swagger UI page loads its scripts from the jsDelivr CDN. Without external network access, the UI does not load. `/openapi.json` still works.
 - With the security module enabled, add access rules for both paths. Decide whether to expose the document in production.

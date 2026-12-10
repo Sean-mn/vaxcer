@@ -16,10 +16,12 @@ vaxcer 1.3.0의 프레임워크 설정 키는 모두 `vaxcer.`로 시작합니�
 | `vaxcer.server.transport` | `auto` | `auto`, `nio`, `epoll`, `kqueue`, `io_uring`. 네이티브 이미지에서 `auto`는 `nio` |
 | `vaxcer.server.max-content-length` | `10MB` | 일반 요청 본문 최대 크기. 넘으면 413 |
 | `vaxcer.server.max-streaming-content-length` | 없음 | 스트리밍 본문 최대 크기 |
-| `vaxcer.server.shutdown-grace-period` | `10s` | 종료 시 처리 중인 요청을 기다리는 시간 |
+| `vaxcer.server.shutdown` | `graceful` | `graceful`: 처리 중인 요청을 기다린 뒤 종료. `immediate`: 바로 연결을 닫음 |
+| `vaxcer.server.shutdown-grace-period` | `10s` | `graceful` 종료에서 처리 중인 요청을 기다리는 최대 시간 |
 | `vaxcer.server.idle-timeout` | `60s` | 처리 중인 요청과 송수신이 없는 연결을 닫는 시간. `0s`이면 끔 |
 | `vaxcer.server.request-read-timeout` | `30s` | HTTP/1.1에서 첫 바이트부터 요청 헤더와 버퍼링하는 본문을 모두 받을 때까지의 제한 시간. `0s`이면 끔 |
 | `vaxcer.server.request-timeout` | `0s` | 필터와 핸들러가 응답을 반환할 때까지의 제한 시간. 넘으면 503. `0s`이면 끔 |
+| `vaxcer.server.body-read-timeout` | `30s` | 스트리밍 요청 본문에서 데이터가 이 시간 동안 오지 않으면 408로 실패시키고 연결을 닫음. 백프레셔로 읽기를 멈춘 시간은 제외. `0s`이면 끔 |
 | `vaxcer.server.ssl.enabled` | `false` | HTTPS 사용 여부 |
 | `vaxcer.server.ssl.certificate-chain` | 없음 | PEM 인증서 체인 파일 경로 |
 | `vaxcer.server.ssl.private-key` | 없음 | PKCS#8 PEM 개인 키 파일 경로 |
@@ -29,6 +31,7 @@ vaxcer 1.3.0의 프레임워크 설정 키는 모두 `vaxcer.`로 시작합니�
 | `vaxcer.server.ssl.key-store-type` | `PKCS12` | `PKCS12` 또는 `JKS` |
 | `vaxcer.server.ssl.protocols` | `[TLSv1.3, TLSv1.2]` | 허용할 TLS 프로토콜 |
 | `vaxcer.server.http2.enabled` | `false` | HTTP/2 사용 여부. HTTPS면 ALPN, 아니면 h2c |
+| `vaxcer.server.http2.max-concurrent-streams` | `100` | HTTP/2 연결 하나에서 클라이언트가 동시에 열 수 있는 스트림 수 |
 | `vaxcer.server.compression.enabled` | `false` | gzip, deflate 응답 압축 사용 여부 |
 | `vaxcer.server.compression.min-response-size` | `1KB` | 압축할 최소 응답 크기 |
 | `vaxcer.server.compression.mime-types` | 텍스트, JSON, XML, SVG 등 | 압축할 미디어 타입. `text/*`처럼 타입 전체도 지정 가능. `text/event-stream`은 기본 목록에 없음 |
@@ -37,6 +40,11 @@ vaxcer 1.3.0의 프레임워크 설정 키는 모두 `vaxcer.`로 시작합니�
 | `vaxcer.server.access-log.enabled` | `false` | `io.vaxcer.access` 로거에 요청마다 한 줄 기록 |
 | `vaxcer.server.websocket.max-frame-size` | `64KB` | WebSocket 프레임 하나의 최대 크기 |
 | `vaxcer.server.websocket.max-message-size` | `1MB` | 조각을 합친 WebSocket 메시지 하나의 최대 크기 |
+| `vaxcer.server.websocket.compression` | `false` | 클라이언트가 제안하면 permessage-deflate 확장(RFC 7692) 수락 |
+| `vaxcer.server.multipart.max-file-size` | `10MB` | 업로드 파일 하나의 최대 크기. 넘으면 413 |
+| `vaxcer.server.multipart.max-request-size` | `10MB` | 폼 본문 전체의 최대 크기. 넘으면 413 |
+| `vaxcer.server.multipart.file-size-threshold` | `256KB` | 이 크기를 넘는 파일은 임시 파일에 씀 |
+| `vaxcer.server.multipart.location` | 없음 | 임시 파일 디렉터리. 없으면 `java.io.tmpdir` |
 | `vaxcer.server.cors.enabled` | `false` | CORS 필터 활성화 여부 |
 | `vaxcer.server.cors.allowed-origins` | `[*]` | 허용할 출처. `allow-credentials`가 `true`이면 출처를 하나씩 지정해야 합니다 |
 | `vaxcer.server.cors.allowed-methods` | `[GET, HEAD, POST]` | CORS 사전 요청에서 허용할 HTTP 메서드 |
@@ -55,6 +63,7 @@ vaxcer 1.3.0의 프레임워크 설정 키는 모두 `vaxcer.`로 시작합니�
 | `vaxcer.static.locations` | `[classpath:static]` | `classpath:` 또는 `file:`로 시작하는 위치. 앞에서부터 찾음 |
 | `vaxcer.static.path` | `/` | 정적 파일을 제공할 URL 경로 |
 | `vaxcer.static.cache-control` | 없음 | 정적 응답의 `Cache-Control` 값 |
+| `vaxcer.static.precompressed` | `false` | 클라이언트가 받아들이면 같은 위치의 `.br`, `.gz` 파일을 대신 제공 |
 
 ## vaxcer.health {#health}
 
@@ -155,6 +164,7 @@ vaxcer 1.3.0의 프레임워크 설정 키는 모두 `vaxcer.`로 시작합니�
 | `vaxcer.openapi.servers` | `[]` | `servers`에 넣을 URL 목록 |
 | `vaxcer.openapi.ui` | `false` | Swagger UI 페이지 등록 여부 |
 | `vaxcer.openapi.ui-path` | `/swagger-ui` | Swagger UI 경로 |
+| `vaxcer.openapi.bearer-auth` | `vaxcer.security.enabled` 값 | JWT bearer 보안 스킴을 선언하고 모든 operation에 요구. `PUBLIC` 정책 라우트는 제외 |
 
 ## vaxcer.security (vaxcer-security) {#security-vaxcer-security}
 

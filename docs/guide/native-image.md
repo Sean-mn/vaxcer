@@ -45,12 +45,15 @@ GraalVM 25에서는 `vaxcer-metrics`의 Prometheus 수집 경로와 `vaxcer-secu
 
 `vaxcer-data-kafka`는 KSP로 등록한 구독에서 메시지를 받고 오프셋을 커밋할 수 있습니다. 네이티브 환경에서는 기본 바이트 배열 직렬화와 PLAINTEXT 브로커로 이 동작을 확인했습니다.
 
+GraalVM 25(linux/arm64)에서 `samples/hello`에 검증용 컨트롤러를 더해 다음 동작을 확인했습니다. `vaxcer-openapi` 문서 생성과 어노테이션, h2c HTTP/2와 동시 스트림 설정, 멀티파트 임시 파일 저장, 스트리밍 본문 읽기 타임아웃, 정적 파일의 `ETag`·`Range`·사전 압축 파일, WebSocket permessage-deflate, 정상 종료입니다.
+
 ## 메타데이터 범위
 
 KSP는 다음 타입을 애플리케이션 메타데이터에 포함합니다.
 
 - 컴포넌트, 컨트롤러, `@ConfigurationProperties` 클래스와 `@Vaxel` 반환 타입
 - 핸들러와 `@HttpClient` 메서드의 파라미터 및 반환 타입, 이 타입들의 프로퍼티를 재귀적으로 따라가며 찾은 타입, 봉인 클래스의 하위 타입
+- 핸들러 어노테이션 인자에 쓴 클래스. 예: `@ApiResponse(type = Problem::class)`의 `Problem`
 - `@HttpClient` 인터페이스 프록시
 
 함수 선언에 드러나지 않는 타입을 리플렉션으로 사용하면 메타데이터를 직접 등록하세요. 예를 들어 `Map<String, Any>`에 담아 보내는 객체나 `Class.forName`으로 불러오는 클래스가 해당합니다. 자체적으로 리플렉션을 쓰는 라이브러리에도 메타데이터가 필요합니다.
@@ -59,6 +62,7 @@ KSP는 다음 타입을 애플리케이션 메타데이터에 포함합니다.
 
 ## 제약
 
+- 클래스패스의 `static/` 아래 파일은 프레임워크가 이미지에 포함합니다. `vaxcer.static.locations`에 다른 `classpath:` 위치를 지정하면 그 경로를 리소스 메타데이터에 등록하세요.
 - 클래스패스 스캔을 할 수 없습니다. 생성 정의가 없으면 시작할 때 실패합니다.
 - 네이티브 이미지에서 `vaxcer.server.transport = "auto"`는 NIO를 선택합니다. epoll이나 kqueue를 직접 지정할 수도 있습니다. 이 경우 실행할 때마다 네이티브 라이브러리를 임시 파일로 풀기 때문에 시작 시간이 수백 ms 늘어납니다.
 - Logback은 기본 appender(Console, File, RollingFile, Async)를 지원합니다. 다른 appender를 쓰려면 메타데이터를 추가하세요.
