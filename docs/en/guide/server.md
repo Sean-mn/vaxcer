@@ -86,7 +86,7 @@ min-response-size = "1KB"
 
 When a client sends gzip or deflate in `Accept-Encoding`, the server compresses the response. By default it compresses HTML, CSS, JavaScript, JSON, NDJSON, XML, SVG, and plain text. To change the list, set `mime-types`. An entry can name an exact type, such as `text/plain`, or a whole type, such as `text/*`.
 
-`text/event-stream` is not in the default list because compression can delay events. The server does not compress a response whose handler already set `Content-Encoding`.
+`text/event-stream` is not in the default list because compression can delay events. The server does not compress a response whose handler already set `Content-Encoding`, or a partial response with `Content-Range`. A compressed response gets a weak `ETag` (`W/"..."`), because its bytes differ from the uncompressed body.
 
 ## Behind a reverse proxy
 

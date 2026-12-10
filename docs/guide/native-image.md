@@ -45,7 +45,7 @@ GraalVM 25에서는 `vaxcer-metrics`의 Prometheus 수집 경로와 `vaxcer-secu
 
 `vaxcer-data-kafka`는 KSP로 등록한 구독에서 메시지를 받고 오프셋을 커밋할 수 있습니다. 네이티브 환경에서는 기본 바이트 배열 직렬화와 PLAINTEXT 브로커로 이 동작을 확인했습니다.
 
-GraalVM 25(linux/arm64)에서 `samples/hello`에 검증용 컨트롤러를 더해 다음 동작을 확인했습니다. `vaxcer-openapi` 문서 생성과 어노테이션, h2c HTTP/2와 동시 스트림 설정, 멀티파트 임시 파일 저장, 스트리밍 본문 읽기 타임아웃, 정적 파일의 `ETag`·`Range`·사전 압축 파일, WebSocket permessage-deflate, 정상 종료입니다.
+`samples/native-check`는 네이티브 이미지에서 다음 동작을 확인합니다. `vaxcer-openapi` 문서 생성과 어노테이션, Kotlin 컬렉션과 `Pair`·`Triple` 직렬화, h2c HTTP/2와 동시 스트림 설정, 멀티파트 임시 파일 저장, 스트리밍 본문 읽기 타임아웃, 정적 파일의 `ETag`·`Range`·사전 압축 파일, WebSocket permessage-deflate, 정상 종료입니다. CI가 GraalVM 25 컨테이너에서 이 검사를 실행합니다. 로컬에서는 저장소 루트에서 `docker build -f samples/native-check/Dockerfile -t vaxcer-native-check . && docker run --rm vaxcer-native-check`로 실행합니다.
 
 ## 메타데이터 범위
 
@@ -55,6 +55,8 @@ KSP는 다음 타입을 애플리케이션 메타데이터에 포함합니다.
 - 핸들러와 `@HttpClient` 메서드의 파라미터 및 반환 타입, 이 타입들의 프로퍼티를 재귀적으로 따라가며 찾은 타입, 봉인 클래스의 하위 타입
 - 핸들러 어노테이션 인자에 쓴 클래스. 예: `@ApiResponse(type = Problem::class)`의 `Problem`
 - `@HttpClient` 인터페이스 프록시
+
+vaxcer-web은 Jackson이 리플렉션으로 읽는 Kotlin 표준 타입을 메타데이터에 등록합니다. `Pair`, `Triple`, 부호 없는 정수, 범위, `IndexedValue`, `Regex`, `Uuid`, `kotlin.time.Instant`, 표준 라이브러리 내부 컬렉션 구현 클래스입니다. 앱이 실제로 쓰는 타입만 이미지에 포함됩니다.
 
 함수 선언에 드러나지 않는 타입을 리플렉션으로 사용하면 메타데이터를 직접 등록하세요. 예를 들어 `Map<String, Any>`에 담아 보내는 객체나 `Class.forName`으로 불러오는 클래스가 해당합니다. 자체적으로 리플렉션을 쓰는 라이브러리에도 메타데이터가 필요합니다.
 

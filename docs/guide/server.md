@@ -86,7 +86,7 @@ min-response-size = "1KB"
 
 클라이언트가 `Accept-Encoding`에 gzip이나 deflate를 보내면 응답을 압축합니다. 기본으로 HTML, CSS, JavaScript, JSON, NDJSON, XML, SVG, 일반 텍스트를 압축합니다. 목록을 바꾸려면 `mime-types`를 지정하세요. `text/plain`처럼 정확한 타입이나 `text/*`처럼 타입 전체를 쓸 수 있습니다.
 
-`text/event-stream`은 기본 목록에 없습니다. 압축하면 이벤트 전달이 늦어질 수 있기 때문입니다. 핸들러가 `Content-Encoding`을 이미 지정한 응답은 다시 압축하지 않습니다.
+`text/event-stream`은 기본 목록에 없습니다. 압축하면 이벤트 전달이 늦어질 수 있기 때문입니다. 핸들러가 `Content-Encoding`을 이미 지정한 응답과 `Content-Range`가 있는 부분 응답은 압축하지 않습니다. 압축한 응답의 `ETag`는 약한 검증자(`W/"..."`)로 바꿉니다. 압축 전과 바이트가 다르기 때문입니다.
 
 ## 리버스 프록시 뒤에서 실행하기
 

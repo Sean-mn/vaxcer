@@ -45,7 +45,7 @@ On GraalVM 25, `vaxcer-metrics` supports Prometheus scraping and `vaxcer-securit
 
 `vaxcer-data-kafka` can receive messages and commit offsets for subscriptions registered through KSP. The native build was verified with the default byte-array serialization and a PLAINTEXT broker.
 
-On GraalVM 25 (linux/arm64), `samples/hello` with added verification controllers was checked for these features: `vaxcer-openapi` document generation and annotations, h2c HTTP/2 with the concurrent stream setting, multipart temporary files, the streaming body read timeout, static file `ETag`, `Range`, and precompressed files, WebSocket permessage-deflate, and graceful shutdown.
+`samples/native-check` checks these features in a native image: `vaxcer-openapi` document generation and annotations, serialization of Kotlin collections, `Pair`, and `Triple`, h2c HTTP/2 with the concurrent stream setting, multipart temporary files, the streaming body read timeout, static file `ETag`, `Range`, and precompressed files, WebSocket permessage-deflate, and graceful shutdown. CI runs these checks in a GraalVM 25 container. To run them locally, run `docker build -f samples/native-check/Dockerfile -t vaxcer-native-check . && docker run --rm vaxcer-native-check` from the repository root.
 
 ## Metadata coverage
 
@@ -55,6 +55,8 @@ KSP includes the following types in the application metadata.
 - Parameter and return types of handlers and `@HttpClient` methods, types reached recursively through their properties, and subclasses of sealed classes
 - Classes named in annotation arguments of handlers, such as `Problem` in `@ApiResponse(type = Problem::class)`
 - Proxies for `@HttpClient` interfaces
+
+vaxcer-web registers the Kotlin standard types that Jackson reads by reflection: `Pair`, `Triple`, unsigned integers, ranges, `IndexedValue`, `Regex`, `Uuid`, `kotlin.time.Instant`, and internal collection classes of the standard library. The image includes only the types that the application uses.
 
 Register metadata for types you access through reflection if they do not appear in function declarations. Examples include objects sent inside a `Map<String, Any>` and classes loaded through `Class.forName`. Libraries that use reflection internally also need metadata.
 
