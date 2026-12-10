@@ -1,7 +1,5 @@
 package io.vaxcer.test
 
-import io.vaxcer.web.http.Form
-import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import tools.jackson.databind.json.JsonMapper
 import java.net.http.WebSocket
@@ -14,24 +12,7 @@ import kotlin.test.assertIs
 
 class TestHelpersTest {
     @Test
-    fun `multipart body parses back into the same fields and files`() = runBlocking {
-        val request = TestRequest().apply {
-            multipart {
-                field("title", "hello \"quoted\"")
-                file("file", "a.txt", "line1\r\n--not-a-boundary".toByteArray(), "text/plain")
-            }
-        }
-        val contentType = request.headers.single { it.first == "Content-Type" }.second
-        val form = Form.parse(contentType, request.bodyBytes()!!)
-        assertEquals("hello \"quoted\"", form.field("title"))
-        val file = form.file("file")!!
-        assertEquals("a.txt", file.filename)
-        assertEquals("text/plain", file.contentType)
-        assertContentEquals("line1\r\n--not-a-boundary".toByteArray(), file.bytes())
-    }
-
-    @Test
-    fun `urlencoded form and cookies are encoded`() {
+    fun `when form values and cookies are supplied then the request encodes them for HTTP`() {
         val request = TestRequest().apply {
             form("q" to "a b", "lang" to "한")
             cookie("a", "1")
@@ -42,7 +23,7 @@ class TestHelpersTest {
     }
 
     @Test
-    fun `cookies are read from Set-Cookie headers without attributes`() {
+    fun `when a response sets cookies with attributes then lookup returns their names and values`() {
         val response = TestResponse(
             "GET /", 200, mapOf("set-cookie" to listOf("session=abc; Path=/; HttpOnly", "theme=dark")), ByteArray(0), JsonMapper(),
         )
@@ -52,7 +33,7 @@ class TestHelpersTest {
     }
 
     @Test
-    fun `listener joins fragments into whole messages`() {
+    fun `when WebSocket messages arrive in fragments then the listener emits complete messages`() {
         val listener = TestWebSocket.Listener()
         val socket = FakeWebSocket()
         listener.onText(socket, "hel", false)

@@ -9,7 +9,7 @@ class ClientInterceptorTest {
     private class Stop : RuntimeException()
 
     @Test
-    fun `runs interceptors in order and keeps them on derived clients`() {
+    fun `when a client is derived then interceptors retain their order and receive its request settings`() {
         val calls = mutableListOf<String>()
         val record = ClientInterceptor { request, next ->
             calls += "first ${request.url} ${request.headerValue("X-Tenant")}"
@@ -20,9 +20,10 @@ class ClientInterceptorTest {
             calls += "second ${request.headerValue("X-Added")}"
             throw Stop()
         }
-        val client = WebClient.create(interceptors = listOf(record, stop)).withBaseUrl("https://api.example.com").withHeader("X-Tenant", "t1")
-
-        assertFailsWith<Stop> { runBlocking { client.get("/users/{id}", "a b").query("q", "x").exchange() } }
+        WebClient.create(interceptors = listOf(record, stop)).use { owner ->
+            val client = owner.withBaseUrl("https://api.example.com").withHeader("X-Tenant", "t1")
+            assertFailsWith<Stop> { runBlocking { client.get("/users/{id}", "a b").query("q", "x").exchange() } }
+        }
         assertEquals(listOf("first https://api.example.com/users/a%20b?q=x t1", "second yes"), calls)
     }
 }

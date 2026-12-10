@@ -16,7 +16,7 @@ class RouterTest {
     private val ok = RouteHandler { HttpResponse.ok("") }
 
     @Test
-    fun `matches literal paths and path variables`() {
+    fun `when literal and variable routes are registered then each matching path selects its route`() {
         val router = Router()
         val users = router.add(GET, "/users", ok)
         val user = router.add(GET, "/users/{id}", ok)
@@ -28,7 +28,7 @@ class RouterTest {
     }
 
     @Test
-    fun `prefers literal segments over path variables`() {
+    fun `when literal and variable segments both match then the literal route wins`() {
         val router = Router()
         val me = router.add(GET, "/users/me", ok)
         router.add(GET, "/users/{id}", ok)
@@ -37,7 +37,7 @@ class RouterTest {
     }
 
     @Test
-    fun `backtracks to a variable when the literal branch has no match`() {
+    fun `when a literal branch reaches a dead end then matching retries the variable branch`() {
         val router = Router()
         router.add(GET, "/files/static/meta", ok)
         val byName = router.add(GET, "/files/{name}/raw", ok)
@@ -48,7 +48,7 @@ class RouterTest {
     }
 
     @Test
-    fun `binds multiple path variables in order`() {
+    fun `when a pattern has several variables then each name receives its own segment`() {
         val router = Router()
         router.add(GET, "/users/{userId}/posts/{postId}", ok)
 
@@ -57,7 +57,7 @@ class RouterTest {
     }
 
     @Test
-    fun `returns 405 and the allowed methods when the path matches`() {
+    fun `when a path exists for other methods then the router reports all allowed methods`() {
         val router = Router()
         router.add(GET, "/users/me", ok)
         router.add(PUT, "/users/me", ok)
@@ -68,7 +68,7 @@ class RouterTest {
     }
 
     @Test
-    fun `returns 404 for an unknown path`() {
+    fun `when no path matches then the router returns not found`() {
         val router = Router()
         router.add(GET, "/users/{id}", ok)
 
@@ -77,7 +77,7 @@ class RouterTest {
     }
 
     @Test
-    fun `falls back to GET for HEAD requests`() {
+    fun `when only GET is registered then HEAD uses the GET route`() {
         val router = Router()
         val get = router.add(GET, "/users", ok)
 
@@ -85,7 +85,17 @@ class RouterTest {
     }
 
     @Test
-    fun `decodes path variables and keeps encoded slashes in a segment`() {
+    fun `when both HEAD and GET are registered then HEAD selects its own route`() {
+        val router = Router()
+        val head = router.add(HEAD, "/users", ok)
+        router.add(GET, "/users", ok)
+
+        val match = assertIs<RouteMatch.Found>(router.match(HEAD, "/users"))
+        assertSame(head, match.route)
+    }
+
+    @Test
+    fun `when a variable contains encoded characters then decoding preserves segment boundaries`() {
         val router = Router()
         router.add(GET, "/files/{name}", ok)
 
@@ -95,7 +105,7 @@ class RouterTest {
     }
 
     @Test
-    fun `rejects invalid percent encoding with InvalidPathException`() {
+    fun `when a segment has invalid percent encoding then matching raises InvalidPathException`() {
         val router = Router()
         router.add(GET, "/files/{name}", ok)
 
@@ -104,7 +114,7 @@ class RouterTest {
     }
 
     @Test
-    fun `ignores trailing slashes and empty segments`() {
+    fun `when a path contains empty segments then matching ignores the extra slashes`() {
         val router = Router()
         router.add(GET, "/users", ok)
 
@@ -113,7 +123,7 @@ class RouterTest {
     }
 
     @Test
-    fun `rejects duplicate routes and conflicting variable names at startup`() {
+    fun `when a registration would duplicate or conflict with a route then the router rejects it`() {
         val router = Router()
         router.add(GET, "/users/{id}", ok)
 
@@ -122,7 +132,7 @@ class RouterTest {
     }
 
     @Test
-    fun `rejects invalid patterns`() {
+    fun `when a route pattern has invalid variables or structure then parsing fails`() {
         assertFailsWith<IllegalArgumentException> { PathPattern.parse("users") }
         assertFailsWith<IllegalArgumentException> { PathPattern.parse("/users/a{id}") }
         assertFailsWith<IllegalArgumentException> { PathPattern.parse("/users/{1id}") }
@@ -130,7 +140,7 @@ class RouterTest {
     }
 
     @Test
-    fun `joins paths with the DSL prefix`() {
+    fun `when route prefixes are nested then the registered path includes each prefix`() {
         val router = Router().routes {
             prefix("/api") {
                 prefix("v1/") {

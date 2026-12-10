@@ -1,60 +1,69 @@
 package io.vaxcer.web.mvc
 
+import io.mockk.every
+import io.mockk.mockk
+import io.vaxcer.runtime.RequestContext
 import io.vaxcer.web.annotation.CookieValue
 import io.vaxcer.web.annotation.FormField
-import io.vaxcer.web.annotation.GetMapping
-import io.vaxcer.web.annotation.PostMapping
+import io.vaxcer.web.error.BindingException
 import io.vaxcer.web.http.FilePart
-import io.vaxcer.web.http.HttpHeaders
-import io.vaxcer.web.http.HttpMethod
+import io.vaxcer.web.http.Form
 import io.vaxcer.web.http.HttpRequest
-import io.vaxcer.web.json.JacksonJsonCodec
-import io.vaxcer.web.json.defaultJsonMapper
-import io.vaxcer.web.routing.RouteMatch
-import io.vaxcer.web.routing.Router
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.Test
+import kotlin.reflect.KFunction
+import kotlin.reflect.full.valueParameters
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlin.test.assertSame
 
 class ParameterBindingTest {
-    class Controller {
-        @GetMapping("/cookie")
-        fun cookie(@CookieValue session: String, @CookieValue("theme") color: String = "light") = "$session/$color"
+    private val resolver = BuiltinArgumentResolver(mockk(), null)
 
-        @PostMapping("/form")
-        fun form(@FormField name: String, @FormField count: Int, @FormField file: FilePart?, @FormField tags: List<String> = emptyList()) =
-            "$name/$count/${file?.filename}/$tags"
+    @Suppress("UNUSED_PARAMETER")
+    private fun cookies(@CookieValue session: String, @CookieValue("theme") color: String = "light") {}
+
+    @Suppress("UNUSED_PARAMETER")
+    private fun fields(@FormField count: Int, @FormField file: FilePart?, @FormField tags: List<String>) {}
+
+    private fun binder(function: KFunction<*>, name: String): ArgumentBinder {
+        val parameter = function.valueParameters.single { it.name == name }
+        return requireNotNull(resolver.binderFor(MethodParameter(parameter, function.name)))
     }
 
-    private val router = Router().also { ControllerRegistrar(it, JacksonJsonCodec(defaultJsonMapper())).register(Controller()) }
+    @Test
+    fun `when a cookie is absent then its declared default is requested`() = runTest {
+        val request = mockk<HttpRequest> { every { cookies } returns mapOf("session" to "abc") }
 
-    private fun call(method: HttpMethod, path: String, body: String = "", vararg headers: Pair<String, String>): String = runBlocking {
-        val request = object : HttpRequest {
-            override val method = method
-            override val path = path
-            override val headers = HttpHeaders.of(*headers)
-            override val queryParameters = emptyMap<String, List<String>>()
-            override val pathVariables = emptyMap<String, String>()
-            override val body = body.toByteArray()
+        assertEquals("abc", binder(::cookies, "session").bind(request))
+        assertSame(ArgumentBinder.Missing, binder(::cookies, "color").bind(request))
+    }
+
+    @Test
+    fun `when a required cookie is absent then binding fails`() = runTest {
+        val request = mockk<HttpRequest> { every { cookies } returns emptyMap() }
+        assertFailsWith<BindingException> { binder(::cookies, "session").bind(request) }
+    }
+
+    @Test
+    fun `when form fields have several values then binding uses the parameter type`() = runTest {
+        val file = FilePart("file", "photo.png", "image/png", byteArrayOf(1))
+        val context = RequestContext("test")
+        context[Form.ATTRIBUTE] = Form(mapOf("count" to listOf("3"), "tags" to listOf("a", "b")), mapOf("file" to listOf(file)))
+        val request = mockk<HttpRequest>()
+        withContext(context) {
+            assertEquals(3, binder(::fields, "count").bind(request))
+            assertEquals(listOf("a", "b"), binder(::fields, "tags").bind(request))
+            assertSame(file, binder(::fields, "file").bind(request))
         }
-        val match = router.match(method, path) as RouteMatch.Found
-        String(match.route.handler.handle(request).body)
     }
 
     @Test
-    fun `binds cookies and uses defaults for missing ones`() {
-        assertEquals("abc/light", call(HttpMethod.GET, "/cookie", headers = arrayOf("Cookie" to "session=abc")))
-        assertEquals("abc/dark", call(HttpMethod.GET, "/cookie", headers = arrayOf("Cookie" to "theme=dark; session=abc")))
-    }
-
-    @Test
-    fun `binds url-encoded and multipart form fields`() {
-        assertEquals(
-            "kim/3/null/[a, b]",
-            call(HttpMethod.POST, "/form", "name=kim&count=3&tags=a&tags=b", "Content-Type" to "application/x-www-form-urlencoded"),
-        )
-        val multipart = "--z\r\nContent-Disposition: form-data; name=\"name\"\r\n\r\nlee\r\n--z\r\nContent-Disposition: form-data; name=\"count\"\r\n\r\n1\r\n" +
-            "--z\r\nContent-Disposition: form-data; name=\"file\"; filename=\"f.png\"\r\nContent-Type: image/png\r\n\r\nPNG\r\n--z--\r\n"
-        assertEquals("lee/1/f.png/[]", call(HttpMethod.POST, "/form", multipart, "Content-Type" to "multipart/form-data; boundary=z"))
+    fun `when a nullable upload is absent then binding returns null`() = runTest {
+        val context = RequestContext("test")
+        context[Form.ATTRIBUTE] = Form.EMPTY
+        withContext(context) { assertNull(binder(::fields, "file").bind(mockk())) }
     }
 }

@@ -35,14 +35,14 @@ class AccessLogFilterTest {
     private fun lines(): List<String> = events.map { MessageFormatter.basicArrayFormat(it.message, it.argumentArray) }
 
     @Test
-    fun `logs one line without the query string`() = runBlocking {
+    fun `when a request has query parameters then the access log records only the path`() = runBlocking {
         filter.filter(request) { HttpResponse.ok("hello") }
         val line = lines().single()
         assertTrue(Regex("""203\.0\.113\.7 "GET /orders/1" 200 5 \d+ms""").matches(line), line)
     }
 
     @Test
-    fun `logs a streaming response when the stream ends`() = runBlocking {
+    fun `when a response is streamed then the log records transferred bytes at completion or failure`() = runBlocking {
         val response = filter.filter(request) { HttpResponse(HttpStatus.OK, stream = flow { emit(ByteArray(3)); emit(ByteArray(4)) }) }
         assertTrue(lines().isEmpty())
         response.stream!!.toList()

@@ -15,20 +15,20 @@ class RequestBodyStreamTest {
         RequestBodyStream, Flow<ByteArray> by chunks
 
     @Test
-    fun `combines chunks in order when the body size equals the limit`() = runTest {
+    fun `when chunks exactly fill the size limit then collection returns all bytes in order`() = runTest {
         val body = Body(null, flowOf(byteArrayOf(1, 2), byteArrayOf(3)))
         assertContentEquals(byteArrayOf(1, 2, 3), body.readAll(maxBytes = 3))
     }
 
     @Test
-    fun `returns 413 before collecting a body whose Content-Length exceeds the limit`() = runTest {
+    fun `when declared length exceeds the limit then collection fails with 413 before reading`() = runTest {
         val body = Body(4, flow { error("Unexpected body collection") })
         val error = assertFailsWith<ResponseStatusException> { body.readAll(maxBytes = 3) }
         assertEquals(HttpStatus.PAYLOAD_TOO_LARGE, error.status)
     }
 
     @Test
-    fun `returns 413 when a body of unknown length exceeds the limit`() = runTest {
+    fun `when a stream of unknown length exceeds the limit then collection fails with 413`() = runTest {
         val body = Body(null, flowOf(byteArrayOf(1, 2), byteArrayOf(3, 4)))
         val error = assertFailsWith<ResponseStatusException> { body.readAll(maxBytes = 3) }
         assertEquals(HttpStatus.PAYLOAD_TOO_LARGE, error.status)

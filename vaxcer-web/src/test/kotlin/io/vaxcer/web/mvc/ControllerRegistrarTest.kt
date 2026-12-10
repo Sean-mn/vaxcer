@@ -18,7 +18,7 @@ class ControllerRegistrarTest {
     }
 
     @Test
-    fun `rejects a path variable absent from the route`() {
+    fun `when a path parameter is absent from the route then registration identifies the missing variable`() {
         val error = assertFailsWith<IllegalStateException> { registrar.register(WrongPathVariable()) }
         assertContains(error.message.orEmpty(), "{itemId}")
     }
@@ -30,7 +30,7 @@ class ControllerRegistrarTest {
     }
 
     @Test
-    fun `rejects parameters without a binder`() {
+    fun `when no resolver can bind a parameter then registration identifies the parameter`() {
         val error = assertFailsWith<IllegalStateException> { registrar.register(UnbindableParameter()) }
         assertContains(error.message.orEmpty(), "unknown")
     }

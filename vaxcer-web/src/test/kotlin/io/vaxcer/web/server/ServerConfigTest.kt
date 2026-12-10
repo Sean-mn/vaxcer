@@ -8,7 +8,7 @@ import kotlin.test.assertTrue
 
 class ServerConfigTest {
     @Test
-    fun `compresses listed media types and wildcard types only`() {
+    fun `when a response media type matches a configured type or wildcard then compression is permitted`() {
         val config = CompressionConfig(mimeTypes = setOf("application/json", "text/*"))
         assertTrue(config.compresses("application/json; charset=UTF-8"))
         assertTrue(config.compresses("TEXT/CSV"))
@@ -18,7 +18,7 @@ class ServerConfigTest {
     }
 
     @Test
-    fun `requires one complete source of SSL keys`() {
+    fun `when TLS key sources are configured then exactly one complete source is required`() {
         assertFailsWith<IllegalArgumentException> { SslConfig() }
         assertFailsWith<IllegalArgumentException> { SslConfig(certificateChain = Path.of("cert.pem")) }
         assertFailsWith<IllegalArgumentException> { SslConfig(certificateChain = Path.of("c"), privateKey = Path.of("k"), keyStore = Path.of("s")) }

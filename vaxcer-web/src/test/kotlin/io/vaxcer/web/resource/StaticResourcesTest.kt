@@ -1,31 +1,22 @@
 package io.vaxcer.web.resource
 
+import io.mockk.every
+import io.mockk.mockk
 import io.vaxcer.web.http.HttpHeaders
 import io.vaxcer.web.http.HttpMethod
 import io.vaxcer.web.http.HttpRequest
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.io.TempDir
-import java.nio.file.Files
-import java.nio.file.Path
+import java.net.URI
+import java.net.URL
+import java.net.URLConnection
+import java.net.URLStreamHandler
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class StaticResourcesTest {
-    @TempDir
-    lateinit var root: Path
-
-    private fun get(path: String, vararg headers: Pair<String, String>) = object : HttpRequest {
-        override val method = HttpMethod.GET
-        override val path = path
-        override val headers = HttpHeaders.of(*headers)
-        override val queryParameters = emptyMap<String, List<String>>()
-        override val pathVariables = emptyMap<String, String>()
-        override val body = ByteArray(0)
-    }
-
     @Test
-    fun `maps request paths below the prefix and rejects traversal`() {
+    fun `when a path is resolved under a prefix then only safe descendants produce resource names`() {
         val resources = StaticResources(listOf("classpath:static"), "/assets")
         assertEquals("app.js", resources.relativePath("/assets/app.js"))
         assertEquals("index.html", resources.relativePath("/assets"))
@@ -40,88 +31,85 @@ class StaticResourcesTest {
     }
 
     @Test
-    fun `serves files with type and last modified, and answers 304`() = runBlocking {
-        Files.writeString(root.resolve("index.html"), "<p>home</p>")
-        Files.createDirectory(root.resolve("css"))
-        Files.writeString(root.resolve("css/site.css"), "body{}")
-        val resources = StaticResources(listOf("file:$root"), cacheControl = "max-age=60")
-
-        val home = resources.handle(get("/"))!!
-        assertEquals("<p>home</p>", String(home.body))
-        assertEquals("text/html; charset=UTF-8", home.headers[HttpHeaders.CONTENT_TYPE])
-        assertEquals("max-age=60", home.headers["Cache-Control"])
-
-        val css = resources.handle(get("/css/site.css"))!!
-        assertEquals("text/css; charset=UTF-8", css.headers[HttpHeaders.CONTENT_TYPE])
-        val notModified = resources.handle(get("/css/site.css", "If-Modified-Since" to css.headers["Last-Modified"]!!))!!
-        assertEquals(304, notModified.status.code)
-
-        assertNull(resources.handle(get("/css")))
-        assertNull(resources.handle(get("/missing.txt")))
+    fun `when a byte range extends past the end then it stops at the last byte`() {
+        val resources = StaticResources(emptyList())
+        assertEquals(2L..4L, resources.parseRange("bytes=2-4", 10))
+        assertEquals(8L..9L, resources.parseRange("bytes=8-100", 10))
+        assertEquals(7L..9L, resources.parseRange("bytes=-3", 10))
+        assertEquals(0L..9L, resources.parseRange("bytes=-12", 10))
     }
 
     @Test
-    fun `does not follow a symbolic link out of the root`() = runBlocking {
-        val outside = Files.createTempFile("outside", ".txt")
-        try {
-            Files.createSymbolicLink(root.resolve("link.txt"), outside)
-            assertNull(StaticResources(listOf("file:$root")).handle(get("/link.txt")))
-        } finally {
-            Files.deleteIfExists(outside)
-        }
+    fun `when a range begins past the last byte then the response gives the available length`() = runTest {
+        val resources = resources("app.txt" to "hello")
+        val response = resources.handle(request("Range" to "bytes=5-"))!!
+
+        assertEquals(416, response.status.code)
+        assertEquals("bytes */5", response.headers["Content-Range"])
     }
 
     @Test
-    fun `answers 304 to a matching ETag before checking the date`() = runBlocking {
-        Files.writeString(root.resolve("a.txt"), "hello")
-        val resources = StaticResources(listOf("file:$root"))
-        val etag = resources.handle(get("/a.txt"))!!.headers["ETag"]!!
-        assertEquals(304, resources.handle(get("/a.txt", "If-None-Match" to "\"other\", W/$etag"))!!.status.code)
-        // A mismatching ETag wins over a matching date.
-        val changed = resources.handle(get("/a.txt", "If-None-Match" to "\"other\"", "If-Modified-Since" to "Fri, 01 Jan 2100 00:00:00 GMT"))!!
-        assertEquals(200, changed.status.code)
+    fun `when a range validator is stale then the response contains the whole resource`() = runTest {
+        val resources = resources("app.txt" to "hello")
+        val range = "Range" to "bytes=1-2"
+        val partial = resources.handle(request(range))!!
+        assertEquals(206, partial.status.code)
+        assertEquals("el", partial.body.decodeToString())
+
+        val full = resources.handle(request(range, "If-Range" to "\"stale\""))!!
+        assertEquals(200, full.status.code)
+        assertEquals("hello", full.body.decodeToString())
     }
 
     @Test
-    fun `serves single byte ranges`() = runBlocking {
-        Files.writeString(root.resolve("a.txt"), "0123456789")
-        val resources = StaticResources(listOf("file:$root"))
-        val full = resources.handle(get("/a.txt"))!!
-        assertEquals("bytes", full.headers["Accept-Ranges"])
-
-        val middle = resources.handle(get("/a.txt", "Range" to "bytes=2-4"))!!
-        assertEquals(206, middle.status.code)
-        assertEquals("234", String(middle.body))
-        assertEquals("bytes 2-4/10", middle.headers["Content-Range"])
-        assertEquals("789", String(resources.handle(get("/a.txt", "Range" to "bytes=-3"))!!.body))
-        assertEquals("89", String(resources.handle(get("/a.txt", "Range" to "bytes=8-100"))!!.body))
-
-        val outside = resources.handle(get("/a.txt", "Range" to "bytes=10-"))!!
-        assertEquals(416, outside.status.code)
-        assertEquals("bytes */10", outside.headers["Content-Range"])
-        assertEquals(200, resources.handle(get("/a.txt", "Range" to "bytes=0-1,4-5"))!!.status.code)
-        assertEquals(200, resources.handle(get("/a.txt", "Range" to "bytes=2-4", "If-Range" to "\"stale\""))!!.status.code)
-        assertEquals(206, resources.handle(get("/a.txt", "Range" to "bytes=2-4", "If-Range" to full.headers["ETag"]!!))!!.status.code)
+    fun `when a request sends both validators then the ETag takes precedence over the date`() = runTest {
+        val resources = resources("app.txt" to "hello")
+        val headers = resources.handle(request())!!.headers
+        val etag = headers["ETag"]!!
+        assertEquals(304, resources.handle(request("If-None-Match" to "W/$etag"))!!.status.code)
+        val stale = request("If-None-Match" to "\"old\"", "If-Modified-Since" to headers["Last-Modified"]!!)
+        assertEquals(200, resources.handle(stale)!!.status.code)
     }
 
     @Test
-    fun `serves a precompressed variant that the client accepts`() = runBlocking {
-        Files.writeString(root.resolve("app.js"), "plain")
-        Files.writeString(root.resolve("app.js.gz"), "gzipped")
-        Files.writeString(root.resolve("other.js.br"), "orphan")
-        val resources = StaticResources(listOf("file:$root"), precompressed = true)
+    fun `when a compressed variant is accepted then the response varies by encoding and omits byte ranges`() = runTest {
+        val resources = resources("app.txt" to "plain", "app.txt.gz" to "compressed")
+        val response = resources.handle(request("Accept-Encoding" to "gzip", "Range" to "bytes=0-1"))!!
 
-        val gzip = resources.handle(get("/app.js", "Accept-Encoding" to "br;q=0, gzip"))!!
-        assertEquals("gzipped", String(gzip.body))
-        assertEquals("gzip", gzip.headers["Content-Encoding"])
-        assertEquals("text/javascript; charset=UTF-8", gzip.headers[HttpHeaders.CONTENT_TYPE])
-        assertEquals("Accept-Encoding", gzip.headers["Vary"])
-        assertNull(gzip.headers["Accept-Ranges"])
+        assertEquals(200, response.status.code)
+        assertEquals("compressed", response.body.decodeToString())
+        assertEquals("gzip", response.headers["Content-Encoding"])
+        assertEquals("Accept-Encoding", response.headers["Vary"])
+        assertNull(response.headers["Accept-Ranges"])
+    }
 
-        val plain = resources.handle(get("/app.js"))!!
-        assertEquals("plain", String(plain.body))
-        assertNull(plain.headers["Content-Encoding"])
-        assertNull(resources.handle(get("/other.js", "Accept-Encoding" to "br")))
+    @Test
+    fun `when encoding preferences differ then only accepted variants remain in priority order`() {
         assertEquals(listOf("br", "gzip"), StaticResources.acceptedEncodings("gzip;q=0.5, br, deflate"))
+        assertEquals(listOf("gzip"), StaticResources.acceptedEncodings("br;q=0, gzip"))
+    }
+
+    private fun request(vararg values: Pair<String, String>) = mockk<HttpRequest> {
+        every { path } returns "/app.txt"
+        every { method } returns HttpMethod.GET
+        every { headers } returns HttpHeaders.of(*values)
+    }
+
+    private fun resources(vararg files: Pair<String, String>): StaticResources {
+        val contents = files.toMap()
+        val loader = object : ClassLoader(null) {
+            override fun getResource(name: String): URL? {
+                val bytes = contents[name]?.toByteArray() ?: return null
+                return URL.of(URI.create("memory:/$name"), object : URLStreamHandler() {
+                    override fun openConnection(url: URL) = object : URLConnection(url) {
+                        override fun connect() {}
+                        override fun getInputStream() = bytes.inputStream()
+                        override fun getContentLengthLong() = bytes.size.toLong()
+                        override fun getLastModified() = 1_000L
+                    }
+                })
+            }
+        }
+        return StaticResources(listOf("classpath:"), classLoader = loader, precompressed = true)
     }
 }

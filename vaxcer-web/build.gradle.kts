@@ -17,4 +17,5 @@ dependencies {
     compileOnly(libs.jakarta.validation.api)
 
     testImplementation(libs.coroutines.test)
+    testImplementation(libs.mockk)
 }
