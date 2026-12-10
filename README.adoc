@@ -1,17 +1,21 @@
-# ![vaxcer](docs/public/brand/vaxcer-logo.svg)
+= image:docs/public/brand/vaxcer-logo.svg[vaxcer]
+:showtitle:
+:idprefix:
+:idseparator: -
 
-[![vaxcer 1.3.0](https://img.shields.io/badge/vaxcer-1.3.0-blue)](docs/en/guide/getting-started.md)
-[![Java 25 or later](https://img.shields.io/badge/Java-25%2B-blue)](docs/en/guide/getting-started.md#compatibility)
-[![Kotlin 2.4 or later](https://img.shields.io/badge/Kotlin-2.4%2B-7F52FF)](docs/en/guide/getting-started.md#compatibility)
-[![MIT License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
+image:https://img.shields.io/badge/vaxcer-1.3.0-blue[vaxcer 1.3.0,link=docs/en/guide/getting-started.md]
+image:https://img.shields.io/badge/Java-25%2B-9C4F24[Java 25 or later,link=docs/en/guide/getting-started.md#compatibility]
+image:https://img.shields.io/badge/Kotlin-2.4%2B-7F52FF[Kotlin 2.4 or later,link=docs/en/guide/getting-started.md#compatibility]
+image:https://img.shields.io/badge/License-MIT-green[MIT License,link=LICENSE]
 
 vaxcer is a non-blocking Kotlin web framework built on Netty. Use annotations to map requests to controller functions. A controller receives its services through its constructor. By default, handlers run on the event loop. When a `suspend` handler suspends, the event loop can serve another request.
 
-## Install
+== Install
 
-vaxcer 1.3.0 requires Java 25 or later. Use JDK 25 to build the framework from source. [Maven Central](https://central.sonatype.com/artifact/io.github.vaxcer/vaxcer)
+vaxcer 1.3.0 requires Java 25 or later. Use JDK 25 to build the framework from source. https://central.sonatype.com/artifact/io.github.vaxcer/vaxcer[Maven Central]
 
-```kotlin
+[source,kotlin]
+----
 // build.gradle.kts
 repositories {
     mavenCentral()
@@ -20,15 +24,16 @@ repositories {
 dependencies {
     implementation("io.github.vaxcer:vaxcer:1.3.0")
 }
-```
+----
 
 To see server logs, include an SLF4J provider such as Logback in your application.
 
-## Handle a request
+== Handle a request
 
 Place the controller in the application class's package or one of its subpackages. vaxcer scans these packages at startup.
 
-```kotlin
+[source,kotlin]
+----
 package example
 
 import io.vaxcer.runVaxcer
@@ -48,27 +53,33 @@ class App
 fun main() {
     runVaxcer<App>().awaitTermination()
 }
-```
+----
 
 Run `main`. In another terminal, send a request to `/hello/Ada` on the default port.
 
-```console
+[source,console]
+----
 $ curl -s http://localhost:8080/hello/Ada
 {"message":"Hello, Ada!"}
-```
+----
 
-The [sample application](samples/hello) also shows constructor injection and a lambda route. Apps started with `runVaxcer` serve `/health` by default. Read the guides and configuration reference in [English](https://vaxcer.github.io/vaxcer/en/) or [한국어](https://vaxcer.github.io/vaxcer/).
+The link:samples/hello[sample application] also shows constructor injection and a lambda route. Apps started with `runVaxcer` serve `/health` by default. Read the guides and configuration reference in https://vaxcer.github.io/vaxcer/en/[English] or https://vaxcer.github.io/vaxcer/[한국어].
 
-## Build from source
+== Build from source
 
 Use JDK 25. `./gradlew build` runs the tests and checks the public ABI of each library module against its `api/*.api` dump.
 
 After an intended public API change, update the dumps and commit them with the change:
 
-```console
+[source,console]
+----
 $ ./gradlew updateKotlinAbi
-```
+----
 
-## Security and license
+== Code of conduct
 
-See the [security policy](SECURITY.md) for supported releases and private reporting. vaxcer is distributed under the [MIT License](LICENSE).
+See the link:CODE_OF_CONDUCT.md[Contributor Code of Conduct] for community standards and how to report a concern.
+
+== Security and license
+
+See the link:SECURITY.md[security policy] for supported releases and private reporting. vaxcer is distributed under the link:LICENSE[MIT License].
