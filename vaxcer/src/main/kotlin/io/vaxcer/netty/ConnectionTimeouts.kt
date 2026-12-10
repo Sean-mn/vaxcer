@@ -61,13 +61,24 @@ internal class RequestReadTimer(private val timeoutNanos: Long) {
     }
 }
 
-/** Closes an idle HTTP/2 connection when it has no open streams. A stream with a running handler keeps the connection open. */
-internal class Http2IdleCloser(private val codec: Http2FrameCodec) : ChannelInboundHandlerAdapter() {
+/**
+ * Fired on every open connection when the server starts a graceful shutdown.
+ * HTTP/1.1 closes idle connections and closes busy ones after the current response. HTTP/2 sends GOAWAY.
+ * WebSocket sessions close with 1001.
+ */
+internal object DrainEvent
+
+/**
+ * Closes an idle HTTP/2 connection when it has no open streams. A stream with a running handler keeps the connection open.
+ * On [DrainEvent], closes the connection through the codec, which sends GOAWAY and waits for active streams to finish.
+ */
+internal class Http2ConnectionCloser(private val codec: Http2FrameCodec) : ChannelInboundHandlerAdapter() {
     override fun userEventTriggered(ctx: ChannelHandlerContext, evt: Any) {
-        if (evt is IdleStateEvent) {
-            if (codec.connection().numActiveStreams() == 0) ctx.close()
-            return
+        when {
+            evt is IdleStateEvent -> if (codec.connection().numActiveStreams() == 0) ctx.close()
+            // Close from the tail so that the close passes through the codec, which handles the graceful shutdown.
+            evt === DrainEvent -> ctx.channel().close()
+            else -> ctx.fireUserEventTriggered(evt)
         }
-        ctx.fireUserEventTriggered(evt)
     }
 }

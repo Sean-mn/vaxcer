@@ -4,6 +4,7 @@ import io.vaxcer.core.ApplicationWorker
 import io.vaxcer.core.container.VaxelContainer
 import io.vaxcer.web.server.HttpServer
 import org.junit.jupiter.api.Test
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertSame
@@ -25,7 +26,7 @@ class VaxcerApplicationTest {
             isRunning = false
         }
     }
-    private val app = VaxcerApplication(container, server, Duration.ZERO)
+    private val app = VaxcerApplication(container, server, Duration.ZERO, AtomicBoolean(false))
 
     private fun worker(name: String, failure: RuntimeException? = null) = object : ApplicationWorker {
         override fun start() {

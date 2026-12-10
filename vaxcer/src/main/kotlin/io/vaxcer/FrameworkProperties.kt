@@ -6,6 +6,7 @@ import io.vaxcer.runtime.BlockingMonitor
 import io.vaxcer.web.cors.CorsConfig
 import io.vaxcer.web.filter.ForwardedHeadersFilter
 import io.vaxcer.web.http.HttpMethod
+import io.vaxcer.web.http.MultipartConfig
 import io.vaxcer.web.server.CompressionConfig
 import io.vaxcer.web.server.SslConfig
 import java.nio.file.Path
@@ -39,6 +40,8 @@ internal data class ServerProperties(
     val port: Int = 8080,
     val ioThreads: Int = 0,
     val maxContentLength: DataSize = DataSize.ofMegabytes(10),
+    /** graceful waits up to [shutdownGracePeriod] for in-flight requests. immediate closes connections at once. */
+    val shutdown: ShutdownMode = ShutdownMode.GRACEFUL,
     val shutdownGracePeriod: Duration = 10.seconds,
     val cors: CorsProperties = CorsProperties(),
     /** auto, nio, epoll, kqueue, io_uring */
@@ -49,6 +52,8 @@ internal data class ServerProperties(
     val idleTimeout: Duration = 60.seconds,
     /** Closes a connection that does not deliver the request headers and buffered body in time. "0s" disables the limit. */
     val requestReadTimeout: Duration = 30.seconds,
+    /** Closes a connection whose streaming request body delivers no data for this long. "0s" disables the limit. */
+    val bodyReadTimeout: Duration = 30.seconds,
     /** Returns 503 when a handler does not produce a response in time. "0s", the default, disables the limit. */
     val requestTimeout: Duration = Duration.ZERO,
     val ssl: SslProperties = SslProperties(),
@@ -57,6 +62,7 @@ internal data class ServerProperties(
     val forwardedHeaders: ForwardedHeadersProperties = ForwardedHeadersProperties(),
     val accessLog: AccessLogProperties = AccessLogProperties(),
     val websocket: WebSocketProperties = WebSocketProperties(),
+    val multipart: MultipartProperties = MultipartProperties(),
 )
 
 internal data class SslProperties(
@@ -82,7 +88,20 @@ internal data class SslProperties(
     override fun toString(): String = "SslProperties(enabled=$enabled)"
 }
 
-internal data class Http2Properties(val enabled: Boolean = false)
+internal data class Http2Properties(val enabled: Boolean = false, val maxConcurrentStreams: Int = 100)
+
+internal enum class ShutdownMode { GRACEFUL, IMMEDIATE }
+
+internal data class MultipartProperties(
+    val maxFileSize: DataSize = DataSize.ofMegabytes(10),
+    val maxRequestSize: DataSize = DataSize.ofMegabytes(10),
+    /** Larger files go to a temporary file. */
+    val fileSizeThreshold: DataSize = DataSize.ofKilobytes(256),
+    /** Directory for temporary files. Leave unset to use java.io.tmpdir. */
+    val location: String? = null,
+) {
+    fun toConfig(): MultipartConfig = MultipartConfig(maxFileSize.bytes, maxRequestSize.bytes, fileSizeThreshold.bytes, location?.let { Path.of(it) })
+}
 
 internal data class CompressionProperties(
     val enabled: Boolean = false,
@@ -103,6 +122,8 @@ internal data class AccessLogProperties(val enabled: Boolean = false)
 internal data class WebSocketProperties(
     val maxFrameSize: DataSize = DataSize.ofKilobytes(64),
     val maxMessageSize: DataSize = DataSize.ofMegabytes(1),
+    /** Accepts the permessage-deflate extension when the client offers it. */
+    val compression: Boolean = false,
 )
 
 /**
@@ -119,6 +140,8 @@ internal data class StaticProperties(
     val locations: List<String> = listOf("classpath:static"),
     val path: String = "/",
     val cacheControl: String? = null,
+    /** Serves `.br` and `.gz` files next to the original when the client accepts them. */
+    val precompressed: Boolean = false,
 )
 
 /**

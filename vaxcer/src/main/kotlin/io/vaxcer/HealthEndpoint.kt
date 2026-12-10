@@ -16,6 +16,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeout
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
 
 /**
@@ -23,12 +24,15 @@ import kotlin.time.Duration
  *
  * - `{path}/live` answers 200 while the server can handle requests. It runs no checks.
  * - `{path}/ready` and `{path}` run every [HealthIndicator] concurrently. They answer 200 if all checks are UP, otherwise 503.
+ *   After the application starts to stop, they answer 503 with `OUT_OF_SERVICE` without running checks,
+ *   so that a load balancer stops sending new requests during the graceful shutdown.
  */
 internal class HealthEndpoint(
     private val indicators: List<HealthIndicator>,
     private val path: String,
     private val timeout: Duration,
     private val codec: JsonCodec,
+    private val stopping: AtomicBoolean = AtomicBoolean(false),
 ) : RouteContributor {
     init {
         require(path.startsWith("/") && path.none { it in "{}?#" }) { "vaxcer.health.path must be a fixed path starting with /" }
@@ -45,6 +49,7 @@ internal class HealthEndpoint(
     }
 
     private suspend fun readiness(): HttpResponse {
+        if (stopping.get()) return json(HttpStatus.SERVICE_UNAVAILABLE, mapOf("status" to OUT_OF_SERVICE))
         val results = coroutineScope { indicators.map { indicator -> async { indicator.name to check(indicator) } }.awaitAll() }
         val up = results.all { it.second.status == HealthStatus.UP }
         val checks = LinkedHashMap<String, Any>()
@@ -73,4 +78,8 @@ internal class HealthEndpoint(
             HttpHeaders.of(HttpHeaders.CONTENT_TYPE to JsonCodec.CONTENT_TYPE, HttpHeader.CACHE_CONTROL.fieldName to "no-store"),
             codec.write(body),
         )
+
+    private companion object {
+        const val OUT_OF_SERVICE = "OUT_OF_SERVICE"
+    }
 }

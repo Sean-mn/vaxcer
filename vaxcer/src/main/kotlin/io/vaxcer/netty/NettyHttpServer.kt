@@ -4,10 +4,11 @@ import io.netty.bootstrap.ServerBootstrap
 import io.netty.channel.Channel
 import io.netty.channel.ChannelHandlerContext
 import io.netty.channel.ChannelInitializer
-import io.netty.channel.ChannelPipeline
 import io.netty.channel.ChannelOption
+import io.netty.channel.ChannelPipeline
 import io.netty.channel.EventLoopGroup
 import io.netty.channel.MultiThreadIoEventLoopGroup
+import io.netty.channel.group.DefaultChannelGroup
 import io.netty.channel.socket.SocketChannel
 import io.netty.handler.codec.http.HttpObjectAggregator
 import io.netty.handler.codec.http.HttpServerCodec
@@ -27,6 +28,7 @@ import io.netty.handler.ssl.ApplicationProtocolNegotiationHandler
 import io.netty.handler.ssl.SslContext
 import io.netty.handler.timeout.IdleStateHandler
 import io.netty.util.AsciiString
+import io.netty.util.concurrent.GlobalEventExecutor
 import io.vaxcer.runtime.BlockedThreadEvent
 import io.vaxcer.runtime.BlockingMonitor
 import io.vaxcer.web.HttpExchangeObserver
@@ -54,6 +56,8 @@ internal class NettyHttpServer(
     /** Built at construction so that a bad certificate or key fails before the server binds. */
     private val sslContext: SslContext? = config.ssl?.let { SslContexts.create(it, config.http2) }
     private val started = AtomicBoolean(false)
+    /** Open client connections. A closed channel leaves the group automatically. */
+    private val connections = DefaultChannelGroup(GlobalEventExecutor.INSTANCE)
     private val stopped = AtomicBoolean(false)
     private val terminated = CountDownLatch(1)
 
@@ -118,6 +122,7 @@ internal class NettyHttpServer(
      * idle timer, request read timer, optional TLS, then HTTP/1.1, HTTP/2 through ALPN, or cleartext HTTP/2.
      */
     private fun configureConnection(ch: SocketChannel) {
+        connections.add(ch)
         val pipeline = ch.pipeline()
         if (config.idleTimeout.isPositive()) {
             pipeline.addLast(IDLE, IdleStateHandler(0, 0, config.idleTimeout.inWholeNanoseconds, TimeUnit.NANOSECONDS))
@@ -153,15 +158,21 @@ internal class NettyHttpServer(
     private fun addHttp1(pipeline: ChannelPipeline, timer: RequestReadTimer?) {
         pipeline.addLast(KEEP_ALIVE, HttpServerKeepAliveHandler())
         config.compression?.let { pipeline.addLast(COMPRESSOR, ResponseCompressor(it)) }
-        pipeline.addLast(STREAMING_BODY, StreamingBodyHandler(webHandler, config.maxStreamingContentLength))
+        pipeline.addLast(STREAMING_BODY, StreamingBodyHandler(webHandler, config.maxStreamingContentLength, config.bodyReadTimeout.inWholeNanoseconds))
         pipeline.addLast(AGGREGATOR, HttpObjectAggregator(config.maxContentLength))
         timer?.let { pipeline.addLast(READ_TIMER_END, it.end) }
         pipeline.addLast(DISPATCHER, RequestDispatchHandler(webHandler, runtime, observer, config))
     }
 
-    private fun http2FrameCodec(): Http2FrameCodec = Http2FrameCodecBuilder.forServer()
-        .initialSettings(Http2Settings.defaultSettings().maxHeaderListSize(config.maxHeaderSize.toLong()))
+    internal fun http2FrameCodec(): Http2FrameCodec = Http2FrameCodecBuilder.forServer()
+        .initialSettings(
+            Http2Settings.defaultSettings()
+                .maxHeaderListSize(config.maxHeaderSize.toLong())
+                .maxConcurrentStreams(config.http2MaxConcurrentStreams.toLong()),
+        )
         .build()
+        // Enforce the limit before the client acknowledges the settings. Otherwise a client that never sends the ACK has no limit.
+        .also { it.connection().remote().maxActiveStreams(config.http2MaxConcurrentStreams) }
 
     /** Runs HTTP/1.1 handlers on each HTTP/2 stream, so handlers see the same request and response objects. */
     private fun http2Streams() = Http2MultiplexHandler(object : ChannelInitializer<Http2StreamChannel>() {
@@ -169,7 +180,7 @@ internal class NettyHttpServer(
             val pipeline = ch.pipeline()
             pipeline.addLast(Http2StreamFrameToHttpObjectCodec(true))
             config.compression?.let { pipeline.addLast(COMPRESSOR, ResponseCompressor(it)) }
-            pipeline.addLast(STREAMING_BODY, StreamingBodyHandler(webHandler, config.maxStreamingContentLength))
+            pipeline.addLast(STREAMING_BODY, StreamingBodyHandler(webHandler, config.maxStreamingContentLength, config.bodyReadTimeout.inWholeNanoseconds))
             pipeline.addLast(AGGREGATOR, HttpObjectAggregator(config.maxContentLength))
             pipeline.addLast(DISPATCHER, RequestDispatchHandler(webHandler, runtime, observer, config))
         }
@@ -185,7 +196,7 @@ internal class NettyHttpServer(
     /** HTTP/2 has no request read timer on the connection. The idle timer closes the connection only when no stream is open. */
     private fun onHttp2(pipeline: ChannelPipeline, codec: Http2FrameCodec) {
         for (name in HTTP1_HANDLERS) if (pipeline.get(name) != null) pipeline.remove(name)
-        if (pipeline.get(IDLE) != null) pipeline.addAfter(IDLE, HTTP2_IDLE, Http2IdleCloser(codec))
+        pipeline.addBefore(pipeline.context(codec).name(), HTTP2_CLOSER, Http2ConnectionCloser(codec))
     }
 
     /** Accepts h2c through prior knowledge or an `Upgrade: h2c` request. Other requests continue as HTTP/1.1. */
@@ -216,8 +227,9 @@ internal class NettyHttpServer(
         if (!started.get() || !stopped.compareAndSet(false, true)) return
         log.info("Vaxcer stopping (grace period {})", gracePeriod)
 
-        // Stop accepting new connections.
+        // Stop accepting new connections, then ask open connections to finish their current work and close.
         serverChannel?.close()?.syncUninterruptibly()
+        if (gracePeriod.isPositive()) connections.forEach { it.pipeline().fireUserEventTriggered(DrainEvent) }
 
         // Wait for active requests to finish.
         val deadline = System.nanoTime() + gracePeriod.inWholeNanoseconds
@@ -248,7 +260,7 @@ internal class NettyHttpServer(
     internal companion object {
         private val log = LoggerFactory.getLogger(NettyHttpServer::class.java)
         const val IDLE = "idle"
-        const val HTTP2_IDLE = "http2Idle"
+        const val HTTP2_CLOSER = "http2Closer"
         const val READ_TIMER_START = "readTimerStart"
         const val READ_TIMER_END = "readTimerEnd"
         const val SSL = "ssl"

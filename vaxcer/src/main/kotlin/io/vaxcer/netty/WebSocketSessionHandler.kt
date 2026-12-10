@@ -39,6 +39,7 @@ import kotlin.coroutines.resumeWithException
  *
  * - Incoming messages go to a bounded channel. When it is full, socket reads pause until the handler catches up.
  * - Answers pings. After a reader-idle event it sends a ping, and it closes the connection after a second idle period without traffic.
+ * - Closes with 1001 when the server starts a graceful shutdown.
  * - Event-loop state (overflow, flags) is touched only on the channel's event loop. [context] dispatches to that loop.
  */
 internal class WebSocketSessionHandler(
@@ -158,6 +159,10 @@ internal class WebSocketSessionHandler(
     override fun userEventTriggered(ctx: ChannelHandlerContext, evt: Any) {
         if (evt is IdleStateEvent && evt.state() == IdleState.READER_IDLE) {
             if (pingSent) ctx.close() else ctx.writeAndFlush(PingWebSocketFrame()).also { pingSent = true }
+            return
+        }
+        if (evt === DrainEvent) {
+            closeQuietly(GOING_AWAY, "Server shutting down")
             return
         }
         ctx.fireUserEventTriggered(evt)

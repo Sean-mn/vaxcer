@@ -8,6 +8,8 @@ import io.netty.handler.codec.http.HttpServerCodec
 import io.netty.handler.codec.http.websocketx.TextWebSocketFrame
 import io.netty.handler.codec.http.websocketx.WebSocket13FrameDecoder
 import io.netty.handler.codec.http.websocketx.WebSocket13FrameEncoder
+import io.netty.handler.codec.http.websocketx.extensions.WebSocketExtensionUtil
+import io.netty.handler.codec.http.websocketx.extensions.compression.PerMessageDeflateClientExtensionHandshaker
 import io.netty.handler.timeout.IdleStateEvent
 import io.vaxcer.web.WebHandler
 import io.vaxcer.web.error.DefaultErrorHandler
@@ -120,5 +122,60 @@ class RequestDispatchHandlerTest {
         reply.release()
         client.finishAndReleaseAll()
         decoder.finishAndReleaseAll()
+    }
+
+    @Test
+    fun `drain closes an idle connection at once`() {
+        channel.pipeline().fireUserEventTriggered(DrainEvent)
+        assertFalse(channel.isActive)
+    }
+
+    @Test
+    fun `drain lets a running request finish and then closes the connection`() {
+        get("/wait")
+        channel.pipeline().fireUserEventTriggered(DrainEvent)
+        assertTrue(channel.isActive)
+
+        gate.complete(Unit)
+        channel.runPendingTasks()
+        val response = output()
+        assertContains(response, "done")
+        assertContains(response, "connection: close", ignoreCase = true)
+        assertFalse(channel.isActive)
+    }
+
+    @Test
+    fun `negotiates permessage-deflate and compresses messages`() {
+        val compressed = EmbeddedChannel().apply {
+            pipeline().addLast(NettyHttpServer.CODEC, HttpServerCodec())
+            pipeline().addLast(NettyHttpServer.AGGREGATOR, HttpObjectAggregator(1 shl 20))
+            pipeline().addLast(NettyHttpServer.DISPATCHER, RequestDispatchHandler(handler, runtime, null, ServerConfig(webSocketCompression = true)))
+        }
+        compressed.writeInbound(Unpooled.copiedBuffer(
+            "GET /echo HTTP/1.1\r\nHost: example.com\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
+                "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Extensions: permessage-deflate\r\n\r\n",
+            Charsets.ISO_8859_1,
+        ))
+        compressed.runPendingTasks()
+        val handshake = buildString { while (true) append(compressed.readOutbound<ByteBuf>()?.let { it.toString(Charsets.ISO_8859_1).also { _ -> it.release() } } ?: break) }
+        val accepted = Regex("sec-websocket-extensions: (.*)\r\n", RegexOption.IGNORE_CASE).find(handshake)?.groupValues?.get(1)
+        assertTrue(accepted != null && accepted.startsWith("permessage-deflate"), handshake)
+
+        val extension = PerMessageDeflateClientExtensionHandshaker().handshakeExtension(WebSocketExtensionUtil.extractExtensions(accepted).single())!!
+        val client = EmbeddedChannel(WebSocket13FrameEncoder(true), extension.newExtensionEncoder())
+        client.writeOutbound(TextWebSocketFrame("hi"))
+        compressed.writeInbound(client.readOutbound<ByteBuf>())
+        compressed.runPendingTasks()
+
+        val frame = compressed.readOutbound<ByteBuf>()
+        assertTrue(frame.getByte(0).toInt() and 0x40 != 0, "RSV1 marks a compressed message")
+        val decoder = EmbeddedChannel(WebSocket13FrameDecoder(false, true, 1 shl 16), extension.newExtensionDecoder())
+        decoder.writeInbound(frame)
+        val reply = decoder.readInbound<TextWebSocketFrame>()
+        assertEquals("echo:hi", reply.text())
+        reply.release()
+        client.finishAndReleaseAll()
+        decoder.finishAndReleaseAll()
+        compressed.finishAndReleaseAll()
     }
 }

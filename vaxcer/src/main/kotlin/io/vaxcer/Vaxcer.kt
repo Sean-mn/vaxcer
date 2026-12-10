@@ -2,11 +2,12 @@ package io.vaxcer
 
 import io.vaxcer.core.ApplicationWorker
 import io.vaxcer.core.VaxcerModule
+import io.vaxcer.core.container.InjectionPoint
 import io.vaxcer.core.container.VaxelContainer
 import io.vaxcer.core.container.VaxelDefinition
-import io.vaxcer.core.container.InjectionPoint
 import io.vaxcer.core.env.Environment
 import io.vaxcer.core.env.EnvironmentLoader
+import io.vaxcer.core.health.HealthIndicator
 import io.vaxcer.core.sortedByOrder
 import io.vaxcer.netty.NettyHttpServer
 import io.vaxcer.runtime.BlockingDispatcher
@@ -14,7 +15,6 @@ import io.vaxcer.web.HttpExchangeObserver
 import io.vaxcer.web.WebHandler
 import io.vaxcer.web.annotation.ControllerAdvice
 import io.vaxcer.web.annotation.RestController
-import io.vaxcer.core.health.HealthIndicator
 import io.vaxcer.web.client.ClientInterceptor
 import io.vaxcer.web.client.HttpClient
 import io.vaxcer.web.client.HttpInterfaceClients
@@ -27,6 +27,7 @@ import io.vaxcer.web.filter.AccessLogFilter
 import io.vaxcer.web.filter.ForwardedHeadersFilter
 import io.vaxcer.web.filter.WebFilter
 import io.vaxcer.web.http.HttpMethod
+import io.vaxcer.web.http.MultipartConfig
 import io.vaxcer.web.json.JacksonJsonCodec
 import io.vaxcer.web.json.JsonCodec
 import io.vaxcer.web.json.defaultJsonMapper
@@ -46,11 +47,12 @@ import io.vaxcer.web.server.HttpServer
 import io.vaxcer.web.server.ServerConfig
 import io.vaxcer.web.server.Transport
 import io.vaxcer.web.validation.BodyValidator
+import org.slf4j.LoggerFactory
+import tools.jackson.databind.json.JsonMapper
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.reflect.KClass
 import kotlin.reflect.full.findAnnotation
 import kotlin.time.Duration
-import org.slf4j.LoggerFactory
-import tools.jackson.databind.json.JsonMapper
 
 /**
  * Scans the package of [T] for Vaxels, registers `@RestController` routes, and starts the server.
@@ -92,6 +94,7 @@ public fun vaxcer(block: VaxcerBuilder.() -> Unit): HttpServer {
         access = settings.routeAccess(builder.routeAccess),
         requestTimeout = settings.requestTimeout,
         notFound = settings.staticResources(),
+        multipart = settings.multipart,
     )
     return NettyHttpServer(settings.serverConfig(builder.installShutdownHook), webHandler)
 }
@@ -175,7 +178,9 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
         val health: HealthProperties = HealthProperties(),
     ) {
         val blockingThreads: Int = builder.blockingThreads ?: blocking.threads
-        val shutdownGracePeriod: Duration = builder.shutdownGracePeriod ?: server.shutdownGracePeriod
+        /** `vaxcer.server.shutdown = "immediate"` skips the grace period. A builder value wins over both settings. */
+        val shutdownGracePeriod: Duration = builder.shutdownGracePeriod
+            ?: if (server.shutdown == ShutdownMode.IMMEDIATE) Duration.ZERO else server.shutdownGracePeriod
         private val threshold: Duration? =
             if (builder.blockingDetection ?: blocking.detection) builder.blockedThreadThreshold ?: blocking.warnThreshold else null
         /** CORS, forwarded header, and access log filters enabled by configuration. */
@@ -185,9 +190,10 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
             if (server.accessLog.enabled) add(AccessLogFilter())
         }
         val requestTimeout: Duration? = server.requestTimeout.takeIf { it.isPositive() }
+        val multipart: MultipartConfig = server.multipart.toConfig()
 
         fun staticResources(): StaticResources? =
-            if (!static.enabled || static.locations.isEmpty()) null else StaticResources(static.locations, static.path, static.cacheControl)
+            if (!static.enabled || static.locations.isEmpty()) null else StaticResources(static.locations, static.path, static.cacheControl, precompressed = static.precompressed)
 
         fun routeAccess(access: RouteAccess?): RouteAccess? {
             check(access != null || environment.property<Boolean>("vaxcer.security.enabled") != true) {
@@ -207,11 +213,14 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
             maxStreamingContentLength = server.maxStreamingContentLength?.bytes ?: -1,
             idleTimeout = server.idleTimeout,
             requestReadTimeout = server.requestReadTimeout,
+            bodyReadTimeout = server.bodyReadTimeout,
             ssl = server.ssl.toConfig(),
             http2 = server.http2.enabled,
+            http2MaxConcurrentStreams = server.http2.maxConcurrentStreams,
             compression = server.compression.toConfig(),
             webSocketMaxFrameSize = server.websocket.maxFrameSize.intBytes,
             webSocketMaxMessageSize = server.websocket.maxMessageSize.intBytes,
+            webSocketCompression = server.websocket.compression,
         )
     }
 
@@ -233,6 +242,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
         BlockingDispatcher.configure(settings.blockingThreads)
 
         val container = VaxelContainer(settings.environment)
+        val stopping = AtomicBoolean(false)
         routeAccess?.let { container.registerInstance("builderRouteAccess", it) }
         registerFrameworkDefaults(container)
         container.scan(*scanPackages.toTypedArray())
@@ -259,7 +269,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
             routeBlocks.forEach { router.routes(it) }
             container.getAll<RouteContributor>().forEach { router.routes(it::register) }
             if (settings.health.enabled) {
-                val health = HealthEndpoint(container.getAll<HealthIndicator>(), settings.health.path, settings.health.timeout, codec)
+                val health = HealthEndpoint(container.getAll<HealthIndicator>(), settings.health.path, settings.health.timeout, codec, stopping)
                 val taken = health.paths.filter { (router.match(HttpMethod.GET, it) as? RouteMatch.Found)?.pathVariables?.isEmpty() == true }
                 check(taken.isEmpty()) {
                     "The built-in health endpoint conflicts with application routes: GET ${taken.joinToString()}. " +
@@ -278,6 +288,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
                 access = settings.routeAccess(routeAccess ?: container.getOrNull<RouteAccess>()),
                 requestTimeout = settings.requestTimeout,
                 notFound = settings.staticResources(),
+                multipart = settings.multipart,
             )
             // The application manages the shutdown order for workers, server, and container.
             workers = container.getAll<ApplicationWorker>().sortedByOrder()
@@ -288,7 +299,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
             throw e
         }
 
-        val app = VaxcerApplication(container, server, settings.shutdownGracePeriod)
+        val app = VaxcerApplication(container, server, settings.shutdownGracePeriod, stopping)
         app.startWorkers(workers)
         if (installShutdownHook) {
             try {

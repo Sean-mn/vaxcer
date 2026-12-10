@@ -13,6 +13,8 @@ public class VaxcerApplication internal constructor(
     public val container: VaxelContainer,
     public val server: HttpServer,
     private val gracePeriod: Duration,
+    /** Set when [stop] starts. The readiness endpoint then answers 503. */
+    private val stopping: AtomicBoolean,
 ) {
     private val stopped = AtomicBoolean(false)
     private val terminated = CountDownLatch(1)
@@ -37,6 +39,7 @@ public class VaxcerApplication internal constructor(
 
     public fun stop() {
         if (!stopped.compareAndSet(false, true)) return
+        stopping.set(true)
         val workers = startedWorkers.asReversed()
         try {
             workers.forEach { worker -> stopSafely(worker) { worker.beginShutdown() } }

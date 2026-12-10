@@ -13,6 +13,7 @@ import io.vaxcer.web.routing.routes
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -22,8 +23,9 @@ class HealthEndpointTest {
         override suspend fun check() = check()
     }
 
-    private fun call(indicators: List<HealthIndicator>, path: String): Pair<Int, String> = runBlocking {
-        val router = Router().routes(HealthEndpoint(indicators, "/health", 50.milliseconds, JacksonJsonCodec(defaultJsonMapper()))::register)
+    private fun call(indicators: List<HealthIndicator>, path: String, stopping: Boolean = false): Pair<Int, String> = runBlocking {
+        val endpoint = HealthEndpoint(indicators, "/health", 50.milliseconds, JacksonJsonCodec(defaultJsonMapper()), AtomicBoolean(stopping))
+        val router = Router().routes(endpoint::register)
         val request = object : HttpRequest {
             override val method = HttpMethod.GET
             override val path = path
@@ -64,5 +66,13 @@ class HealthEndpointTest {
     @Test
     fun `liveness runs no checks`() {
         assertEquals(200 to """{"status":"UP"}""", call(listOf(indicator("down") { Health.down() }), "/health/live"))
+    }
+
+    @Test
+    fun `reports OUT_OF_SERVICE on readiness while stopping and keeps liveness UP`() {
+        val up = listOf(indicator("db") { Health.up() })
+        assertEquals(503 to """{"status":"OUT_OF_SERVICE"}""", call(up, "/health/ready", stopping = true))
+        assertEquals(503, call(up, "/health", stopping = true).first)
+        assertEquals(200, call(up, "/health/live", stopping = true).first)
     }
 }
