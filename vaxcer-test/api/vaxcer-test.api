@@ -1,3 +1,9 @@
+public final class io/vaxcer/test/MultipartBody {
+	public final fun field (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun file (Ljava/lang/String;Ljava/lang/String;[BLjava/lang/String;)V
+	public static synthetic fun file$default (Lio/vaxcer/test/MultipartBody;Ljava/lang/String;Ljava/lang/String;[BLjava/lang/String;ILjava/lang/Object;)V
+}
+
 public final class io/vaxcer/test/TestApplication : java/lang/AutoCloseable {
 	public fun close ()V
 	public final fun getApplication ()Lio/vaxcer/VaxcerApplication;
@@ -29,13 +35,19 @@ public final class io/vaxcer/test/TestClient {
 	public static synthetic fun put$default (Lio/vaxcer/test/TestClient;Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/vaxcer/test/TestResponse;
 	public final fun request (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;)Lio/vaxcer/test/TestResponse;
 	public static synthetic fun request$default (Lio/vaxcer/test/TestClient;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/vaxcer/test/TestResponse;
+	public final fun webSocket (Ljava/lang/String;Ljava/util/Map;Ljava/time/Duration;)Lio/vaxcer/test/TestWebSocket;
+	public static synthetic fun webSocket$default (Lio/vaxcer/test/TestClient;Ljava/lang/String;Ljava/util/Map;Ljava/time/Duration;ILjava/lang/Object;)Lio/vaxcer/test/TestWebSocket;
 }
 
 public final class io/vaxcer/test/TestRequest {
 	public final fun bearer (Ljava/lang/String;)V
+	public final fun body ([BLjava/lang/String;)V
+	public final fun cookie (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun form ([Lkotlin/Pair;)V
 	public final fun getRawBody ()Ljava/lang/String;
 	public final fun getTimeout ()Ljava/time/Duration;
 	public final fun header (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun multipart (Lkotlin/jvm/functions/Function1;)V
 	public final fun query (Ljava/lang/String;Ljava/lang/Object;)V
 	public final fun setRawBody (Ljava/lang/String;)V
 	public final fun setTimeout (Ljava/time/Duration;)V
@@ -43,15 +55,27 @@ public final class io/vaxcer/test/TestRequest {
 
 public final class io/vaxcer/test/TestResponse {
 	public final fun expectBody (Ljava/lang/Object;)Lio/vaxcer/test/TestResponse;
+	public final fun expectCookie (Ljava/lang/String;Ljava/lang/String;)Lio/vaxcer/test/TestResponse;
 	public final fun expectHeader (Ljava/lang/String;Ljava/lang/String;)Lio/vaxcer/test/TestResponse;
 	public final fun expectJson (Ljava/lang/String;Ljava/lang/Object;)Lio/vaxcer/test/TestResponse;
 	public final fun expectStatus (I)Lio/vaxcer/test/TestResponse;
 	public final fun getBody ()Ljava/lang/String;
+	public final fun getBytes ()[B
+	public final fun getCookies ()Ljava/util/Map;
 	public final fun getJson ()Ltools/jackson/databind/JsonNode;
 	public final fun getMapper ()Ltools/jackson/databind/json/JsonMapper;
 	public final fun getStatus ()I
 	public final fun header (Ljava/lang/String;)Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/vaxcer/test/TestWebSocket : java/lang/AutoCloseable {
+	public final fun awaitClose ()I
+	public fun close ()V
+	public final fun receiveBinary ()[B
+	public final fun receiveText ()Ljava/lang/String;
+	public final fun send (Ljava/lang/String;)V
+	public final fun send ([B)V
 }
 
 public final class io/vaxcer/test/VaxcerExtension : org/junit/jupiter/api/extension/BeforeAllCallback, org/junit/jupiter/api/extension/ParameterResolver {

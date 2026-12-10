@@ -3,6 +3,7 @@ package io.vaxcer.test
 import org.opentest4j.AssertionFailedError
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
+import java.io.ByteArrayOutputStream
 import java.net.URI
 import java.net.URLEncoder
 import java.net.http.HttpClient
@@ -10,6 +11,9 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.nio.charset.StandardCharsets
 import java.time.Duration
+import java.util.UUID
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.TimeUnit
 import kotlin.reflect.javaType
 import kotlin.reflect.typeOf
 
@@ -21,6 +25,7 @@ import kotlin.reflect.typeOf
  *     .expectStatus(201)
  *     .expectJson("/name", "kim")
  * val user = client.get("/users/1").expectStatus(200).body<User>()
+ * client.post("/upload") { multipart { field("title", "a"); file("file", "a.txt", "hello".toByteArray()) } }
  * ```
  */
 public class TestClient(
@@ -54,18 +59,43 @@ public class TestClient(
         val uri = URI.create(baseUrl + path + request.queryString())
         val builder = HttpRequest.newBuilder(uri).timeout(request.timeout)
         request.headers.forEach { (name, value) -> builder.header(name, value) }
-        val publisher = request.rawBody?.let { HttpRequest.BodyPublishers.ofString(it) } ?: HttpRequest.BodyPublishers.noBody()
-        builder.method(method, publisher)
-        val response = http.send(builder.build(), HttpResponse.BodyHandlers.ofString())
-        return TestResponse("$method $path", response.statusCode(), response.headers().map(), response.body() ?: "", mapper)
+        builder.method(method, request.bodyBytes()?.let(HttpRequest.BodyPublishers::ofByteArray) ?: HttpRequest.BodyPublishers.noBody())
+        val response = http.send(builder.build(), HttpResponse.BodyHandlers.ofByteArray())
+        return TestResponse("$method $path", response.statusCode(), response.headers().map(), response.body() ?: ByteArray(0), mapper)
+    }
+
+    /**
+     * Opens a WebSocket connection to [path] and waits for the handshake. Close it with `use` or [TestWebSocket.close].
+     *
+     * ```
+     * client.webSocket("/echo").use { socket ->
+     *     socket.send("hi")
+     *     assertEquals("hi", socket.receiveText())
+     * }
+     * ```
+     */
+    public fun webSocket(path: String, headers: Map<String, String> = emptyMap(), timeout: Duration = Duration.ofSeconds(5)): TestWebSocket {
+        val uri = URI.create(baseUrl.replaceFirst("http", "ws") + path)
+        val listener = TestWebSocket.Listener()
+        val builder = http.newWebSocketBuilder().connectTimeout(timeout)
+        headers.forEach { (name, value) -> builder.header(name, value) }
+        val socket = try {
+            builder.buildAsync(uri, listener).get(timeout.toMillis(), TimeUnit.MILLISECONDS)
+        } catch (e: ExecutionException) {
+            throw AssertionFailedError("WebSocket handshake to $path failed: ${e.cause?.message}", e.cause)
+        }
+        return TestWebSocket(socket, listener, timeout)
     }
 }
 
 public class TestRequest internal constructor() {
     internal val headers = ArrayList<Pair<String, String>>()
     private val query = ArrayList<Pair<String, String>>()
+    /** Sends this string as the body. Set `Content-Type` with [header]. */
     public var rawBody: String? = null
     public var timeout: Duration = Duration.ofSeconds(30)
+    private var bytes: ByteArray? = null
+    private val cookies = LinkedHashMap<String, String>()
 
     public fun header(name: String, value: String) {
         headers.removeAll { it.first.equals(name, ignoreCase = true) }
@@ -78,20 +108,84 @@ public class TestRequest internal constructor() {
 
     public fun bearer(token: String): Unit = header("Authorization", "Bearer $token")
 
+    /** Adds a cookie to the `Cookie` header. */
+    public fun cookie(name: String, value: String) {
+        cookies[name] = value
+        header("Cookie", cookies.entries.joinToString("; ") { (k, v) -> "$k=$v" })
+    }
+
+    /** Sends [body] verbatim with [contentType]. */
+    public fun body(body: ByteArray, contentType: String) {
+        bytes = body
+        rawBody = null
+        header("Content-Type", contentType)
+    }
+
+    /** Sends an `application/x-www-form-urlencoded` body. */
+    public fun form(vararg fields: Pair<String, String>) {
+        val encoded = fields.joinToString("&") { (k, v) -> URLEncoder.encode(k, StandardCharsets.UTF_8) + "=" + URLEncoder.encode(v, StandardCharsets.UTF_8) }
+        body(encoded.toByteArray(StandardCharsets.UTF_8), "application/x-www-form-urlencoded")
+    }
+
+    /** Sends a `multipart/form-data` body built by [configure]. */
+    public fun multipart(configure: MultipartBody.() -> Unit) {
+        val multipart = MultipartBody().apply(configure)
+        body(multipart.encode(), "multipart/form-data; boundary=${multipart.boundary}")
+    }
+
+    internal fun bodyBytes(): ByteArray? = bytes ?: rawBody?.toByteArray(StandardCharsets.UTF_8)
+
     internal fun queryString(): String =
         if (query.isEmpty()) "" else query.joinToString("&", prefix = "?") { (k, v) -> encode(k) + "=" + encode(v) }
 
     private fun encode(value: String) = URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20")
 }
 
+/** Builds a `multipart/form-data` body for [TestRequest.multipart]. */
+public class MultipartBody internal constructor(internal val boundary: String = "vaxcer-" + UUID.randomUUID()) {
+    private val parts = ArrayList<Pair<String, ByteArray>>()
+
+    public fun field(name: String, value: String) {
+        parts += "Content-Disposition: form-data; name=\"${quote(name)}\"\r\n" to value.toByteArray(StandardCharsets.UTF_8)
+    }
+
+    public fun file(name: String, filename: String, content: ByteArray, contentType: String = "application/octet-stream") {
+        val headers = "Content-Disposition: form-data; name=\"${quote(name)}\"; filename=\"${quote(filename)}\"\r\nContent-Type: $contentType\r\n"
+        parts += headers to content
+    }
+
+    internal fun encode(): ByteArray {
+        val out = ByteArrayOutputStream()
+        for ((headers, content) in parts) {
+            out.writeBytes("--$boundary\r\n$headers\r\n".toByteArray(StandardCharsets.UTF_8))
+            out.writeBytes(content)
+            out.writeBytes("\r\n".toByteArray())
+        }
+        out.writeBytes("--$boundary--\r\n".toByteArray())
+        return out.toByteArray()
+    }
+
+    private fun quote(value: String) = value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\r", "").replace("\n", "")
+}
+
 public class TestResponse internal constructor(
     private val request: String,
     public val status: Int,
     private val headers: Map<String, List<String>>,
-    /** The response body as a string. */
-    public val body: String,
+    /** The raw response body. */
+    public val bytes: ByteArray,
     @PublishedApi internal val mapper: JsonMapper,
 ) {
+    /** The response body as a UTF-8 string. */
+    public val body: String by lazy { String(bytes, StandardCharsets.UTF_8) }
+
+    /** Cookies set by `Set-Cookie` headers, by name. Attributes such as `Path` are not included. */
+    public val cookies: Map<String, String> by lazy {
+        headers.entries.filter { it.key.equals("Set-Cookie", ignoreCase = true) }.flatMap { it.value }
+            .mapNotNull { header -> header.substringBefore(';').split('=', limit = 2).takeIf { it.size == 2 }?.let { it[0].trim() to it[1].trim() } }
+            .toMap()
+    }
+
     /** The response body as JSON. */
     public val json: JsonNode by lazy {
         try {
@@ -102,6 +196,11 @@ public class TestResponse internal constructor(
     }
 
     public fun header(name: String): String? = headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value?.firstOrNull()
+
+    public fun expectCookie(name: String, expected: String): TestResponse = apply {
+        val actual = cookies[name]
+        if (actual != expected) throw AssertionFailedError("Unexpected value for cookie '$name' on $request", expected, actual)
+    }
 
     public inline fun <reified T> body(): T {
         @OptIn(ExperimentalStdlibApi::class)
