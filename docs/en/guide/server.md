@@ -15,7 +15,7 @@ On HTTP/1.1, the server limits idle time and the time it takes to read a request
 | `idle-timeout` | `60s` | Closes a connection that has no request in progress and no traffic. A running handler or response stream keeps the connection open. |
 | `request-read-timeout` | `30s` | On HTTP/1.1, the headers and any buffered body must arrive within this time after the first byte. This timer does not apply to HTTP/2 streams. |
 | `request-timeout` | `0s` (off) | Cancels a handler that does not produce a response within this time and returns 503. |
-| `body-read-timeout` | `30s` | Fails a streaming request body with 408 and closes the connection when no data arrives for this long. |
+| `body-read-timeout` | `30s` | If no body data arrives for this long, the streaming body reader throws an exception with status 408. The server closes the HTTP/1.1 connection or the affected HTTP/2 stream. |
 
 ```toml
 [vaxcer.server]
@@ -86,7 +86,7 @@ min-response-size = "1KB"
 
 When a client sends gzip or deflate in `Accept-Encoding`, the server compresses the response. By default it compresses HTML, CSS, JavaScript, JSON, NDJSON, XML, SVG, and plain text. To change the list, set `mime-types`. An entry can name an exact type, such as `text/plain`, or a whole type, such as `text/*`.
 
-`text/event-stream` is not in the default list because compression can delay events. The server does not compress a response whose handler already set `Content-Encoding`, or a partial response with `Content-Range`. A compressed response gets a weak `ETag` (`W/"..."`), because its bytes differ from the uncompressed body.
+`text/event-stream` is not in the default list because compression can delay events. The server does not compress a response whose handler already set `Content-Encoding`, or a partial response with `Content-Range`. If the response has a strong `ETag`, compression changes it to a weak one (`W/"..."`).
 
 ## Behind a reverse proxy
 
@@ -145,7 +145,7 @@ With `graceful`, the server stops in this order:
 
 With `immediate`, the server skips steps 3 and 4 and closes open connections at once. A `shutdownGracePeriod` set in code takes precedence over both settings.
 
-Kubernetes removes a pod from the service endpoints and sends `SIGTERM` at the same time. Wait a few seconds in `preStop` so that requests that arrive before the endpoints update are not refused. Set `terminationGracePeriodSeconds` longer than the `preStop` wait plus `shutdown-grace-period`.
+During Pod termination, Kubernetes updates the Service endpoints while the kubelet shuts down the container. If you configure a `preStop` hook, it runs before `SIGTERM` and uses part of the termination grace period. The example allows 5 seconds for endpoint updates and 30 seconds for vaxcer to finish requests, within a 45-second grace period. [Kubernetes Pod termination](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/#pod-termination-flow)
 
 ```yaml
 spec:

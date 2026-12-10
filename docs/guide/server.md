@@ -15,7 +15,7 @@ HTTP/1.1에서는 기본으로 유휴 연결과 요청을 읽는 시간에 제�
 | `idle-timeout` | `60s` | 처리 중인 요청이 없고 송수신도 없는 연결을 닫습니다. 실행 중인 핸들러나 응답 스트림이 있으면 닫지 않습니다. |
 | `request-read-timeout` | `30s` | HTTP/1.1에서 첫 바이트를 받은 뒤 이 시간 안에 헤더와 버퍼링하는 본문이 도착해야 합니다. HTTP/2 스트림에는 이 타이머가 적용되지 않습니다. |
 | `request-timeout` | `0s` (끔) | 핸들러가 이 시간 안에 응답을 만들지 못하면 핸들러를 취소하고 503으로 응답합니다. |
-| `body-read-timeout` | `30s` | 스트리밍 요청 본문에서 이 시간 동안 데이터가 오지 않으면 408로 실패시키고 연결을 닫습니다. |
+| `body-read-timeout` | `30s` | 이 시간 동안 다음 본문 데이터가 오지 않으면 본문을 읽는 코드에서 408 예외가 발생합니다. 서버는 HTTP/1.1 연결 또는 해당 HTTP/2 스트림을 닫습니다. |
 
 ```toml
 [vaxcer.server]
@@ -86,7 +86,7 @@ min-response-size = "1KB"
 
 클라이언트가 `Accept-Encoding`에 gzip이나 deflate를 보내면 응답을 압축합니다. 기본으로 HTML, CSS, JavaScript, JSON, NDJSON, XML, SVG, 일반 텍스트를 압축합니다. 목록을 바꾸려면 `mime-types`를 지정하세요. `text/plain`처럼 정확한 타입이나 `text/*`처럼 타입 전체를 쓸 수 있습니다.
 
-`text/event-stream`은 기본 목록에 없습니다. 압축하면 이벤트 전달이 늦어질 수 있기 때문입니다. 핸들러가 `Content-Encoding`을 이미 지정한 응답과 `Content-Range`가 있는 부분 응답은 압축하지 않습니다. 압축한 응답의 `ETag`는 약한 검증자(`W/"..."`)로 바꿉니다. 압축 전과 바이트가 다르기 때문입니다.
+`text/event-stream`은 기본 목록에 없습니다. 압축하면 이벤트 전달이 늦어질 수 있기 때문입니다. 핸들러가 `Content-Encoding`을 이미 지정한 응답과 `Content-Range`가 있는 부분 응답은 압축하지 않습니다. 응답에 강한 `ETag`가 있으면 압축할 때 약한 태그(`W/"..."`)로 바꿉니다.
 
 ## 리버스 프록시 뒤에서 실행하기
 
@@ -129,8 +129,8 @@ enabled = true
 
 ```toml
 [vaxcer.server]
-shutdown = "graceful"          # 기본값. "immediate"이면 기다리지 않고 닫습니다
-shutdown-grace-period = "30s"  # 기본 10s
+shutdown = "graceful"          # Default. "immediate" closes without waiting
+shutdown-grace-period = "30s"  # Default 10s
 ```
 
 `graceful`이면 다음 순서로 멈춥니다.
@@ -145,7 +145,7 @@ shutdown-grace-period = "30s"  # 기본 10s
 
 `immediate`이면 3, 4단계를 건너뛰고 열린 연결을 바로 닫습니다. 코드에서 `shutdownGracePeriod`를 지정하면 두 설정보다 우선합니다.
 
-Kubernetes는 파드를 서비스 엔드포인트에서 빼는 작업과 `SIGTERM` 전송을 동시에 진행합니다. 엔드포인트가 갱신되기 전에 도착한 요청이 거절되지 않도록 `preStop`에서 몇 초 기다리세요. `terminationGracePeriodSeconds`는 `preStop` 대기 시간과 `shutdown-grace-period`를 더한 값보다 길게 지정하세요.
+파드를 종료하면 Kubernetes가 서비스 엔드포인트를 갱신하는 동안 kubelet은 컨테이너 종료를 진행합니다. `preStop` 훅을 설정하면 `SIGTERM` 전에 실행되며, 훅 실행 시간도 전체 종료 유예 시간에 포함됩니다. 예제는 45초 중 5초를 엔드포인트 갱신에, 30초를 vaxcer의 요청 처리에 할당합니다. [Kubernetes 파드 종료 절차](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/#pod-termination-flow)
 
 ```yaml
 spec:

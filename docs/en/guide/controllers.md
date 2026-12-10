@@ -191,7 +191,15 @@ location = "/var/tmp/uploads" # Defaults to java.io.tmpdir
 - Text fields and small files share 10MB of memory per request. Text fields over that return 413. Files move to temporary files.
 - Temporary files are deleted when the handler returns. Call `transferTo` in the handler to keep a file. A response stream must not read a temporary file later.
 
-In a lambda route, call `request.form()` for the same result. Within one request, later calls reuse the first parse. A lambda route buffers the body by default, so `vaxcer.server.max-content-length` also applies. To accept large files, register the route as `post("/upload", streamingBody = true) { it.form() }`.
+In a lambda route, call `request.form()` for the same result. Within one request, later calls reuse the first parse. A lambda route buffers the body by default, so `vaxcer.server.max-content-length` also applies. Enable streaming to accept larger uploads. This route returns the size of the `file` field in bytes.
+
+```kotlin
+post("/upload/size", streamingBody = true) { request ->
+    val file = request.form().file("file")
+        ?: return@post HttpResponse.text("Missing file", HttpStatus.BAD_REQUEST)
+    HttpResponse.ok(file.size.toString())
+}
+```
 
 ## Custom parameters
 

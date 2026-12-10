@@ -55,6 +55,7 @@ client.post("/events") {
     rawBody = "{\"name\":\"a\"}\n{\"name\":\"b\"}"
 }.expectStatus(200)
 ```
+
 ## Forms, files, and cookies
 
 `form` builds an `application/x-www-form-urlencoded` body, and `multipart` builds a `multipart/form-data` body. `cookie` adds a value to the `Cookie` header.
@@ -77,12 +78,12 @@ Without a `contentType`, `file` uses `application/octet-stream`. `cookies` holds
 
 ## WebSocket
 
-`webSocket(path)` waits for the handshake and returns a `TestWebSocket`. Close it with `use`.
+`webSocket(path)` waits for the handshake and returns a `TestWebSocket`. The following check uses the [echo route](./websocket), which sends back the text it receives. `use` closes the connection after the check.
 
 ```kotlin
 client.webSocket("/echo").use { socket ->
     socket.send("hi")
-    assertEquals("echo:hi", socket.receiveText())
+    assertEquals("hi", socket.receiveText())
 }
 ```
 
@@ -90,11 +91,10 @@ client.webSocket("/echo").use { socket ->
 |---|---|
 | `send(text)`, `send(bytes)` | Sends a text or binary message |
 | `receiveText()`, `receiveBinary()` | Waits for the next message. Joins fragments into one message. Fails if the message has the other type |
-| `awaitClose()` | Waits until the server closes the connection and returns the close code |
+| `awaitClose()` | Expects the next event to be a close frame and returns its code. Fails if a message arrives first |
 | `close()` | Closes with `1000` and waits for the server's close frame |
 
 Set handshake headers and the wait time (default 5 seconds) with `webSocket(path, headers, timeout)`. If no message arrives in time, the call fails with `AssertionFailedError`.
-
 
 ## Replace a Vaxel
 

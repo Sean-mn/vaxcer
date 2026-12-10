@@ -35,12 +35,12 @@ ui = true
 
 ## 설명과 예시 추가
 
-`io.vaxcer.openapi` 패키지의 어노테이션으로 생성된 문서에 내용을 더합니다.
+컨트롤러에 `io.vaxcer.openapi`의 어노테이션을 붙여 문서를 보완할 수 있습니다. 예제에서는 앱의 `OrderService`가 `get(id)`와 `save(order)`를 제공한다고 가정합니다.
 
 ```kotlin
-@Schema(description = "주문")
+@Schema(description = "An order")
 data class Order(
-    @param:Schema(description = "주문 번호", example = "A-1001") val id: String,
+    @param:Schema(description = "Order number", example = "A-1001") val id: String,
     @param:Schema(example = "3") val quantity: Int,
 )
 
@@ -48,15 +48,15 @@ data class Problem(val message: String)
 
 @RestController
 @RequestMapping("/orders")
-class OrderController {
+class OrderController(private val orders: OrderService) {
     @GetMapping("/{id}")
-    @ApiOperation(summary = "주문 조회", description = "취소된 주문도 반환합니다.", tags = ["orders"])
-    @ApiResponse(status = 404, description = "주문이 없음", type = Problem::class)
-    fun get(@PathVariable @Schema(description = "주문 번호", example = "A-1001") id: String): Order = orders.get(id)
+    @ApiOperation(summary = "Get an order", description = "Returns cancelled orders too.", tags = ["orders"])
+    @ApiResponse(status = 404, description = "No such order", type = Problem::class)
+    fun get(@PathVariable @Schema(description = "Order number", example = "A-1001") id: String): Order = orders.get(id)
 
-    @Deprecated("PUT /orders/{id}를 쓰세요")
+    @Deprecated("Use PUT /orders/{id}")
     @PostMapping("/{id}")
-    fun update(@PathVariable id: String, @RequestBody order: Order): Order = orders.save(order)
+    fun update(@PathVariable id: String, @RequestBody order: Order): Order = orders.save(order.copy(id = id))
 }
 ```
 
@@ -64,10 +64,10 @@ class OrderController {
 |---|---|---|
 | `@ApiOperation` | 컨트롤러 함수 | `summary`, `description`. `tags`를 지정하면 기본 태그(컨트롤러 이름)를 대신합니다. |
 | `@ApiResponse` | 컨트롤러 함수 | 응답 하나. 상태마다 반복해서 붙입니다. `type`은 JSON 본문 타입이고, 기본값 `Unit::class`는 본문 없는 응답입니다. 함수 자체의 상태 코드를 지정하면 반환 타입으로 만든 응답을 대신합니다. |
-| `@Schema` | 클래스, 프로퍼티, 생성자 파라미터, 핸들러 파라미터 | `description`과 `example`. 스키마 프로퍼티에는 `examples`, 파라미터에는 `example`로 들어갑니다. |
+| `@Schema` | 클래스, 프로퍼티, 필드, 생성자 파라미터, 핸들러 파라미터 | 클래스에는 `description`이 들어갑니다. 프로퍼티 예시는 `examples`, 경로·쿼리·헤더·쿠키 파라미터 예시는 `example`에 들어갑니다. |
 | `@Deprecated` | 컨트롤러 함수 | `deprecated: true` |
 
-`example`은 문자열로 적습니다. 스키마 타입이 정수, 숫자, 불리언이면 그 타입으로 바꾸고, 바꿀 수 없으면 문자열로 둡니다. 데이터 클래스 프로퍼티에는 Jackson 어노테이션처럼 `@param:Schema`나 `@get:Schema`로 대상을 지정하세요.
+`example`은 문자열로 적습니다. 스키마 타입이 정수, 숫자, 불리언이면 그 타입으로 바꾸고, 바꿀 수 없으면 문자열로 둡니다. 주 생성자에 선언한 프로퍼티에는 `@param:Schema`, `@property:Schema`, `@field:Schema` 중 하나를 쓰세요.
 
 ## 보안 스킴
 
@@ -81,7 +81,7 @@ class OrderController {
 
 ```toml
 [vaxcer.openapi]
-bearer-auth = true    # false이면 보안 모듈을 켜도 스킴을 넣지 않습니다
+bearer-auth = true    # false leaves the scheme out even with the security module enabled
 ```
 
 ## 제한 사항

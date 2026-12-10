@@ -55,6 +55,7 @@ client.post("/events") {
     rawBody = "{\"name\":\"a\"}\n{\"name\":\"b\"}"
 }.expectStatus(200)
 ```
+
 ## 폼, 파일, 쿠키
 
 `form`은 `application/x-www-form-urlencoded` 본문을, `multipart`는 `multipart/form-data` 본문을 만듭니다. `cookie`는 `Cookie` 헤더에 값을 더합니다.
@@ -77,12 +78,12 @@ client.post("/avatars") {
 
 ## WebSocket
 
-`webSocket(path)`은 핸드셰이크가 끝날 때까지 기다린 뒤 `TestWebSocket`을 반환합니다. `use`로 닫으세요.
+`webSocket(path)`은 핸드셰이크가 끝날 때까지 기다린 뒤 `TestWebSocket`을 반환합니다. 다음 예제는 받은 텍스트를 그대로 돌려주는 [에코 라우트](./websocket)를 검사합니다. `use`는 검사가 끝나면 연결을 닫습니다.
 
 ```kotlin
 client.webSocket("/echo").use { socket ->
     socket.send("hi")
-    assertEquals("echo:hi", socket.receiveText())
+    assertEquals("hi", socket.receiveText())
 }
 ```
 
@@ -90,11 +91,10 @@ client.webSocket("/echo").use { socket ->
 |---|---|
 | `send(text)`, `send(bytes)` | 텍스트 또는 바이너리 메시지 전송 |
 | `receiveText()`, `receiveBinary()` | 다음 메시지를 기다림. 조각난 메시지는 합쳐서 반환. 다른 종류의 메시지가 오면 실패 |
-| `awaitClose()` | 서버가 연결을 닫을 때까지 기다리고 닫기 코드를 반환 |
+| `awaitClose()` | 다음 이벤트가 닫기 프레임이면 코드를 반환. 메시지가 먼저 오면 검사 실패 |
 | `close()` | `1000`으로 닫고 서버의 닫기 프레임을 기다림 |
 
 `webSocket(path, headers, timeout)`으로 핸드셰이크 헤더와 대기 시간(기본 5초)을 지정합니다. 이 시간 안에 메시지가 오지 않으면 `AssertionFailedError`로 실패합니다.
-
 
 ## Vaxel 교체
 

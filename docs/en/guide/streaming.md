@@ -29,10 +29,10 @@ Create an event with `ServerSentEvent(data, event, id, retry, comment)`. The ser
 
 - If the client reads slowly enough to fill the write buffer, the server pauses `Flow` collection.
 - If the client disconnects, the server cancels collection.
-- The server sends the status line and headers before it collects the `Flow`. If collection throws an exception, the server closes the connection because it has already sent the status code. To report a lookup or validation failure as an HTTP error, finish that work before returning the `Flow`.
+- The server sends the status code and headers before it collects the `Flow`. If collection throws an exception, the server closes the HTTP/1.1 connection or the affected HTTP/2 stream. To report a lookup or validation failure as an HTTP error, finish that work before returning the `Flow`.
 - Return `ResponseEntity<Flow<T>>` to set the status and headers.
 
-Use `HttpResponse.stream(chunks, contentType)` to send byte chunks directly.
+Use `HttpResponse.stream(chunks, contentType)` to send byte chunks directly. If you set `Content-Length`, the stream must produce exactly that many bytes. A mismatch aborts the transfer.
 
 ## Request body
 

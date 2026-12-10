@@ -35,7 +35,7 @@ A controller function gets the `operationId` `Controller.function` and a tag wit
 
 ## Descriptions and examples
 
-Add to the generated document with the annotations in the `io.vaxcer.openapi` package.
+Use annotations from `io.vaxcer.openapi` to document a controller. This example assumes the application provides an `OrderService` with `get(id)` and `save(order)` methods.
 
 ```kotlin
 @Schema(description = "An order")
@@ -48,7 +48,7 @@ data class Problem(val message: String)
 
 @RestController
 @RequestMapping("/orders")
-class OrderController {
+class OrderController(private val orders: OrderService) {
     @GetMapping("/{id}")
     @ApiOperation(summary = "Get an order", description = "Returns cancelled orders too.", tags = ["orders"])
     @ApiResponse(status = 404, description = "No such order", type = Problem::class)
@@ -56,7 +56,7 @@ class OrderController {
 
     @Deprecated("Use PUT /orders/{id}")
     @PostMapping("/{id}")
-    fun update(@PathVariable id: String, @RequestBody order: Order): Order = orders.save(order)
+    fun update(@PathVariable id: String, @RequestBody order: Order): Order = orders.save(order.copy(id = id))
 }
 ```
 
@@ -64,10 +64,10 @@ class OrderController {
 |---|---|---|
 | `@ApiOperation` | Controller function | `summary` and `description`. `tags` replace the default tag, the controller name. |
 | `@ApiResponse` | Controller function | One response. Repeat it for each status. `type` is the JSON body type, and the default `Unit::class` means no body. A response for the function's own status replaces the one built from the return type. |
-| `@Schema` | Class, property, constructor parameter, handler parameter | `description` and `example`. A schema property gets `examples`, and a parameter gets `example`. |
+| `@Schema` | Class, property, field, constructor parameter, handler parameter | A class contributes its `description`. Property examples appear in `examples`. Path, query, header, and cookie parameter examples appear in `example`. |
 | `@Deprecated` | Controller function | `deprecated: true` |
 
-Write `example` as a string. If the schema type is integer, number, or boolean, the value is converted to that type. If it cannot be converted, it stays a string. On a data class property, set the use-site target as you do for Jackson annotations: `@param:Schema` or `@get:Schema`.
+Write `example` as a string. If the schema type is integer, number, or boolean, the value is converted to that type. If it cannot be converted, it stays a string. For a primary constructor property, use `@param:Schema`, `@property:Schema`, or `@field:Schema`.
 
 ## Security schemes
 

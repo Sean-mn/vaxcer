@@ -28,7 +28,7 @@ precompressed = true
 - Registered routes take precedence. Only a GET or HEAD request that matches no route looks for a static file. If no file matches either, the response is 404.
 - A request for a directory path, such as `/` or `/docs/`, serves the `index.html` in that directory.
 - The file extension sets `Content-Type`. An unknown extension gets `application/octet-stream`.
-- If the source provides a modification time, the server sends `Last-Modified` and an `ETag` built from the size and modification time.
+- The server sends `Last-Modified` when the source provides a modification time. When both size and modification time are known, it uses them to generate an `ETag`.
 - A request whose `If-None-Match` matches the `ETag` gets 304. When `If-None-Match` is present, the server ignores `If-Modified-Since`. Without it, the server returns 304 when the modification time is at or before `If-Modified-Since`.
 - The server streams files larger than 1 MiB (1,048,576 bytes) and files of unknown size.
 
@@ -44,7 +44,7 @@ For a file of known size, the server sends `Accept-Ranges: bytes` and handles th
 | A start at or past the file size | 416 with `Content-Range: bytes */<size>` |
 | Several ranges or a malformed value | 200 with the whole file |
 
-With `If-Range`, the range applies only if the value equals the current `ETag` or `Last-Modified`. Otherwise the file has changed, and the server sends 200 with the whole file.
+With `If-Range`, the range applies only if the value equals the current `ETag` or `Last-Modified`. Use a strong `ETag` for this check. A weak tag or a value that does not match yields 200 with the whole file.
 
 ## Precompressed files
 

@@ -181,17 +181,25 @@ suspend fun upload(
 
 ```toml
 [vaxcer.server.multipart]
-max-file-size = "100MB"       # 파일 하나의 최대 크기. 기본 10MB
-max-request-size = "200MB"    # 폼 본문 전체의 최대 크기. 기본 10MB
-file-size-threshold = "256KB" # 이 크기를 넘는 파일은 임시 파일에 씀
-location = "/var/tmp/uploads" # 없으면 java.io.tmpdir
+max-file-size = "100MB"       # Largest file. Default 10MB
+max-request-size = "200MB"    # Largest form body. Default 10MB
+file-size-threshold = "256KB" # Larger files go to a temporary file
+location = "/var/tmp/uploads" # Defaults to java.io.tmpdir
 ```
 
 - 한도를 넘으면 413으로 응답합니다. `Content-Length`가 한도를 넘으면 본문을 읽기 전에 응답합니다.
 - 텍스트 필드와 작은 파일은 요청 하나당 모두 합쳐 10MB까지 메모리에 둡니다. 텍스트 필드가 이 값을 넘으면 413으로 응답하고, 파일은 임시 파일로 옮깁니다.
 - 임시 파일은 핸들러가 반환하면 삭제됩니다. 파일을 남기려면 핸들러 안에서 `transferTo`를 호출하세요. 응답 스트림에서 임시 파일을 나중에 읽으면 안 됩니다.
 
-람다 라우트에서는 `request.form()`으로 같은 결과를 얻습니다. 한 요청 안에서는 처음 파싱한 결과를 재사용합니다. 람다 라우트는 기본적으로 본문을 버퍼링하므로 `vaxcer.server.max-content-length`도 적용됩니다. 큰 파일을 받으려면 `post("/upload", streamingBody = true) { it.form() }`처럼 등록하세요.
+람다 라우트에서는 `request.form()`으로 같은 결과를 얻습니다. 한 요청 안에서는 처음 파싱한 결과를 재사용합니다. 람다 라우트는 기본적으로 본문을 버퍼링하므로 `vaxcer.server.max-content-length`도 적용됩니다. 큰 파일을 받으려면 스트리밍을 켜세요. 다음 라우트는 `file` 필드로 받은 파일의 크기를 바이트 단위로 반환합니다.
+
+```kotlin
+post("/upload/size", streamingBody = true) { request ->
+    val file = request.form().file("file")
+        ?: return@post HttpResponse.text("Missing file", HttpStatus.BAD_REQUEST)
+    HttpResponse.ok(file.size.toString())
+}
+```
 
 ## 사용자 정의 파라미터
 

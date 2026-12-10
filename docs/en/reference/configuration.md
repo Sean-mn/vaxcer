@@ -21,7 +21,7 @@ In vaxcer 1.3.0, all framework configuration keys start with `vaxcer.`.
 | `vaxcer.server.idle-timeout` | `60s` | Closes a connection with no request in progress and no traffic. `0s` turns it off |
 | `vaxcer.server.request-read-timeout` | `30s` | On HTTP/1.1, time from the first byte until the request headers and any buffered body arrive. `0s` turns it off |
 | `vaxcer.server.request-timeout` | `0s` | Time limit for filters and the handler to return a response. Exceeding it returns 503. `0s` turns it off |
-| `vaxcer.server.body-read-timeout` | `30s` | Fails a streaming request body with 408 and closes the connection when no data arrives for this long. Time paused for backpressure does not count. `0s` turns it off |
+| `vaxcer.server.body-read-timeout` | `30s` | If no data arrives for this long, the streaming body reader throws an exception with status 408. The server closes the HTTP/1.1 connection or the affected HTTP/2 stream. Time paused for backpressure does not count. `0s` turns it off |
 | `vaxcer.server.ssl.enabled` | `false` | Enable HTTPS |
 | `vaxcer.server.ssl.certificate-chain` | None | Path to the PEM certificate chain |
 | `vaxcer.server.ssl.private-key` | None | Path to the PKCS#8 PEM private key |
