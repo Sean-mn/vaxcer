@@ -43,7 +43,7 @@ In vaxcer 1.3.0, all framework configuration keys start with `vaxcer.`.
 | `vaxcer.server.websocket.compression` | `false` | Accept the permessage-deflate extension (RFC 7692) when the client offers it |
 | `vaxcer.server.multipart.max-file-size` | `10MB` | Largest uploaded file. A larger one returns 413 |
 | `vaxcer.server.multipart.max-request-size` | `10MB` | Largest form body. A larger one returns 413 |
-| `vaxcer.server.multipart.file-size-threshold` | `256KB` | Files larger than this go to a temporary file |
+| `vaxcer.server.multipart.file-size-threshold` | `256KB` | Largest file kept in memory during a streaming upload. A smaller file can go to disk if keeping it would exceed the request's memory limit |
 | `vaxcer.server.multipart.location` | None | Directory for temporary files. Defaults to `java.io.tmpdir` |
 | `vaxcer.server.cors.enabled` | `false` | Enable the CORS filter |
 | `vaxcer.server.cors.allowed-origins` | `[*]` | Allowed origins. List each origin explicitly when `allow-credentials` is `true` |
@@ -91,6 +91,7 @@ For the behavior of each setting, see [Running the server](../guide/server) and 
 | `vaxcer.http.client.read-timeout` | `30s` | Timeout starting when the request is sent. On JDK 25 it ends when the headers arrive. On JDK 26 or later it covers the entire response body |
 | `vaxcer.http.client.propagate-request-id` | `true` | Forward `X-Request-Id` during request handling |
 | `vaxcer.http.client.follow-redirects` | `true` | Follow redirects according to the JDK's `NORMAL` policy |
+| `vaxcer.http.client.max-response-size` | `10MB` | Positive size limit per response. If `Content-Length` or the byte count exceeds it, the client throws `WebClientRequestException` |
 
 ## vaxcer.data {#data}
 

@@ -100,7 +100,9 @@ class OrderController(private val orders: OrderService) {
 | `HttpResponse` | 그대로 |
 | `Flow<T>` | [스트리밍 응답](./streaming#응답). 각 요소가 준비되는 대로 전송 |
 
-기본 상태 코드는 200입니다. 201로 응답하려면 `@ResponseStatus(status = StandardHttpStatus.CREATED)` 또는 `@ResponseStatus(201)`을 붙이세요. 사용자 정의 상태 코드도 `@ResponseStatus(499)`처럼 100~599 사이의 정수로 지정할 수 있습니다. 204와 304 응답에는 본문이 없습니다.
+기본 상태 코드는 200입니다. 201로 응답하려면 `@ResponseStatus(status = StandardHttpStatus.CREATED)` 또는 `@ResponseStatus(201)`을 붙이세요. 사용자 정의 상태 코드도 `@ResponseStatus(499)`처럼 100~599 사이의 정수로 지정할 수 있습니다.
+
+204와 304 응답에는 본문이 없습니다. 204 응답에서는 서버가 `Content-Length`를 제거합니다. 304 응답에서는 기본적으로 이 헤더를 생략합니다. 직접 지정할 때는 같은 요청에 200으로 응답했다면 보냈을 본문의 바이트 수를 쓰세요. [RFC 9110 §8.6](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.6)
 
 어노테이션에 `io.vaxcer.web.http` 패키지의 `StandardHttpStatus`, `HttpMethod`, `HttpHeader`를 쓸 수 있습니다. 응답 객체에는 `HttpStatus.CREATED`나 `StandardHttpStatus.CREATED.httpStatus`를 전달하세요.
 
@@ -166,7 +168,7 @@ suspend fun upload(
 - 필드 텍스트는 [문자열 변환](#문자열-변환) 규칙으로 선언한 타입에 맞춥니다.
 - 값이 없을 때의 처리는 다른 파라미터와 같습니다. 기본값, `null`, 400 순서로 적용합니다.
 - 다른 `Content-Type`이면 415로 응답합니다. 형식이 잘못된 본문은 400, 필드가 1,000개를 넘으면 413으로 응답합니다.
-- `FilePart.filename`은 클라이언트가 보낸 값입니다. 파일 경로로 쓰기 전에 검증하세요.
+- `FilePart.filename`은 클라이언트가 보낸 파일 이름입니다. 예를 들어 `filename="report;v2.pdf"`는 `report;v2.pdf`로 읽습니다. 파일 경로로 쓰기 전에 검증하세요.
 
 `FilePart`의 내용은 다음 멤버로 읽습니다.
 
@@ -177,7 +179,7 @@ suspend fun upload(
 | `inputStream()` | 내용을 읽는 스트림. 임시 파일을 읽으면 블로킹되므로 이벤트 루프 밖에서 읽으세요 |
 | `suspend fun transferTo(path)` | 지정한 경로에 저장. 임시 파일이면 복사하지 않고 이동함 |
 
-`@FormField`나 `Form` 파라미터가 있는 메서드는 본문을 메모리에 모으지 않고 스트림으로 읽습니다. 그래서 `vaxcer.server.max-content-length`가 아니라 `vaxcer.server.multipart.*` 설정이 업로드 크기를 제한합니다.
+`@FormField`나 `Form` 파라미터가 있는 메서드는 요청 본문을 스트림으로 읽습니다. `vaxcer.server.multipart.max-file-size`는 파일 하나의 크기를, `max-request-size`는 폼 본문 전체의 크기를 제한합니다. `vaxcer.server.max-streaming-content-length`를 설정했다면 전체 본문에는 그 한도도 적용됩니다.
 
 ```toml
 [vaxcer.server.multipart]
@@ -187,7 +189,7 @@ file-size-threshold = "256KB" # Larger files go to a temporary file
 location = "/var/tmp/uploads" # Defaults to java.io.tmpdir
 ```
 
-- 한도를 넘으면 413으로 응답합니다. `Content-Length`가 한도를 넘으면 본문을 읽기 전에 응답합니다.
+- 파일 하나가 `max-file-size`를 넘거나 전체 본문이 `max-request-size`를 넘으면 413으로 응답합니다. 요청의 `Content-Length`가 전체 한도를 넘으면 폼을 읽기 전에 응답합니다. 그 밖에는 본문을 읽으면서 두 한도를 검사합니다.
 - 텍스트 필드와 작은 파일은 요청 하나당 모두 합쳐 10MB까지 메모리에 둡니다. 텍스트 필드가 이 값을 넘으면 413으로 응답하고, 파일은 임시 파일로 옮깁니다.
 - 임시 파일은 핸들러가 반환하면 삭제됩니다. 파일을 남기려면 핸들러 안에서 `transferTo`를 호출하세요. 응답 스트림에서 임시 파일을 나중에 읽으면 안 됩니다.
 

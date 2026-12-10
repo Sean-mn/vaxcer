@@ -205,6 +205,8 @@ internal data class HttpClientProperties(
     val readTimeout: Duration = 30.seconds,
     val propagateRequestId: Boolean = true,
     val followRedirects: Boolean = true,
+    val maxResponseSize: DataSize = DataSize.ofMegabytes(10),
 ) {
-    internal fun toOptions() = io.vaxcer.web.client.WebClientOptions(connectTimeout, readTimeout, propagateRequestId, followRedirects)
+    internal fun toOptions() =
+        io.vaxcer.web.client.WebClientOptions(connectTimeout, readTimeout, propagateRequestId, followRedirects, maxResponseSize.bytes)
 }

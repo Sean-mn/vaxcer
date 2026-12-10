@@ -37,16 +37,18 @@ class SignupService(private val users: UserClient)
 - 헤더 이름은 `@RequestHeader(header = HttpHeader.AUTHORIZATION)`처럼 enum으로도 지정할 수 있습니다.
 - `url`에는 설정값을 참조하는 `${...}` 표현식을 쓸 수 있습니다. Vaxel 이름은 `name`으로 지정합니다. 생략하면 인터페이스 이름의 첫 글자를 소문자로 바꾼 이름을 사용합니다.
 
+응답 본문이 크기 제한 안에 있으면 반환 타입에 따라 다음과 같이 처리합니다.
+
 | 반환 타입 | 동작 |
 |---|---|
 | `T` | 2xx 응답이면 본문을 `T`로 읽습니다. 객체는 JSON으로 역직렬화하며, 2xx 이외의 상태 코드에서는 `WebClientResponseException`이 발생합니다 |
 | `T?` | 404면 `null` |
-| `Unit` | 본문을 버립니다. 2xx가 아니면 예외 |
+| `Unit` | 본문을 읽은 뒤 버립니다. 2xx가 아니면 `WebClientResponseException`이 발생합니다 |
 | `ClientResponse` | 상태와 상관없이 응답 그대로 |
 
 ## WebClient
 
-`WebClient`를 생성자로 받아 서비스의 기본 URL과 헤더를 지정하세요. 예제의 `charge`는 결제 결과를 본문에서 읽고, `status`는 응답 상태 코드만 읽습니다.
+`WebClient`를 생성자로 받아 서비스의 기본 URL과 헤더를 지정하세요. 예제의 `charge`는 결제 결과를 반환하고, `status`는 상태 코드를 반환합니다. 두 호출 모두 응답 본문을 메모리에 담습니다.
 
 ```kotlin
 @Service
@@ -66,7 +68,7 @@ class PaymentGateway(webClient: WebClient) {
 
 - URI의 `{name}`에는 인자를 전달한 순서대로 인코딩해 넣습니다.
 - JSON 본문은 `body(value)`, 바이트 본문은 `body(bytes, contentType)`, 텍스트 본문은 `textBody(text)`로 지정합니다.
-- `retrieve<T>()`는 성공 응답의 본문을 읽습니다. 상태 코드가 2xx 범위를 벗어나면 `WebClientResponseException(status, headers, body)` 예외를 던집니다.
+- `retrieve<T>()`는 성공 응답의 본문을 읽습니다. 2xx 이외의 응답을 받으면 `WebClientResponseException`이 발생합니다. 예외의 `status`, `headers`, `body`에서 응답을 확인할 수 있습니다.
 - `exchange()`는 상태 코드와 관계없이 `ClientResponse`를 반환합니다. 본문은 `body<T>()`나 `bodyAsString()`으로 읽고, 성공 여부는 `requireSuccess()`로 검사합니다.
 - 연결에 실패하거나 제한 시간을 초과하면 `WebClientRequestException`이 발생합니다.
 - `withBaseUrl`, `withHeader`는 연결 풀을 공유하는 새 클라이언트를 돌려줍니다.
@@ -89,15 +91,22 @@ class ApiKeyInterceptor(@Value("\${payments.api-key}") private val apiKey: Strin
 
 ## 설정
 
+`src/main/resources/application.toml`에서 기본 클라이언트의 설정을 바꿀 수 있습니다. 다음은 기본값입니다.
+
 ```toml
 [vaxcer.http.client]
 connect-timeout = "5s"
 read-timeout = "30s"          # Override per request with timeout(...).
 propagate-request-id = true
 follow-redirects = true
+max-response-size = "10MB"
 ```
 
 `@HttpClient` 인터페이스와 기본 `WebClient`는 설정과 연결 풀을 공유합니다. 별도의 클라이언트가 필요하면 `WebClient.create(baseUrl, codec, WebClientOptions(...))`로 생성하세요.
+
+`max-response-size`는 응답 하나당 허용하는 크기입니다. 기본값은 `10MB`(10,485,760바이트)입니다. 코드에서 설정할 때는 `WebClientOptions.maxResponseSize`에 바이트 단위의 양수를 지정하세요.
+
+클라이언트는 먼저 `Content-Length`를 확인하고, 본문을 읽으면서 받은 바이트 수도 확인합니다. 어느 쪽이든 한도를 넘으면 `WebClientRequestException`이 발생합니다. 이 검사는 상태 코드 처리보다 먼저 실행됩니다. 그래서 404 본문이 한도를 넘으면 `retrieveOrNull()`도 예외를 던집니다. 본문이 없는 HEAD 또는 304 응답도 `Content-Length`가 한도를 넘으면 실패합니다.
 
 `read-timeout`은 요청을 보낼 때부터 적용됩니다. JDK 버전에 따라 제한 시간을 재는 구간이 다릅니다.
 

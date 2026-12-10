@@ -100,7 +100,9 @@ If a request parameter cannot be converted, the server returns 400.
 | `HttpResponse` | Returned as supplied |
 | `Flow<T>` | [Streaming response](./streaming#responses). Each element is sent as it becomes available. |
 
-The default status is 200. Use `@ResponseStatus(status = StandardHttpStatus.CREATED)` or `@ResponseStatus(201)` to return 201. For a custom status, pass an integer from 100 to 599, as in `@ResponseStatus(499)`. Responses with status 204 or 304 have no body.
+The default status is 200. Use `@ResponseStatus(status = StandardHttpStatus.CREATED)` or `@ResponseStatus(201)` to return 201. For a custom status, pass an integer from 100 to 599, as in `@ResponseStatus(499)`.
+
+Responses with status 204 or 304 have no body. The server removes `Content-Length` from a 204 response and omits it by default on a 304. If you set it on a 304, use the number of bytes the same request would have received in a 200 response. [RFC 9110 §8.6](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.6)
 
 Annotations accept `StandardHttpStatus`, `HttpMethod`, and `HttpHeader` from the `io.vaxcer.web.http` package. For response objects, pass `HttpStatus.CREATED` or `StandardHttpStatus.CREATED.httpStatus`.
 
@@ -166,7 +168,7 @@ suspend fun upload(
 - Field text converts to the declared type by the [string conversion](#string-conversion) rules.
 - A missing value follows the same rules as other parameters: the default, then `null`, then 400.
 - Another `Content-Type` returns 415. A malformed body returns 400, and a form with more than 1,000 fields returns 413.
-- `FilePart.filename` comes from the client. Validate it before you use it in a file path.
+- `FilePart.filename` contains the name supplied by the client. For example, `filename="report;v2.pdf"` yields `report;v2.pdf`. Validate the name before you use it in a file path.
 
 Read the content of a `FilePart` with these members.
 
@@ -177,7 +179,7 @@ Read the content of a `FilePart` with these members.
 | `inputStream()` | Opens the content for reading. Reading a temporary file blocks, so read it off the event loop |
 | `suspend fun transferTo(path)` | Saves the content to the path. Moves a temporary file instead of copying it |
 
-A method with a `@FormField` or `Form` parameter reads the body as a stream instead of buffering it. The `vaxcer.server.multipart.*` settings limit the upload size, not `vaxcer.server.max-content-length`.
+A method with a `@FormField` or `Form` parameter reads the request body as a stream. `vaxcer.server.multipart.max-file-size` limits each file, and `max-request-size` limits the entire form body. If you set `vaxcer.server.max-streaming-content-length`, that limit also applies to the entire body.
 
 ```toml
 [vaxcer.server.multipart]
@@ -187,7 +189,7 @@ file-size-threshold = "256KB" # Larger files go to a temporary file
 location = "/var/tmp/uploads" # Defaults to java.io.tmpdir
 ```
 
-- A body over a limit returns 413. A `Content-Length` over the limit returns 413 before the server reads the body.
+- The server returns 413 if one file exceeds `max-file-size` or the entire body exceeds `max-request-size`. If the request's `Content-Length` exceeds the total limit, the server responds before reading the form. Otherwise, it checks both limits as it reads.
 - Text fields and small files share 10MB of memory per request. Text fields over that return 413. Files move to temporary files.
 - Temporary files are deleted when the handler returns. Call `transferTo` in the handler to keep a file. A response stream must not read a temporary file later.
 

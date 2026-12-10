@@ -43,7 +43,7 @@ vaxcer 1.3.0의 프레임워크 설정 키는 모두 `vaxcer.`로 시작합니�
 | `vaxcer.server.websocket.compression` | `false` | 클라이언트가 제안하면 permessage-deflate 확장(RFC 7692) 수락 |
 | `vaxcer.server.multipart.max-file-size` | `10MB` | 업로드 파일 하나의 최대 크기. 넘으면 413 |
 | `vaxcer.server.multipart.max-request-size` | `10MB` | 폼 본문 전체의 최대 크기. 넘으면 413 |
-| `vaxcer.server.multipart.file-size-threshold` | `256KB` | 이 크기를 넘는 파일은 임시 파일에 씀 |
+| `vaxcer.server.multipart.file-size-threshold` | `256KB` | 스트리밍 업로드에서 파일을 메모리에 둘 수 있는 최대 크기. 파일을 추가할 때 요청의 메모리 한도를 넘으면 이보다 작은 파일도 임시 파일에 씀 |
 | `vaxcer.server.multipart.location` | 없음 | 임시 파일 디렉터리. 없으면 `java.io.tmpdir` |
 | `vaxcer.server.cors.enabled` | `false` | CORS 필터 활성화 여부 |
 | `vaxcer.server.cors.allowed-origins` | `[*]` | 허용할 출처. `allow-credentials`가 `true`이면 출처를 하나씩 지정해야 합니다 |
@@ -91,6 +91,7 @@ vaxcer 1.3.0의 프레임워크 설정 키는 모두 `vaxcer.`로 시작합니�
 | `vaxcer.http.client.read-timeout` | `30s` | 요청을 보낼 때부터 재는 제한 시간.<br>JDK 25는 응답 헤더를 받을 때까지 적용합니다.<br>JDK 26 이상은 응답 본문을 모두 받을 때까지 적용합니다 |
 | `vaxcer.http.client.propagate-request-id` | `true` | 요청 처리 중이면 `X-Request-Id` 전달 |
 | `vaxcer.http.client.follow-redirects` | `true` | JDK의 `NORMAL` 정책에 따라 리디렉션을 따를지 지정 |
+| `vaxcer.http.client.max-response-size` | `10MB` | 응답 하나당 크기 한도. 양수만 허용. `Content-Length` 또는 실제로 읽은 바이트 수가 한도를 넘으면 `WebClientRequestException` 발생 |
 
 ## vaxcer.data {#data}
 

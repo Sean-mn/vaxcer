@@ -14,7 +14,12 @@ import java.lang.reflect.Type
 import java.net.URI
 import java.net.URLEncoder
 import java.net.http.HttpRequest.BodyPublishers
-import java.net.http.HttpResponse.BodyHandlers
+import java.net.http.HttpResponse.BodyHandler
+import java.net.http.HttpResponse.BodySubscriber
+import java.nio.ByteBuffer
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionStage
+import java.util.concurrent.Flow
 import java.net.http.HttpTimeoutException
 import java.nio.charset.StandardCharsets
 import kotlin.reflect.javaType
@@ -32,7 +37,13 @@ public data class WebClientOptions(
     /** Forwards the current request's `X-Request-Id` so logs can be correlated across services. */
     val propagateRequestId: Boolean = true,
     val followRedirects: Boolean = true,
-)
+    /** Largest response body to read into memory. A larger body fails the request with [WebClientRequestException]. */
+    val maxResponseSize: Long = 10L * 1024 * 1024,
+) {
+    init {
+        require(maxResponseSize > 0) { "maxResponseSize must be positive: $maxResponseSize" }
+    }
+}
 
 /**
  * Wraps each request that a [WebClient] sends. Use it to add headers, measure calls, or propagate trace context.
@@ -118,7 +129,7 @@ public class WebClient private constructor(
 
         val response = try {
             // Cancelling the awaiting coroutine also cancels the request.
-            http.sendAsync(builder.build(), BodyHandlers.ofByteArray()).await()
+            http.sendAsync(builder.build(), limitedBody(options.maxResponseSize)).await()
         } catch (e: HttpTimeoutException) {
             throw WebClientRequestException(request.method, uri, "Response timed out after ${request.timeout ?: options.readTimeout}", e)
         } catch (e: IOException) {
@@ -291,7 +302,48 @@ public class ClientResponse internal constructor(
 
 public open class WebClientException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
 
-/** Indicates that the client failed to receive a response, for example after a connection failure or timeout. */
+/** Reads the body into memory and fails once it exceeds [limit] bytes, or at once if `Content-Length` already does. */
+internal fun limitedBody(limit: Long): BodyHandler<ByteArray> = BodyHandler { info ->
+    LimitedBodySubscriber(limit, info.headers().firstValueAsLong("Content-Length").orElse(-1))
+}
+
+private class LimitedBodySubscriber(private val limit: Long, private val declared: Long) : BodySubscriber<ByteArray> {
+    private val result = CompletableFuture<ByteArray>()
+    private val out = java.io.ByteArrayOutputStream()
+    private lateinit var subscription: Flow.Subscription
+
+    override fun getBody(): CompletionStage<ByteArray> = result
+
+    override fun onSubscribe(subscription: Flow.Subscription) {
+        this.subscription = subscription
+        if (declared > limit) tooLarge() else subscription.request(Long.MAX_VALUE)
+    }
+
+    override fun onNext(item: List<ByteBuffer>) {
+        if (result.isDone) return
+        for (buffer in item) {
+            if (out.size() + buffer.remaining().toLong() > limit) return tooLarge()
+            val bytes = ByteArray(buffer.remaining())
+            buffer.get(bytes)
+            out.write(bytes)
+        }
+    }
+
+    override fun onError(throwable: Throwable) {
+        result.completeExceptionally(throwable)
+    }
+
+    override fun onComplete() {
+        result.complete(out.toByteArray())
+    }
+
+    private fun tooLarge() {
+        subscription.cancel()
+        result.completeExceptionally(IOException("Response body exceeds $limit bytes"))
+    }
+}
+
+/** The request failed because of a connection error, a timeout, or a response that exceeded the size limit. */
 public class WebClientRequestException(
     public val method: HttpMethod,
     public val uri: URI,

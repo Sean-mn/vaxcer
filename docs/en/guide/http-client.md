@@ -37,16 +37,18 @@ class SignupService(private val users: UserClient)
 - You can specify a header name with an enum, as in `@RequestHeader(header = HttpHeader.AUTHORIZATION)`.
 - `url` accepts `${...}` configuration placeholders. Set `name` to choose the Vaxel name. The default is the interface name with its first letter in lowercase.
 
+When the response fits within the size limit, the return type determines how the client handles it.
+
 | Return type | Behavior |
 |---|---|
 | `T` | Reads a 2xx response body as `T` and deserializes objects from JSON. Other status codes throw `WebClientResponseException` |
 | `T?` | Returns `null` for 404 |
-| `Unit` | Discards the body. Throws an exception for a non-2xx status |
+| `Unit` | Reads and discards the body. Throws `WebClientResponseException` for a non-2xx status |
 | `ClientResponse` | Returns the response for any status |
 
 ## WebClient
 
-Inject `WebClient` through the constructor and set the service's base URL and headers. In this example, `charge` reads the payment result from the body and `status` reads only the response status code.
+Inject `WebClient` through the constructor and set the service's base URL and headers. In this example, `charge` returns the payment result and `status` returns the status code. Both calls buffer the response body in memory.
 
 ```kotlin
 @Service
@@ -66,7 +68,7 @@ class PaymentGateway(webClient: WebClient) {
 
 - Pass one argument for each URI placeholder, such as `{name}`. The client URL-encodes each argument and fills the placeholders in order.
 - Use `body(value)` for JSON, `body(bytes, contentType)` for bytes, and `textBody(text)` for text.
-- `retrieve<T>()` reads the body of a successful response. For a status outside the 2xx range, it throws `WebClientResponseException(status, headers, body)`.
+- `retrieve<T>()` reads the body of a successful response. For a non-2xx response, it throws `WebClientResponseException`. Inspect the exception's `status`, `headers`, and `body` properties for details.
 - `exchange()` returns a `ClientResponse` for any status. Use `body<T>()` or `bodyAsString()` to read the body and `requireSuccess()` to check the status.
 - Connection failures and timeouts throw `WebClientRequestException`.
 - `withBaseUrl` and `withHeader` return new clients that share the connection pool.
@@ -89,15 +91,22 @@ Clients created with `withBaseUrl` and `withHeader` use the same interceptors. T
 
 ## Configuration
 
+To configure the default client, set these values in `src/main/resources/application.toml`. The example shows the defaults.
+
 ```toml
 [vaxcer.http.client]
 connect-timeout = "5s"
 read-timeout = "30s"          # Override per request with timeout(...).
 propagate-request-id = true
 follow-redirects = true
+max-response-size = "10MB"
 ```
 
 `@HttpClient` interfaces and the default `WebClient` share configuration and a connection pool. To create a separate client, call `WebClient.create(baseUrl, codec, WebClientOptions(...))`.
+
+`max-response-size` sets the limit per response. The default is `10MB` (10,485,760 bytes). In code, set `WebClientOptions.maxResponseSize` to a positive number of bytes.
+
+The client checks `Content-Length` first, then counts the bytes it reads. If either exceeds the limit, it throws `WebClientRequestException` before handling the status code. For example, `retrieveOrNull()` throws this exception for an oversized 404 response. A HEAD or 304 response with no body also fails if its `Content-Length` exceeds the limit.
 
 The `read-timeout` period starts when the request is sent. Its end depends on the JDK version.
 
