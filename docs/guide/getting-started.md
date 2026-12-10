@@ -4,7 +4,7 @@ description: Gradle로 vaxcer를 설치하고 첫 HTTP 요청 보내기
 
 # 시작하기
 
-Maven Central에 배포된 `1.2.1`로 서버를 시작하고 `/greet/kim`에 요청을 보냅니다. 배포판은 Java 21 이상에서 실행됩니다. 저장소를 직접 빌드한다면 [지원 범위](#지원-범위)를 확인하세요.
+Java 25 이상에서 vaxcer 1.3.0 서버를 시작하고 `/greet/kim`에 요청을 보냅니다. 도구별 버전은 [지원 범위](#지원-범위)에서 확인하세요.
 
 ## 의존성
 
@@ -23,13 +23,13 @@ kotlin { jvmToolchain(25) }
 application { mainClass.set("com.example.AppKt") }
 
 dependencies {
-    implementation("io.github.vaxcer:vaxcer:1.2.1")
+    implementation("io.github.vaxcer:vaxcer:1.3.0")
     runtimeOnly("ch.qos.logback:logback-classic:1.6.8") // SLF4J implementation. Other providers also work.
-    testImplementation("io.github.vaxcer:vaxcer-test:1.2.1")
+    testImplementation("io.github.vaxcer:vaxcer-test:1.3.0")
 }
 ```
 
-`1.2.0`에서 업그레이드할 때는 Maven 그룹을 `io.github.vaxcer`로 바꾸세요. 두 버전의 모듈 이름과 API는 같습니다. [데이터베이스 연결](./data), [Redis 연결](./redis), [KSP 코드 생성](./ksp)에는 각각 별도 모듈이 필요합니다.
+[데이터베이스 연결](./data), [Redis 연결](./redis), [KSP 코드 생성](./ksp)에는 각각 별도 모듈이 필요합니다.
 
 ## 첫 애플리케이션
 
@@ -82,14 +82,14 @@ curl localhost:8080/greet/kim
 
 ## 설정 파일
 
-앞에서 설치한 `1.2.1`에서는 `src/main/resources/application.toml`의 `[server]`에 포트를 지정하세요. [1.2.1 설정 레퍼런스](https://github.com/vaxcer/vaxcer/blob/v1.2.1/docs/reference/configuration.md)
+`src/main/resources/application.toml`에 서버 포트를 지정하세요.
 
 ```toml
-[server]
+[vaxcer.server]
 port = 8080
 ```
 
-`main` 소스로 빌드할 때는 같은 파일의 `[vaxcer.server]`에 `port`를 지정하세요. [전체 설정 키와 기본값](/reference/configuration)
+[서버 설정 키와 기본값](/reference/configuration#server)
 
 파일과 코드 양쪽에 포트를 지정하면 코드의 값이 우선합니다. 다음 예제는 서버를 `9090`에서 시작합니다.
 
@@ -127,13 +127,13 @@ fun main() {
 
 ## 종료
 
-`SIGTERM`을 받으면 서버는 새 연결 수락을 중단하고 처리 중인 요청을 기다린 뒤 컨테이너를 닫습니다. 기본 대기 시간은 10초입니다. `1.2.1`에서는 `server.shutdown-grace-period`, `main`에서는 `vaxcer.server.shutdown-grace-period`로 이 시간을 바꾸세요.
+`SIGTERM`을 받으면 서버는 새 연결 수락을 중단하고 처리 중인 요청을 기다린 뒤 컨테이너를 닫습니다. 기본 대기 시간은 10초입니다. `vaxcer.server.shutdown-grace-period`로 이 시간을 바꿀 수 있습니다.
 
 코드에서 앱을 종료하려면 `application.stop()`을 호출하세요.
 
 ## 지원 범위
 
-아래 표는 `main` 소스 기준입니다. 소스를 빌드하려면 JDK 25가 필요하고, 빌드한 앱은 Java 25 이상에서 실행됩니다.
+vaxcer 1.3.0을 빌드하려면 JDK 25가 필요합니다. 애플리케이션은 Java 25 이상에서 실행됩니다.
 
 | 항목 | 범위 | 확인한 버전 |
 |---|---|---|

@@ -4,7 +4,7 @@ description: Install vaxcer with Gradle and send your first HTTP request
 
 # Getting started
 
-Start a server using release `1.2.1` from Maven Central, then send a request to `/greet/kim`. The release runs on Java 21 or later. If you build from source, see [Compatibility](#compatibility).
+Start a vaxcer 1.3.0 server on Java 25 or later and send a request to `/greet/kim`. See [Compatibility](#compatibility) for supported tool versions.
 
 ## Dependencies
 
@@ -23,13 +23,13 @@ kotlin { jvmToolchain(25) }
 application { mainClass.set("com.example.AppKt") }
 
 dependencies {
-    implementation("io.github.vaxcer:vaxcer:1.2.1")
+    implementation("io.github.vaxcer:vaxcer:1.3.0")
     runtimeOnly("ch.qos.logback:logback-classic:1.6.8") // SLF4J implementation. Other providers also work.
-    testImplementation("io.github.vaxcer:vaxcer-test:1.2.1")
+    testImplementation("io.github.vaxcer:vaxcer-test:1.3.0")
 }
 ```
 
-When upgrading from `1.2.0`, change the Maven group to `io.github.vaxcer`. The module names and APIs are the same in both releases. [Database access](./data), [Redis](./redis), and [KSP code generation](./ksp) each require a separate module.
+[Database access](./data), [Redis](./redis), and [KSP code generation](./ksp) each require a separate module.
 
 ## Your first application
 
@@ -82,14 +82,14 @@ curl localhost:8080/greet/kim
 
 ## Configuration file
 
-For release `1.2.1`, set the port in the `[server]` table in `src/main/resources/application.toml`. [Configuration reference for 1.2.1 (Korean)](https://github.com/vaxcer/vaxcer/blob/v1.2.1/docs/reference/configuration.md)
+Set the port in `src/main/resources/application.toml`.
 
 ```toml
-[server]
+[vaxcer.server]
 port = 8080
 ```
 
-When building from `main`, set `port` in the `[vaxcer.server]` table in the same file. [Configuration keys and defaults](/en/reference/configuration)
+[Server configuration keys and defaults](/en/reference/configuration#server)
 
 If you set a port in both the file and your code, the code takes precedence. This example starts the server on port `9090`.
 
@@ -127,13 +127,13 @@ fun main() {
 
 ## Shutdown
 
-On `SIGTERM`, the server stops accepting connections and waits for active requests before closing the container. The default grace period is 10 seconds. To change it, set `server.shutdown-grace-period` in `1.2.1` or `vaxcer.server.shutdown-grace-period` on `main`.
+On `SIGTERM`, the server stops accepting connections and waits for active requests before closing the container. The default grace period is 10 seconds. Set `vaxcer.server.shutdown-grace-period` to change it.
 
 To stop the app from code, call `application.stop()`.
 
 ## Compatibility
 
-The table covers the `main` branch. Building it requires JDK 25. Applications built from this source run on Java 25 or later.
+Build vaxcer 1.3.0 with JDK 25. Applications run on Java 25 or later.
 
 | Component | Supported range | Verified versions |
 |---|---|---|

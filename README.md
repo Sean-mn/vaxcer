@@ -1,15 +1,15 @@
 # ![vaxcer](docs/public/brand/vaxcer-logo.svg)
 
-[![Maven Central](https://img.shields.io/maven-central/v/io.github.vaxcer/vaxcer?label=Maven%20Central)](https://central.sonatype.com/artifact/io.github.vaxcer/vaxcer)
-[![Release runtime: Java 21 or later](https://img.shields.io/badge/Java%20runtime-21%2B-blue)](https://github.com/vaxcer/vaxcer/blob/v1.2.1/docs/guide/getting-started.md)
-[![Kotlin 2.4 or later](https://img.shields.io/badge/Kotlin-2.4%2B-7F52FF)](https://github.com/vaxcer/vaxcer/blob/v1.2.1/docs/guide/getting-started.md)
+[![vaxcer 1.3.0](https://img.shields.io/badge/vaxcer-1.3.0-blue)](docs/en/guide/getting-started.md)
+[![Java 25 or later](https://img.shields.io/badge/Java-25%2B-blue)](docs/en/guide/getting-started.md#compatibility)
+[![Kotlin 2.4 or later](https://img.shields.io/badge/Kotlin-2.4%2B-7F52FF)](docs/en/guide/getting-started.md#compatibility)
 [![MIT License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
 
 vaxcer is a non-blocking Kotlin web framework built on Netty. Use annotations to map requests to controller functions. A controller receives its services through its constructor. By default, handlers run on the event loop. When a `suspend` handler suspends, the event loop can serve another request.
 
 ## Install
 
-Release `1.2.1` runs on Java 21 or later. To build this repository from `main`, use JDK 25.
+vaxcer 1.3.0 requires Java 25 or later. Use JDK 25 to build the framework from source. [Maven Central](https://central.sonatype.com/artifact/io.github.vaxcer/vaxcer)
 
 ```kotlin
 // build.gradle.kts
@@ -18,13 +18,11 @@ repositories {
 }
 
 dependencies {
-    implementation("io.github.vaxcer:vaxcer:1.2.1")
+    implementation("io.github.vaxcer:vaxcer:1.3.0")
 }
 ```
 
 To see server logs, include an SLF4J provider such as Logback in your application.
-
-If you are upgrading from `1.2.0` to `1.2.1`, change the Maven group from `io.github.tmp-it-play` to `io.github.vaxcer` for each vaxcer dependency. Both releases use the same artifact names and Kotlin imports.
 
 ## Handle a request
 
