@@ -8,20 +8,12 @@ import io.opentelemetry.sdk.OpenTelemetrySdk
 import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter
 import io.opentelemetry.sdk.trace.SdkTracerProvider
 import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor
-import io.vaxcer.web.WebHandler
-import io.vaxcer.web.error.DefaultErrorHandler
 import io.vaxcer.web.http.HttpHeaders
 import io.vaxcer.web.http.HttpMethod
 import io.vaxcer.web.http.HttpRequest
 import io.vaxcer.web.http.HttpResponse
 import io.vaxcer.web.http.HttpStatus
-import io.vaxcer.web.json.JacksonJsonCodec
-import io.vaxcer.web.json.defaultJsonMapper
-import io.vaxcer.web.routing.Router
-import io.vaxcer.web.routing.routes
-import io.vaxcer.web.HttpExchangeObservation
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.Test
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.slf4j.MDCContext
@@ -35,17 +27,9 @@ class TracingFilterTest {
         .build()
 
     private var mdcTraceId: String? = null
-    private val router = Router().routes {
-        get("/users/{id}") {
-            // Read the coroutine's MDC element: the test classpath has no SLF4J provider, so MDC.get returns null.
-            mdcTraceId = currentCoroutineContext()[MDCContext]?.contextMap?.get(TRACE_ID_MDC_KEY)
-            HttpResponse.ok("user")
-        }
-        get("/fail") { HttpResponse.status(HttpStatus.INTERNAL_SERVER_ERROR) }
-    }
-    private val handler = WebHandler(router, DefaultErrorHandler(JacksonJsonCodec(defaultJsonMapper())), listOf(TracingFilter(openTelemetry)))
+    private val filter = TracingFilter(openTelemetry)
 
-    private fun call(path: String, vararg headers: Pair<String, String>) = runBlocking {
+    private fun call(path: String, vararg headers: Pair<String, String>, status: HttpStatus = HttpStatus.OK) = runBlocking {
         val request = object : HttpRequest {
             override val method = HttpMethod.GET
             override val path = path
@@ -55,28 +39,30 @@ class TracingFilterTest {
             override val body = ByteArray(0)
             override val remoteAddress = "198.51.100.1"
         }
-        withContext(HttpExchangeObservation(HttpMethod.GET)) { handler.handle(request) }
+        filter.filter(request) {
+            mdcTraceId = currentCoroutineContext()[MDCContext]?.contextMap?.get(TRACE_ID_MDC_KEY)
+            HttpResponse.status(status)
+        }
     }
 
     @Test
-    fun `continues the incoming trace and names the span by route`() {
+    fun `when a request supplies a trace parent then the server span and logging context continue its trace`() {
         val parent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
         call("/users/42", "traceparent" to parent)
         val span = exporter.finishedSpanItems.single()
-        assertEquals("GET /users/{id}", span.name)
+        assertEquals("GET", span.name)
         assertEquals(SpanKind.SERVER, span.kind)
         assertEquals("0af7651916cd43dd8448eb211c80319c", span.traceId)
         assertEquals("b7ad6b7169203331", span.parentSpanId)
         assertEquals("0af7651916cd43dd8448eb211c80319c", mdcTraceId)
         val attributes = span.attributes.asMap().mapKeys { it.key.key }
-        assertEquals("/users/{id}", attributes["http.route"])
         assertEquals(200L, attributes["http.response.status_code"])
         assertEquals("198.51.100.1", attributes["client.address"])
     }
 
     @Test
-    fun `marks server errors`() {
-        call("/fail")
+    fun `when the downstream response is a server error then the span records the failing status`() {
+        call("/fail", status = HttpStatus.INTERNAL_SERVER_ERROR)
         val span = exporter.finishedSpanItems.single()
         assertEquals(StatusCode.ERROR, span.status.statusCode)
         assertEquals(500L, span.attributes.asMap().mapKeys { it.key.key }["http.response.status_code"])

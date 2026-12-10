@@ -8,7 +8,6 @@ import io.opentelemetry.sdk.OpenTelemetrySdk
 import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter
 import io.opentelemetry.sdk.trace.SdkTracerProvider
 import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor
-import io.vaxcer.web.client.ClientInterceptor
 import io.vaxcer.web.client.WebClient
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
@@ -24,16 +23,20 @@ class TracingClientInterceptorTest {
         .build()
 
     @Test
-    fun `starts a client span, sends traceparent, and marks failures`() {
+    fun `when the next exchange throws then the client span propagates its trace and records an error`() {
         var traceparent: String? = null
-        // Stands in for the network call so that the test needs no server.
-        val transport = ClientInterceptor { request, _ ->
-            traceparent = request.headerValue("traceparent")
-            throw IOException("connection refused")
+        WebClient.create().use { client ->
+            val request = client.get("https://api.example.com:8443/users").query("token", "secret")
+            val interceptor = TracingClientInterceptor(openTelemetry)
+            assertFailsWith<IOException> {
+                runBlocking {
+                    interceptor.intercept(request) { outgoing ->
+                        traceparent = outgoing.headerValue("traceparent")
+                        throw IOException("Connection refused")
+                    }
+                }
+            }
         }
-        val client = WebClient.create(interceptors = listOf(TracingClientInterceptor(openTelemetry), transport))
-
-        assertFailsWith<IOException> { runBlocking { client.get("https://api.example.com:8443/users").query("token", "secret").exchange() } }
 
         val span = exporter.finishedSpanItems.single()
         assertEquals(SpanKind.CLIENT, span.kind)
