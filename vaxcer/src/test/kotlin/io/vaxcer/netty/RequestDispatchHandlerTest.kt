@@ -35,6 +35,20 @@ class RequestDispatchHandlerTest {
     }
 
     @Test
+    fun `when a response is 204 or 304 then it carries no Content-Length of zero`() {
+        for ((status, expected) in listOf(204 to null, 304 to null, 200 to "0")) {
+            coEvery { web.handle(any()) } returns HttpResponse.status(io.vaxcer.web.http.HttpStatus.valueOf(status))
+            channel.writeInbound(DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, "/"))
+            val response = channel.readOutbound<FullHttpResponse>()
+            try {
+                assertEquals(expected, response.headers().get(HttpHeaderNames.CONTENT_LENGTH), "status $status")
+            } finally {
+                response.release()
+            }
+        }
+    }
+
+    @Test
     fun `when an idle connection starts draining then it closes immediately`() {
         channel.pipeline().fireUserEventTriggered(DrainEvent)
         assertFalse(channel.isActive)

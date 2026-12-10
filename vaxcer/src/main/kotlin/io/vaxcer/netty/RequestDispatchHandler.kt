@@ -325,8 +325,13 @@ internal class RequestDispatchHandler(
         )
         val headers = nettyResponse.headers()
         response.headers.forEach { name, value -> headers.add(name, value) }
-        // Send the same Content-Length as GET on a HEAD response, even though HEAD has no body.
-        headers.set(HttpHeaderNames.CONTENT_LENGTH, response.body.size)
+        when (response.status.code) {
+            // RFC 9110 8.6: no Content-Length on 204. On 304 only the length of the 200 body, so keep what the handler set.
+            204 -> headers.remove(HttpHeaderNames.CONTENT_LENGTH)
+            304 -> Unit
+            // Send the same Content-Length as GET on a HEAD response, even though HEAD has no body.
+            else -> headers.set(HttpHeaderNames.CONTENT_LENGTH, response.body.size)
+        }
         HttpUtil.setKeepAlive(nettyResponse, keep)
 
         ctx.writeAndFlush(nettyResponse).addListener(written(ctx, keep))
