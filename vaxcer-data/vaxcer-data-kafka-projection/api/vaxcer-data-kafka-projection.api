@@ -1,0 +1,15 @@
+public final class io/vaxcer/data/kafka/projection/SqlKafkaProjection : io/vaxcer/data/kafka/KafkaCheckpointSubscription {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lio/vaxcer/data/DatabaseClient;ILjava/lang/String;ZLorg/apache/kafka/clients/consumer/ConsumerRebalanceListener;Lkotlin/jvm/functions/Function3;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lio/vaxcer/data/DatabaseClient;ILjava/lang/String;ZLorg/apache/kafka/clients/consumer/ConsumerRebalanceListener;Lkotlin/jvm/functions/Function3;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lio/vaxcer/data/DatabaseClient;ILkotlin/jvm/functions/Function3;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lio/vaxcer/data/DatabaseClient;ILkotlin/jvm/functions/Function3;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getCommitOffsetsToKafka ()Z
+	public fun getGroup ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public fun getRebalanceListener ()Lorg/apache/kafka/clients/consumer/ConsumerRebalanceListener;
+	public fun getTopic ()Ljava/lang/String;
+	public final fun getVersion ()I
+	public fun handle (Lorg/apache/kafka/clients/consumer/ConsumerRecord;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun nextOffset (Lorg/apache/kafka/common/TopicPartition;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+

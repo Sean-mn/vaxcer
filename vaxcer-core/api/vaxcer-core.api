@@ -1,0 +1,325 @@
+public abstract interface class io/vaxcer/core/ApplicationWorker {
+	public fun beginShutdown ()V
+	public abstract fun start ()V
+	public abstract fun stop ()V
+}
+
+public final class io/vaxcer/core/ApplicationWorker$DefaultImpls {
+	public static fun beginShutdown (Lio/vaxcer/core/ApplicationWorker;)V
+}
+
+public abstract interface annotation class io/vaxcer/core/Component : java/lang/annotation/Annotation {
+	public abstract fun name ()Ljava/lang/String;
+}
+
+public abstract interface annotation class io/vaxcer/core/ConditionalOnProperty : java/lang/annotation/Annotation {
+	public abstract fun havingValue ()Ljava/lang/String;
+	public abstract fun matchIfMissing ()Z
+	public abstract fun name ()Ljava/lang/String;
+}
+
+public abstract interface annotation class io/vaxcer/core/Configuration : java/lang/annotation/Annotation {
+}
+
+public abstract interface annotation class io/vaxcer/core/ConfigurationProperties : java/lang/annotation/Annotation {
+	public abstract fun prefix ()Ljava/lang/String;
+}
+
+public abstract interface annotation class io/vaxcer/core/Order : java/lang/annotation/Annotation {
+	public abstract fun value ()I
+}
+
+public final class io/vaxcer/core/OrderKt {
+	public static final fun sortedByOrder (Ljava/lang/Iterable;)Ljava/util/List;
+}
+
+public abstract interface class io/vaxcer/core/Ordered {
+	public static final field Companion Lio/vaxcer/core/Ordered$Companion;
+	public static final field DEFAULT I
+	public static final field HIGHEST I
+	public static final field LOWEST I
+	public abstract fun getOrder ()I
+}
+
+public final class io/vaxcer/core/Ordered$Companion {
+	public static final field DEFAULT I
+	public static final field HIGHEST I
+	public static final field LOWEST I
+	public final fun orderOf (Ljava/lang/Object;)I
+}
+
+public abstract interface annotation class io/vaxcer/core/PostConstruct : java/lang/annotation/Annotation {
+}
+
+public abstract interface annotation class io/vaxcer/core/PreDestroy : java/lang/annotation/Annotation {
+}
+
+public abstract interface annotation class io/vaxcer/core/Primary : java/lang/annotation/Annotation {
+}
+
+public abstract interface annotation class io/vaxcer/core/Profile : java/lang/annotation/Annotation {
+	public abstract fun value ()[Ljava/lang/String;
+}
+
+public abstract interface annotation class io/vaxcer/core/Qualifier : java/lang/annotation/Annotation {
+	public abstract fun value ()Ljava/lang/String;
+}
+
+public abstract interface annotation class io/vaxcer/core/Repository : java/lang/annotation/Annotation {
+	public abstract fun name ()Ljava/lang/String;
+}
+
+public abstract interface annotation class io/vaxcer/core/Service : java/lang/annotation/Annotation {
+	public abstract fun name ()Ljava/lang/String;
+}
+
+public abstract interface annotation class io/vaxcer/core/Value : java/lang/annotation/Annotation {
+	public abstract fun expression ()Ljava/lang/String;
+}
+
+public abstract interface class io/vaxcer/core/VaxcerModule {
+	public static final field Companion Lio/vaxcer/core/VaxcerModule$Companion;
+	public abstract fun configure (Lio/vaxcer/core/container/VaxelContainer;)V
+	public abstract fun getName ()Ljava/lang/String;
+}
+
+public final class io/vaxcer/core/VaxcerModule$Companion {
+	public final fun discover (Ljava/lang/ClassLoader;)Ljava/util/List;
+	public static synthetic fun discover$default (Lio/vaxcer/core/VaxcerModule$Companion;Ljava/lang/ClassLoader;ILjava/lang/Object;)Ljava/util/List;
+}
+
+public abstract interface annotation class io/vaxcer/core/Vaxel : java/lang/annotation/Annotation {
+	public abstract fun name ()Ljava/lang/String;
+}
+
+public final class io/vaxcer/core/container/CircularDependencyException : io/vaxcer/core/container/VaxelCreationException {
+	public fun <init> (Ljava/lang/String;)V
+}
+
+public final class io/vaxcer/core/container/GeneratedComponent {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
+	public final fun getClassName ()Ljava/lang/String;
+	public final fun getDefinitions ()Lkotlin/jvm/functions/Function1;
+	public final fun getPackageName ()Ljava/lang/String;
+}
+
+public final class io/vaxcer/core/container/GeneratedVaxelContext {
+	public final fun getEnvironment ()Lio/vaxcer/core/env/Environment;
+	public final fun profile ([Ljava/lang/String;)Z
+	public final fun properties (Ljava/lang/String;Lkotlin/reflect/KClass;Ljava/lang/String;)Ljava/lang/Object;
+	public final fun property (Ljava/lang/String;Ljava/lang/String;Z)Z
+	public final fun reflective (Ljava/lang/String;)Ljava/util/List;
+	public final fun reflective (Lkotlin/reflect/KClass;)Ljava/util/List;
+	public final fun value (Ljava/lang/String;Lkotlin/reflect/KType;Ljava/lang/String;)Ljava/lang/Object;
+	public final fun vaxel (Lio/vaxcer/core/container/VaxelResolver;Lkotlin/reflect/KClass;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/Object;
+	public final fun vaxelOrNull (Lio/vaxcer/core/container/VaxelResolver;Lkotlin/reflect/KClass;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/Object;
+	public final fun vaxels (Lio/vaxcer/core/container/VaxelResolver;Lkotlin/reflect/KClass;Ljava/lang/String;Ljava/lang/String;)Ljava/util/List;
+}
+
+public abstract interface class io/vaxcer/core/container/GeneratedVaxelRegistry {
+	public abstract fun getComponents ()Ljava/util/List;
+	public fun getInterfaces ()Ljava/util/List;
+}
+
+public final class io/vaxcer/core/container/GeneratedVaxelRegistry$DefaultImpls {
+	public static fun getInterfaces (Lio/vaxcer/core/container/GeneratedVaxelRegistry;)Ljava/util/List;
+}
+
+public class io/vaxcer/core/container/InjectionPoint {
+	public fun <init> (Lkotlin/reflect/KClass;Ljava/lang/String;ZZLjava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Lkotlin/reflect/KClass;Ljava/lang/String;ZZLjava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getMultiple ()Z
+	public final fun getOptional ()Z
+	public final fun getPreferredName ()Ljava/lang/String;
+	public final fun getQualifier ()Ljava/lang/String;
+	public final fun getType ()Lkotlin/reflect/KClass;
+}
+
+public final class io/vaxcer/core/container/NoSuchVaxelException : io/vaxcer/core/container/VaxelCreationException {
+	public fun <init> (Ljava/lang/String;)V
+}
+
+public final class io/vaxcer/core/container/NoUniqueVaxelException : io/vaxcer/core/container/VaxelCreationException {
+	public fun <init> (Ljava/lang/String;)V
+}
+
+public final class io/vaxcer/core/container/VaxelContainer : io/vaxcer/core/container/VaxelResolver, java/lang/AutoCloseable {
+	public fun <init> ()V
+	public fun <init> (Lio/vaxcer/core/env/Environment;)V
+	public synthetic fun <init> (Lio/vaxcer/core/env/Environment;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun close ()V
+	public final fun findInterfaces (Lkotlin/reflect/KClass;[Ljava/lang/String;)Ljava/util/List;
+	public final fun get (Lkotlin/reflect/KClass;Ljava/lang/String;)Ljava/lang/Object;
+	public static synthetic fun get$default (Lio/vaxcer/core/container/VaxelContainer;Lkotlin/reflect/KClass;Ljava/lang/String;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun getAll (Lkotlin/reflect/KClass;)Ljava/util/List;
+	public final fun getDefinitionMode ()Ljava/lang/String;
+	public final fun getEnvironment ()Lio/vaxcer/core/env/Environment;
+	public final fun getOrNull (Lkotlin/reflect/KClass;Ljava/lang/String;)Ljava/lang/Object;
+	public static synthetic fun getOrNull$default (Lio/vaxcer/core/container/VaxelContainer;Lkotlin/reflect/KClass;Ljava/lang/String;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun getVaxelNames ()Ljava/util/Set;
+	public final fun refresh ()V
+	public final fun register (Lio/vaxcer/core/container/VaxelDefinition;)V
+	public final fun registerClass (Lkotlin/reflect/KClass;)V
+	public final fun registerInstance (Ljava/lang/String;Ljava/lang/Object;Z)V
+	public static synthetic fun registerInstance$default (Lio/vaxcer/core/container/VaxelContainer;Ljava/lang/String;Ljava/lang/Object;ZILjava/lang/Object;)V
+	public final fun replace (Lkotlin/reflect/KClass;Ljava/lang/Object;Ljava/lang/String;)V
+	public static synthetic fun replace$default (Lio/vaxcer/core/container/VaxelContainer;Lkotlin/reflect/KClass;Ljava/lang/Object;Ljava/lang/String;ILjava/lang/Object;)V
+	public fun resolve (Lio/vaxcer/core/container/InjectionPoint;)Ljava/lang/Object;
+	public final fun scan ([Ljava/lang/String;)V
+	public final fun vaxelsAnnotatedWith (Lkotlin/reflect/KClass;)Ljava/util/List;
+}
+
+public class io/vaxcer/core/container/VaxelCreationException : java/lang/RuntimeException {
+	public fun <init> (Ljava/lang/String;Ljava/lang/Throwable;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+}
+
+public final class io/vaxcer/core/container/VaxelDefinition {
+	public fun <init> (Ljava/lang/String;Lkotlin/reflect/KClass;Lkotlin/reflect/KClass;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
+	public fun <init> (Ljava/lang/String;Lkotlin/reflect/KClass;ZZLjava/lang/String;Lkotlin/jvm/functions/Function1;)V
+	public synthetic fun <init> (Ljava/lang/String;Lkotlin/reflect/KClass;ZZLjava/lang/String;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getFactory ()Lkotlin/jvm/functions/Function1;
+	public final fun getFallback ()Z
+	public final fun getName ()Ljava/lang/String;
+	public final fun getPrimary ()Z
+	public final fun getSource ()Ljava/lang/String;
+	public final fun getType ()Lkotlin/reflect/KClass;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class io/vaxcer/core/container/VaxelResolver {
+	public abstract fun resolve (Lio/vaxcer/core/container/InjectionPoint;)Ljava/lang/Object;
+}
+
+public final class io/vaxcer/core/convert/DataSize : java/lang/Comparable {
+	public static final field Companion Lio/vaxcer/core/convert/DataSize$Companion;
+	public fun compareTo (Lio/vaxcer/core/convert/DataSize;)I
+	public synthetic fun compareTo (Ljava/lang/Object;)I
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBytes ()J
+	public final fun getIntBytes ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/vaxcer/core/convert/DataSize$Companion {
+	public final fun ofBytes (J)Lio/vaxcer/core/convert/DataSize;
+	public final fun ofKilobytes (J)Lio/vaxcer/core/convert/DataSize;
+	public final fun ofMegabytes (J)Lio/vaxcer/core/convert/DataSize;
+	public final fun parse (Ljava/lang/String;)Lio/vaxcer/core/convert/DataSize;
+}
+
+public final class io/vaxcer/core/convert/StringConverters {
+	public static final field INSTANCE Lio/vaxcer/core/convert/StringConverters;
+	public final fun converterFor (Lkotlin/reflect/KClass;)Lkotlin/jvm/functions/Function1;
+	public final fun isSimple (Lkotlin/reflect/KClass;)Z
+}
+
+public final class io/vaxcer/core/env/ConfigurationException : java/lang/RuntimeException {
+	public fun <init> (Ljava/lang/String;Ljava/lang/Throwable;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+}
+
+public final class io/vaxcer/core/env/Environment {
+	public static final field Companion Lio/vaxcer/core/env/Environment$Companion;
+	public final fun acceptsProfiles ([Ljava/lang/String;)Z
+	public final fun bind (Ljava/lang/String;Lkotlin/reflect/KClass;)Ljava/lang/Object;
+	public final fun containsKey (Ljava/lang/String;)Z
+	public final fun get (Ljava/lang/String;)Ljava/lang/String;
+	public final fun get (Ljava/lang/String;Lkotlin/reflect/KClass;)Ljava/lang/Object;
+	public final fun getActiveProfiles ()Ljava/util/List;
+	public final fun getOrDefault (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+	public final fun getTyped (Ljava/lang/String;Lkotlin/reflect/KType;)Ljava/lang/Object;
+	public final fun require (Ljava/lang/String;)Ljava/lang/String;
+	public final fun resolvePlaceholders (Ljava/lang/String;)Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/vaxcer/core/env/Environment$Companion {
+	public final fun empty ()Lio/vaxcer/core/env/Environment;
+	public final fun of ([Lkotlin/Pair;Ljava/util/List;)Lio/vaxcer/core/env/Environment;
+	public static synthetic fun of$default (Lio/vaxcer/core/env/Environment$Companion;[Lkotlin/Pair;Ljava/util/List;ILjava/lang/Object;)Lio/vaxcer/core/env/Environment;
+}
+
+public final class io/vaxcer/core/env/EnvironmentLoader {
+	public static final field Companion Lio/vaxcer/core/env/EnvironmentLoader$Companion;
+	public static final field PROFILES_KEY Ljava/lang/String;
+	public fun <init> ()V
+	public fun <init> (Ljava/util/Map;Ljava/util/List;Ljava/lang/ClassLoader;Ljava/nio/file/Path;Ljava/util/Map;Ljava/util/Map;)V
+	public synthetic fun <init> (Ljava/util/Map;Ljava/util/List;Ljava/lang/ClassLoader;Ljava/nio/file/Path;Ljava/util/Map;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun load ()Lio/vaxcer/core/env/Environment;
+}
+
+public final class io/vaxcer/core/env/EnvironmentLoader$Companion {
+}
+
+public final class io/vaxcer/core/env/PropertySource {
+	public fun <init> (Ljava/lang/String;Ljava/util/Map;)V
+	public final fun getName ()Ljava/lang/String;
+	public final fun getProperties ()Ljava/util/Map;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/vaxcer/core/health/Health {
+	public static final field Companion Lio/vaxcer/core/health/Health$Companion;
+	public fun <init> (Lio/vaxcer/core/health/HealthStatus;Ljava/util/Map;)V
+	public synthetic fun <init> (Lio/vaxcer/core/health/HealthStatus;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getDetails ()Ljava/util/Map;
+	public final fun getStatus ()Lio/vaxcer/core/health/HealthStatus;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/vaxcer/core/health/Health$Companion {
+	public final fun down (Ljava/util/Map;)Lio/vaxcer/core/health/Health;
+	public static synthetic fun down$default (Lio/vaxcer/core/health/Health$Companion;Ljava/util/Map;ILjava/lang/Object;)Lio/vaxcer/core/health/Health;
+	public final fun up (Ljava/util/Map;)Lio/vaxcer/core/health/Health;
+	public static synthetic fun up$default (Lio/vaxcer/core/health/Health$Companion;Ljava/util/Map;ILjava/lang/Object;)Lio/vaxcer/core/health/Health;
+}
+
+public abstract interface class io/vaxcer/core/health/HealthIndicator {
+	public abstract fun check (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getName ()Ljava/lang/String;
+}
+
+public final class io/vaxcer/core/health/HealthStatus : java/lang/Enum {
+	public static final field DOWN Lio/vaxcer/core/health/HealthStatus;
+	public static final field UP Lio/vaxcer/core/health/HealthStatus;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/vaxcer/core/health/HealthStatus;
+	public static fun values ()[Lio/vaxcer/core/health/HealthStatus;
+}
+
+public final class io/vaxcer/messaging/Message {
+	public fun <init> ([B[BLjava/util/List;)V
+	public synthetic fun <init> ([B[BLjava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getHeaders ()Ljava/util/List;
+	public final fun getKey ()[B
+	public final fun getPayload ()[B
+}
+
+public final class io/vaxcer/messaging/MessageHeader {
+	public fun <init> (Ljava/lang/String;[B)V
+	public final fun getName ()Ljava/lang/String;
+	public final fun getValue ()[B
+}
+
+public abstract interface class io/vaxcer/messaging/MessageObserver {
+	public abstract fun failed (Ljava/lang/String;Ljava/lang/String;)V
+	public abstract fun processed (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;)V
+}
+
+public abstract interface class io/vaxcer/messaging/MessagePublisher {
+	public abstract fun publish (Ljava/lang/String;Lio/vaxcer/messaging/Message;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class io/vaxcer/messaging/MessageSubscription {
+	public abstract fun getDestination ()Ljava/lang/String;
+	public abstract fun getGroup ()Ljava/lang/String;
+	public abstract fun handle (Lio/vaxcer/messaging/Message;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class io/vaxcer/messaging/SubscriptionLagObserver {
+	public abstract fun lag (Ljava/lang/String;Ljava/lang/String;ILjava/lang/Long;)V
+}
+

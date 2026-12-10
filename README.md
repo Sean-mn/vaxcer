@@ -57,7 +57,17 @@ $ curl -s http://localhost:8080/hello/Ada
 {"message":"Hello, Ada!"}
 ```
 
-The [sample application](samples/hello) also shows constructor injection and a health check. Read the guides and configuration reference in [English](https://vaxcer.github.io/vaxcer/en/) or [한국어](https://vaxcer.github.io/vaxcer/).
+The [sample application](samples/hello) also shows constructor injection and a lambda route. Apps started with `runVaxcer` serve `/health` by default. Read the guides and configuration reference in [English](https://vaxcer.github.io/vaxcer/en/) or [한국어](https://vaxcer.github.io/vaxcer/).
+
+## Build from source
+
+Use JDK 25. `./gradlew build` runs the tests and checks the public ABI of each library module against its `api/*.api` dump.
+
+After an intended public API change, update the dumps and commit them with the change:
+
+```console
+$ ./gradlew updateKotlinAbi
+```
 
 ## Security and license
 
