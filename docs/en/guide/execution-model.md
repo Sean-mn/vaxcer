@@ -60,13 +60,13 @@ Use `withLoggingContext("orderId" to id) { ... }` to add an MDC entry for a bloc
 
 ## Connections
 
-- Requests on a connection run one at a time, preserving HTTP/1.1 pipeline response order.
+- HTTP/1.1 processes one request at a time per connection to preserve response order. With HTTP/2 enabled, requests on different streams can run concurrently on the same connection.
 - Disconnecting the client cancels the active handler coroutine.
 - If no HEAD handler is defined, the server runs the GET handler and omits the response body.
 
 ## Transport
 
-On `main`, the `vaxcer` module contains the Netty server. When migrating an app that instantiates `io.vaxcer.netty.NettyHttpServer` directly, replace its `vaxcer-transport-netty` dependency with `vaxcer`.
+The `vaxcer` module contains the Netty server. Create a server with `runVaxcer` or `vaxcer { }`. Starting with 1.3.0, `io.vaxcer.netty.NettyHttpServer` is internal. An app that instantiated it directly should replace its `vaxcer-transport-netty` dependency with `vaxcer` and use the `vaxcer { }` builder.
 
 On the JVM, `vaxcer.server.transport` defaults to `auto`. It selects epoll on Linux or kqueue on macOS when available and otherwise uses NIO. `vaxcer` includes native libraries for x86_64 and aarch64 on both platforms.
 

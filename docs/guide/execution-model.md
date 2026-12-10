@@ -60,13 +60,13 @@ suspend fun audit() {
 
 ## 연결 처리
 
-- 한 연결의 요청은 순서대로 하나씩 처리합니다. HTTP/1.1 파이프라이닝 응답 순서가 보장됩니다.
+- HTTP/1.1에서는 한 연결의 요청을 하나씩 처리해 응답 순서를 유지합니다. HTTP/2를 켜면 같은 연결에서도 여러 스트림의 요청을 동시에 처리할 수 있습니다.
 - 클라이언트가 연결을 끊으면 처리 중인 핸들러 코루틴이 취소됩니다.
 - HEAD 요청을 처리할 핸들러가 없으면 GET 핸들러를 실행하고 응답 본문을 생략합니다.
 
 ## 전송 계층
 
-`main`에서는 `vaxcer` 모듈에 Netty 서버 구현이 들어 있습니다. `io.vaxcer.netty.NettyHttpServer`를 직접 생성하는 앱을 이 소스로 옮길 때는 `vaxcer-transport-netty` 의존성을 `vaxcer`로 바꾸세요.
+`vaxcer` 모듈에 Netty 서버 구현이 들어 있습니다. 서버는 `runVaxcer`나 `vaxcer { }`로 만드세요. 1.3.0부터 `io.vaxcer.netty.NettyHttpServer`는 내부 클래스입니다. 이 클래스를 직접 생성하던 앱은 `vaxcer-transport-netty` 의존성을 `vaxcer`로 바꾸고 `vaxcer { }` 빌더를 사용하세요.
 
 JVM에서 `vaxcer.server.transport`의 기본값은 `auto`입니다. Linux에서는 epoll, macOS에서는 kqueue를 사용할 수 있으면 선택하고, 그 밖에는 NIO를 사용합니다. `vaxcer`는 두 운영체제의 x86_64·aarch64용 네이티브 라이브러리를 함께 가져옵니다.
 

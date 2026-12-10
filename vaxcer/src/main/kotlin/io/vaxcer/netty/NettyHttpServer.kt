@@ -42,19 +42,13 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
 
-public class NettyHttpServer private constructor(
+/** The Netty implementation of [HttpServer]. Applications create it through `vaxcer { }` or `runVaxcer`. */
+internal class NettyHttpServer(
     private val config: ServerConfig,
     private val webHandler: WebHandler,
-    onBlocked: (BlockedThreadEvent) -> Unit,
-    private val observer: HttpExchangeObserver?,
+    private val observer: HttpExchangeObserver? = null,
+    onBlocked: (BlockedThreadEvent) -> Unit = BlockingMonitor::logBlocked,
 ) : HttpServer {
-    public constructor(
-        config: ServerConfig, webHandler: WebHandler,
-        onBlocked: (BlockedThreadEvent) -> Unit = BlockingMonitor::logBlocked,
-    ) : this(config, webHandler, onBlocked, null)
-
-    public constructor(config: ServerConfig, webHandler: WebHandler, observer: HttpExchangeObserver?) :
-        this(config, webHandler, BlockingMonitor::logBlocked, observer)
 
     private val runtime = ServerRuntime(config.blockedThreadThreshold?.let { BlockingMonitor(it, onBlocked) })
     /** Built at construction so that a bad certificate or key fails before the server binds. */
@@ -75,7 +69,7 @@ public class NettyHttpServer private constructor(
     override val isRunning: Boolean get() = started.get() && !stopped.get()
 
     /** The active transport. If [ServerConfig.transport] is AUTO, startup selects the transport. */
-    public var transport: Transport = config.transport
+    var transport: Transport = config.transport
         private set
 
     override fun start(): HttpServer {
