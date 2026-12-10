@@ -14,6 +14,8 @@ import io.vaxcer.web.HttpExchangeObserver
 import io.vaxcer.web.WebHandler
 import io.vaxcer.web.annotation.ControllerAdvice
 import io.vaxcer.web.annotation.RestController
+import io.vaxcer.core.health.HealthIndicator
+import io.vaxcer.web.client.ClientInterceptor
 import io.vaxcer.web.client.HttpClient
 import io.vaxcer.web.client.HttpInterfaceClients
 import io.vaxcer.web.client.WebClient
@@ -21,7 +23,10 @@ import io.vaxcer.web.cors.CorsConfig
 import io.vaxcer.web.cors.CorsFilter
 import io.vaxcer.web.error.DefaultErrorHandler
 import io.vaxcer.web.error.ErrorHandler
+import io.vaxcer.web.filter.AccessLogFilter
+import io.vaxcer.web.filter.ForwardedHeadersFilter
 import io.vaxcer.web.filter.WebFilter
+import io.vaxcer.web.http.HttpMethod
 import io.vaxcer.web.json.JacksonJsonCodec
 import io.vaxcer.web.json.JsonCodec
 import io.vaxcer.web.json.defaultJsonMapper
@@ -29,8 +34,10 @@ import io.vaxcer.web.mvc.ArgumentResolver
 import io.vaxcer.web.mvc.ControllerRegistrar
 import io.vaxcer.web.mvc.GeneratedInvokers
 import io.vaxcer.web.mvc.HandlerInterceptor
+import io.vaxcer.web.resource.StaticResources
 import io.vaxcer.web.routing.RouteAccess
 import io.vaxcer.web.routing.RouteContributor
+import io.vaxcer.web.routing.RouteMatch
 import io.vaxcer.web.routing.Router
 import io.vaxcer.web.routing.RoutesBuilder
 import io.vaxcer.web.routing.VaxcerDsl
@@ -81,8 +88,10 @@ public fun vaxcer(block: VaxcerBuilder.() -> Unit): HttpServer {
     val router = Router().apply { builder.routeBlocks.forEach { routes(it) } }
     BlockingDispatcher.configure(settings.blockingThreads)
     val webHandler = WebHandler(
-        router, DefaultErrorHandler(codec), (builder.filters + settings.corsFilters).sortedByOrder(),
+        router, DefaultErrorHandler(codec), (builder.filters + settings.frameworkFilters).sortedByOrder(),
         access = settings.routeAccess(builder.routeAccess),
+        requestTimeout = settings.requestTimeout,
+        notFound = settings.staticResources(),
     )
     return NettyHttpServer(settings.serverConfig(builder.installShutdownHook), webHandler)
 }
@@ -162,12 +171,23 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
         private val server: ServerProperties,
         private val builder: VaxcerBuilder,
         blocking: BlockingProperties,
+        private val static: StaticProperties = StaticProperties(),
+        val health: HealthProperties = HealthProperties(),
     ) {
         val blockingThreads: Int = builder.blockingThreads ?: blocking.threads
         val shutdownGracePeriod: Duration = builder.shutdownGracePeriod ?: server.shutdownGracePeriod
         private val threshold: Duration? =
             if (builder.blockingDetection ?: blocking.detection) builder.blockedThreadThreshold ?: blocking.warnThreshold else null
-        val corsFilters: List<WebFilter> = if (server.cors.enabled) listOf(CorsFilter(server.cors.toConfig())) else emptyList()
+        /** CORS, forwarded header, and access log filters enabled by configuration. */
+        val frameworkFilters: List<WebFilter> = buildList {
+            if (server.cors.enabled) add(CorsFilter(server.cors.toConfig()))
+            if (server.forwardedHeaders.enabled) add(ForwardedHeadersFilter(server.forwardedHeaders.trustedProxies))
+            if (server.accessLog.enabled) add(AccessLogFilter())
+        }
+        val requestTimeout: Duration? = server.requestTimeout.takeIf { it.isPositive() }
+
+        fun staticResources(): StaticResources? =
+            if (!static.enabled || static.locations.isEmpty()) null else StaticResources(static.locations, static.path, static.cacheControl)
 
         fun routeAccess(access: RouteAccess?): RouteAccess? {
             check(access != null || environment.property<Boolean>("vaxcer.security.enabled") != true) {
@@ -185,6 +205,13 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
             blockedThreadThreshold = threshold,
             transport = builder.transport ?: server.transport,
             maxStreamingContentLength = server.maxStreamingContentLength?.bytes ?: -1,
+            idleTimeout = server.idleTimeout,
+            requestReadTimeout = server.requestReadTimeout,
+            ssl = server.ssl.toConfig(),
+            http2 = server.http2.enabled,
+            compression = server.compression.toConfig(),
+            webSocketMaxFrameSize = server.websocket.maxFrameSize.intBytes,
+            webSocketMaxMessageSize = server.websocket.maxMessageSize.intBytes,
         )
     }
 
@@ -195,6 +222,8 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
             server = environment.bind<ServerProperties>("vaxcer.server"),
             builder = this,
             blocking = environment.bind<VaxcerProperties>("vaxcer").blocking,
+            static = environment.bind<StaticProperties>("vaxcer.static"),
+            health = environment.bind<HealthProperties>("vaxcer.health"),
         )
     }
 
@@ -229,6 +258,15 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
             container.vaxelsAnnotatedWith(ControllerAdvice::class).forEach { registrar.registerAdvice(it) }
             routeBlocks.forEach { router.routes(it) }
             container.getAll<RouteContributor>().forEach { router.routes(it::register) }
+            if (settings.health.enabled) {
+                val health = HealthEndpoint(container.getAll<HealthIndicator>(), settings.health.path, settings.health.timeout, codec)
+                val taken = health.paths.filter { (router.match(HttpMethod.GET, it) as? RouteMatch.Found)?.pathVariables?.isEmpty() == true }
+                check(taken.isEmpty()) {
+                    "The built-in health endpoint conflicts with application routes: GET ${taken.joinToString()}. " +
+                        "Remove those routes, change vaxcer.health.path, or set vaxcer.health.enabled = false."
+                }
+                router.routes(health::register)
+            }
             if (registrar.generatedHandlerCount > 0) {
                 log.info("Registered {} handlers, {} with generated invokers", registrar.handlerCount, registrar.generatedHandlerCount)
             }
@@ -236,8 +274,10 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
             val webHandler = WebHandler(
                 router = router,
                 errorHandler = registrar.errorHandler(container.get<ErrorHandler>()),
-                filters = (container.getAll<WebFilter>() + filters + settings.corsFilters).sortedByOrder(),
+                filters = (container.getAll<WebFilter>() + filters + settings.frameworkFilters).sortedByOrder(),
                 access = settings.routeAccess(routeAccess ?: container.getOrNull<RouteAccess>()),
+                requestTimeout = settings.requestTimeout,
+                notFound = settings.staticResources(),
             )
             // The application manages the shutdown order for workers, server, and container.
             workers = container.getAll<ApplicationWorker>().sortedByOrder()
@@ -274,9 +314,11 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
         })
         if (ValidationSupport.isAvailable()) container.register(ValidationSupport.defaultDefinition())
         container.register(VaxelDefinition("webClient", WebClient::class, fallback = true, source = "Vaxcer default") { resolver ->
+            @Suppress("UNCHECKED_CAST")
             WebClient.create(
                 codec = resolver.resolve(InjectionPoint(JsonCodec::class))!!,
                 options = container.environment.bind<HttpClientProperties>("vaxcer.http.client").toOptions(),
+                interceptors = (resolver.resolve(InjectionPoint(ClientInterceptor::class, multiple = true)) as List<ClientInterceptor>).sortedByOrder(),
             )
         })
 

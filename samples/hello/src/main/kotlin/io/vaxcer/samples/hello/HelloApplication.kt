@@ -10,7 +10,7 @@ fun main() {
     runVaxcer<HelloApplication> {
         // Lambda routes can run alongside controllers.
         routes {
-            get("/health") { HttpResponse.ok("UP") }
+            get("/ping") { HttpResponse.ok("pong") }
         }
     }.awaitTermination()
 }

@@ -9,7 +9,7 @@ import io.netty.util.AttributeKey
  * Call only on the connection's event-loop thread.
  */
 internal class ReadGate private constructor(private val channel: Channel) {
-    enum class Reason { PIPELINE, BODY }
+    enum class Reason { PIPELINE, BODY, WEBSOCKET }
 
     private val reasons = java.util.EnumSet.noneOf(Reason::class.java)
 

@@ -1,0 +1,73 @@
+package io.vaxcer.netty
+
+import io.netty.buffer.ByteBuf
+import io.netty.channel.ChannelHandlerContext
+import io.netty.channel.ChannelInboundHandlerAdapter
+import io.netty.handler.codec.http.FullHttpRequest
+import io.netty.handler.codec.http2.Http2FrameCodec
+import io.netty.handler.timeout.IdleStateEvent
+import org.slf4j.LoggerFactory
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
+
+/**
+ * Closes an HTTP/1.1 connection that takes longer than [timeoutNanos] to deliver a request.
+ *
+ * [start] runs before the TLS and HTTP decoders. It arms the timer when bytes arrive and no request is in progress,
+ * so the limit also covers a slow TLS handshake and slowly sent headers.
+ * [end] runs after the aggregator. It disarms the timer when a buffered request is complete
+ * or when the headers of a streaming request arrive.
+ * Each connection has its own instance. Only the connection's event loop uses it.
+ */
+internal class RequestReadTimer(private val timeoutNanos: Long) {
+    private var task: ScheduledFuture<*>? = null
+
+    val start: ChannelInboundHandlerAdapter = object : ChannelInboundHandlerAdapter() {
+        override fun channelRead(ctx: ChannelHandlerContext, msg: Any) {
+            if (task == null && msg is ByteBuf && msg.isReadable) {
+                task = ctx.executor().schedule({ expire(ctx) }, timeoutNanos, TimeUnit.NANOSECONDS)
+            }
+            ctx.fireChannelRead(msg)
+        }
+
+        override fun handlerRemoved(ctx: ChannelHandlerContext) = cancel()
+
+        override fun channelInactive(ctx: ChannelHandlerContext) {
+            cancel()
+            ctx.fireChannelInactive()
+        }
+    }
+
+    val end: ChannelInboundHandlerAdapter = object : ChannelInboundHandlerAdapter() {
+        override fun channelRead(ctx: ChannelHandlerContext, msg: Any) {
+            if (msg is FullHttpRequest || msg is StreamingRequest) cancel()
+            ctx.fireChannelRead(msg)
+        }
+    }
+
+    private fun expire(ctx: ChannelHandlerContext) {
+        task = null
+        log.debug("Closing connection {}: request not received within {} ms", ctx.channel().remoteAddress(), timeoutNanos / 1_000_000)
+        ctx.close()
+    }
+
+    private fun cancel() {
+        task?.cancel(false)
+        task = null
+    }
+
+    private companion object {
+        private val log = LoggerFactory.getLogger(RequestReadTimer::class.java)
+    }
+}
+
+/** Closes an idle HTTP/2 connection when it has no open streams. A stream with a running handler keeps the connection open. */
+internal class Http2IdleCloser(private val codec: Http2FrameCodec) : ChannelInboundHandlerAdapter() {
+    override fun userEventTriggered(ctx: ChannelHandlerContext, evt: Any) {
+        if (evt is IdleStateEvent) {
+            if (codec.connection().numActiveStreams() == 0) ctx.close()
+            return
+        }
+        ctx.fireUserEventTriggered(evt)
+    }
+}

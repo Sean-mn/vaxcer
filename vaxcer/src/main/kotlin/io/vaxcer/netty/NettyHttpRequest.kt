@@ -14,6 +14,10 @@ internal class NettyHttpRequest(
     override val pathVariables: Map<String, String>,
     override val body: ByteArray,
     override val bodyStream: RequestBodyStream? = null,
+    override val remoteAddress: String? = null,
+    override val scheme: String = "http",
 ) : HttpRequest {
+    override val cookies: Map<String, String> by lazy { super.cookies }
+
     override fun toString(): String = "$method $path"
 }

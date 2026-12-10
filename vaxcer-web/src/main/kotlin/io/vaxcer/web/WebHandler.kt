@@ -15,21 +15,34 @@ import io.vaxcer.web.routing.Router
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration
 
 /**
  * Converts a request into a response. The transport converts between bytes and [HttpRequest]/[HttpResponse].
  * This handler runs filters, matches routes, invokes handlers, and handles errors. Tests can call it without a network connection.
  *
  * Filters run before routing and handler invocation. Handler exceptions become responses before control returns to the filters.
+ *
+ * - [requestTimeout] limits the time to produce a response, including filters. A timeout cancels the handler and returns 503.
+ *   It does not limit a response stream after the handler returns it.
+ * - [notFound] handles GET and HEAD requests that match no route, for example to serve static files.
+ *   It returns null to keep the 404 response.
  */
 public class WebHandler(
     public val router: Router,
     private val errorHandler: ErrorHandler,
     filters: List<WebFilter>,
     private val access: RouteAccess?,
+    private val requestTimeout: Duration? = null,
+    private val notFound: NotFoundHandler? = null,
 ) {
     public constructor(router: Router, errorHandler: ErrorHandler, filters: List<WebFilter> = emptyList()) :
         this(router, errorHandler, filters, null)
+
+    init {
+        require(requestTimeout == null || requestTimeout.isPositive()) { "requestTimeout must be positive: $requestTimeout" }
+    }
 
     private val filters: Array<WebFilter> = filters.toTypedArray()
 
@@ -43,8 +56,11 @@ public class WebHandler(
         false // Use the buffered request path to return 400 for a malformed path.
     }
 
-    public suspend fun handle(request: HttpRequest): HttpResponse =
-        guarded(request) { filterAt(0, request) }
+    public suspend fun handle(request: HttpRequest): HttpResponse {
+        if (requestTimeout == null) return guarded(request) { filterAt(0, request) }
+        return withTimeoutOrNull(requestTimeout) { guarded(request) { filterAt(0, request) } }
+            ?: errorHandler.handle(request, ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Request timed out after $requestTimeout"))
+    }
 
     private suspend fun filterAt(index: Int, request: HttpRequest): HttpResponse {
         if (index == filters.size) return guarded(request) { dispatch(request) }
@@ -59,7 +75,10 @@ public class WebHandler(
                 val routed = RoutedRequest(request, match.pathVariables)
                 access?.authorize(routed, match.route) ?: match.route.handler.handle(routed)
             }
-            is RouteMatch.NotFound -> throw ResponseStatusException(HttpStatus.NOT_FOUND)
+            is RouteMatch.NotFound -> {
+                val fallback = if (notFound != null && (request.method == HttpMethod.GET || request.method == HttpMethod.HEAD)) notFound.handle(request) else null
+                fallback ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
+            }
             is RouteMatch.MethodNotAllowed -> throw MethodNotAllowedException(match.allowed)
         }
 
@@ -70,6 +89,12 @@ public class WebHandler(
             if (e is CancellationException) currentCoroutineContext().ensureActive()
             errorHandler.handle(request, e)
         }
+
+    /** Handles a GET or HEAD request that matches no route. */
+    public fun interface NotFoundHandler {
+        /** Returns a response, or null to respond with 404. */
+        public suspend fun handle(request: HttpRequest): HttpResponse?
+    }
 
     private class RoutedRequest(
         private val delegate: HttpRequest,

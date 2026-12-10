@@ -35,6 +35,18 @@ public data class WebClientOptions(
 )
 
 /**
+ * Wraps each request that a [WebClient] sends. Use it to add headers, measure calls, or propagate trace context.
+ * Interceptors run in list order, the first one outermost.
+ */
+public fun interface ClientInterceptor {
+    public suspend fun intercept(request: ClientRequest, next: ClientExchange): ClientResponse
+}
+
+public fun interface ClientExchange {
+    public suspend fun proceed(request: ClientRequest): ClientResponse
+}
+
+/**
  * Nonblocking HTTP client. Its suspend calls allow the event loop to continue processing other work.
  * Share one instance to reuse its connection pool across threads.
  *
@@ -51,15 +63,16 @@ public class WebClient private constructor(
     @PublishedApi internal val codec: JsonCodec,
     private val defaultHeaders: Map<String, String>,
     public val options: WebClientOptions,
+    private val interceptors: List<ClientInterceptor>,
 ) : AutoCloseable {
 
     /** Shares the connection pool and uses a different base URL. */
     public fun withBaseUrl(baseUrl: String): WebClient =
-        WebClient(http, false, validateBaseUrl(baseUrl), codec, defaultHeaders, options)
+        WebClient(http, false, validateBaseUrl(baseUrl), codec, defaultHeaders, options, interceptors)
 
     /** Shares the connection pool and adds the [name] header to every request, for example to send an authentication token. */
     public fun withHeader(name: String, value: String): WebClient =
-        WebClient(http, false, baseUrl, codec, defaultHeaders + (name to value), options)
+        WebClient(http, false, baseUrl, codec, defaultHeaders + (name to value), options, interceptors)
 
     public fun withHeader(header: HttpHeader, value: String): WebClient = withHeader(header.fieldName, value)
 
@@ -87,7 +100,13 @@ public class WebClient private constructor(
         return URI.create(base.trimEnd('/') + "/" + path.trimStart('/'))
     }
 
-    internal suspend fun send(request: ClientRequest): ClientResponse {
+    internal suspend fun send(request: ClientRequest): ClientResponse = sendAt(0, request)
+
+    private suspend fun sendAt(index: Int, request: ClientRequest): ClientResponse =
+        if (index == interceptors.size) transmit(request)
+        else interceptors[index].intercept(request) { sendAt(index + 1, it) }
+
+    private suspend fun transmit(request: ClientRequest): ClientResponse {
         val uri = request.uri()
         val builder = JdkHttpRequest.newBuilder(uri).timeout((request.timeout ?: options.readTimeout).toJavaDuration())
         request.headers.forEach { name, value -> builder.header(name, value) }
@@ -126,12 +145,13 @@ public class WebClient private constructor(
             baseUrl: String? = null,
             codec: JsonCodec = JacksonJsonCodec(defaultJsonMapper()),
             options: WebClientOptions = WebClientOptions(),
+            interceptors: List<ClientInterceptor> = emptyList(),
         ): WebClient {
             val http = JdkHttpClient.newBuilder()
                 .connectTimeout(options.connectTimeout.toJavaDuration())
                 .followRedirects(if (options.followRedirects) JdkHttpClient.Redirect.NORMAL else JdkHttpClient.Redirect.NEVER)
                 .build()
-            return WebClient(http, true, baseUrl?.let(::validateBaseUrl), codec, emptyMap(), options)
+            return WebClient(http, true, baseUrl?.let(::validateBaseUrl), codec, emptyMap(), options, interceptors.toList())
         }
 
         private fun validateBaseUrl(url: String): String {
@@ -159,6 +179,12 @@ public class ClientRequest internal constructor(
 
     public fun header(name: String, value: String): ClientRequest = apply { headers[name] = value }
     public fun header(header: HttpHeader, value: String): ClientRequest = header(header.fieldName, value)
+
+    /** Returns the value of a header set on this request, or null. */
+    public fun headerValue(name: String): String? = headers[name]
+
+    /** The absolute request URL with query parameters. */
+    public val url: URI get() = uri()
 
     /** Adds a query parameter. Omits null values and repeats the name for each element in a collection. */
     public fun query(name: String, value: Any?): ClientRequest = apply {

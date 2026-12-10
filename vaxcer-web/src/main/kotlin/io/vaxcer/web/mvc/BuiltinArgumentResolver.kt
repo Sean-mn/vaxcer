@@ -3,6 +3,8 @@ package io.vaxcer.web.mvc
 import io.vaxcer.core.convert.StringConverters
 import io.vaxcer.runtime.currentRequestContext
 import io.vaxcer.runtime.RequestContext
+import io.vaxcer.web.annotation.CookieValue
+import io.vaxcer.web.annotation.FormField
 import io.vaxcer.web.annotation.PathVariable
 import io.vaxcer.web.annotation.RequestBody
 import io.vaxcer.web.annotation.RequestHeader
@@ -10,6 +12,8 @@ import io.vaxcer.web.annotation.resolveName
 import io.vaxcer.web.annotation.RequestParam
 import io.vaxcer.web.error.BindingException
 import io.vaxcer.web.error.ResponseStatusException
+import io.vaxcer.web.http.FilePart
+import io.vaxcer.web.http.Form
 import io.vaxcer.web.http.HttpHeaders
 import io.vaxcer.web.http.HttpRequest
 import io.vaxcer.web.http.HttpStatus
@@ -28,8 +32,9 @@ import kotlin.reflect.jvm.javaType
 /**
  * Built-in parameter binding rules.
  *
- * - `@PathVariable`, `@RequestParam`, `@RequestHeader`, and `@RequestBody`. Use `@Valid` to validate a bound request body.
- * - Unannotated `HttpRequest`, `HttpHeaders`, and `RequestContext` parameters.
+ * - `@PathVariable`, `@RequestParam`, `@RequestHeader`, `@CookieValue`, `@FormField`, and `@RequestBody`.
+ *   Use `@Valid` to validate a bound request body.
+ * - Unannotated `HttpRequest`, `HttpHeaders`, `RequestContext`, and `Form` parameters.
  * - Unannotated simple types (strings, numbers, enums, UUIDs, dates) bind to a query parameter of the same name.
  *
  * A missing value uses the declared default, or null for a nullable parameter. Otherwise the request fails with 400.
@@ -57,12 +62,20 @@ internal class BuiltinArgumentResolver(
                 single(parameter, type, "header '$name'") { it.headers[name] }
             }
         }
+        parameter.annotation<CookieValue>()?.let { annotation ->
+            val name = annotation.name.ifBlank { parameter.name }
+            return single(parameter, type, "cookie '$name'") { it.cookies[name] }
+        }
+        parameter.annotation<FormField>()?.let { annotation ->
+            return formField(parameter, type, annotation.name.ifBlank { parameter.name })
+        }
         if (parameter.annotation<RequestBody>() != null) return body(parameter, type)
 
         when (type) {
             HttpRequest::class -> return ArgumentBinder { it }
             HttpHeaders::class -> return ArgumentBinder { it.headers }
             RequestContext::class -> return ArgumentBinder { currentRequestContext() }
+            Form::class -> return ArgumentBinder { Form.cached(it) }
         }
         if (StringConverters.isSimple(type) || (type in COLLECTIONS && elementType(parameter)?.let(StringConverters::isSimple) == true)) {
             return requestParam(parameter, type, parameter.name)
@@ -76,6 +89,38 @@ internal class BuiltinArgumentResolver(
         } else {
             single(parameter, type, "query parameter '$name'") { it.queryParameter(name) }
         }
+
+    private fun formField(parameter: MethodParameter, type: KClass<*>, name: String): ArgumentBinder {
+        val description = "form field '$name'"
+        if (type == FilePart::class) {
+            return ArgumentBinder { request -> Form.cached(request).file(name) ?: missing(parameter, description) }
+        }
+        if (type in COLLECTIONS && elementType(parameter) == FilePart::class) {
+            return ArgumentBinder { request ->
+                val files = Form.cached(request).files[name].orEmpty()
+                if (files.isEmpty() && (parameter.hasDefault || parameter.isNullable)) missing(parameter, description)
+                else if (parameter.classifier == Set::class) files.toSet() else files
+            }
+        }
+        if (type in COLLECTIONS) {
+            val element = elementType(parameter)
+                ?: throw IllegalStateException("$parameter: cannot determine the collection element type")
+            val converter = StringConverters.converterFor(element)
+                ?: throw IllegalStateException("$parameter: cannot convert a string to ${element.simpleName}")
+            return ArgumentBinder { request ->
+                val raw = Form.cached(request).fields[name].orEmpty()
+                if (raw.isEmpty() && (parameter.hasDefault || parameter.isNullable)) missing(parameter, description)
+                else raw.map { convert(converter, it, element, description) }.let { if (parameter.classifier == Set::class) it.toSet() else it }
+            }
+        }
+        val converter = StringConverters.converterFor(type)
+            ?: throw IllegalStateException("$parameter: cannot convert a string to ${type.simpleName}")
+        val isString = type == String::class
+        return ArgumentBinder { request ->
+            val raw = Form.cached(request).field(name)
+            if (raw == null || (raw.isEmpty() && !isString)) missing(parameter, description) else convert(converter, raw, type, description)
+        }
+    }
 
     private fun single(
         parameter: MethodParameter,

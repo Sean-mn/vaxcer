@@ -34,3 +34,19 @@ internal inline fun RequestHeader.resolveName(inferredName: () -> String): Strin
 @Retention(AnnotationRetention.RUNTIME)
 @MustBeDocumented
 public annotation class RequestBody
+
+/** Binds a request cookie. Uses the parameter name when no name is specified. A nullable parameter or one with a default value is optional. */
+@Target(AnnotationTarget.VALUE_PARAMETER)
+@Retention(AnnotationRetention.RUNTIME)
+@MustBeDocumented
+public annotation class CookieValue(val name: String = "")
+
+/**
+ * Binds a field of an `application/x-www-form-urlencoded` or `multipart/form-data` body.
+ * A [io.vaxcer.web.http.FilePart] or `List<FilePart>` parameter binds uploaded files. Other types convert the field text.
+ * Uses the parameter name when no name is specified. A nullable parameter or one with a default value is optional.
+ */
+@Target(AnnotationTarget.VALUE_PARAMETER)
+@Retention(AnnotationRetention.RUNTIME)
+@MustBeDocumented
+public annotation class FormField(val name: String = "")

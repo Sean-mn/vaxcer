@@ -24,6 +24,7 @@ spring-boot = "4.2.0"
 kafka = "4.4.0"
 prometheus = "1.10.0"
 nimbus-jose-jwt = "10.11"
+opentelemetry = "1.68.0"
 
 [libraries]
 exposed-r2dbc = { module = "org.jetbrains.exposed:exposed-r2dbc", version.ref = "exposed" }
@@ -33,6 +34,10 @@ komapper-tx-r2dbc = { module = "org.komapper:komapper-tx-r2dbc", version.ref = "
 komapper-slf4j = { module = "org.komapper:komapper-slf4j", version.ref = "komapper" }
 kafka-clients = { module = "org.apache.kafka:kafka-clients", version.ref = "kafka" }
 nimbus-jose-jwt = { module = "com.nimbusds:nimbus-jose-jwt", version.ref = "nimbus-jose-jwt" }
+opentelemetry-bom = { module = "io.opentelemetry:opentelemetry-bom", version.ref = "opentelemetry" }
+opentelemetry-api = { module = "io.opentelemetry:opentelemetry-api" }
+opentelemetry-extension-kotlin = { module = "io.opentelemetry:opentelemetry-extension-kotlin" }
+opentelemetry-sdk-testing = { module = "io.opentelemetry:opentelemetry-sdk-testing" }
 prometheus-bom = { module = "io.prometheus:prometheus-metrics-bom", version.ref = "prometheus" }
 prometheus-core = { module = "io.prometheus:prometheus-metrics-core" }
 prometheus-formats = { module = "io.prometheus:prometheus-metrics-exposition-formats" }
@@ -58,6 +63,8 @@ coroutines-slf4j = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-slf4j", 
 coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 netty-bom = { module = "io.netty:netty-bom", version.ref = "netty" }
 netty-codec-http = { module = "io.netty:netty-codec-http" }
+netty-codec-http2 = { module = "io.netty:netty-codec-http2" }
+netty-handler = { module = "io.netty:netty-handler" }
 netty-transport = { module = "io.netty:netty-transport" }
 netty-classes-epoll = { module = "io.netty:netty-transport-classes-epoll" }
 netty-classes-kqueue = { module = "io.netty:netty-transport-classes-kqueue" }

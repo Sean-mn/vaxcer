@@ -1,5 +1,6 @@
 package io.vaxcer.web.server
 
+import java.nio.file.Path
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -47,10 +48,87 @@ public class ServerConfig(
     public val transport: Transport = Transport.AUTO,
     /** Maximum streaming request body size in bytes. A negative value disables this limit. Buffered routes use [maxContentLength]. */
     public val maxStreamingContentLength: Long = -1,
+    /**
+     * Closes a connection that has no request in progress and no network activity for this long.
+     * A running handler or a response stream keeps the connection open. Zero disables the limit.
+     */
+    public val idleTimeout: Duration = 60.seconds,
+    /**
+     * Closes a connection that does not deliver a complete request within this time after its first byte.
+     * The limit covers the request headers and a buffered body. A streaming route stops the timer when its headers arrive.
+     * Zero disables the limit.
+     */
+    public val requestReadTimeout: Duration = 30.seconds,
+    /** Serves HTTPS when set. */
+    public val ssl: SslConfig? = null,
+    /** Accepts HTTP/2: negotiated through ALPN with [ssl], or cleartext (h2c) through prior knowledge or an upgrade without it. */
+    public val http2: Boolean = false,
+    /** Compresses responses when set and the client accepts gzip or deflate. */
+    public val compression: CompressionConfig? = null,
+    /** Maximum size of one WebSocket frame in bytes. */
+    public val webSocketMaxFrameSize: Int = 64 * 1024,
+    /** Maximum size of one WebSocket message in bytes, after the server joins its frames. */
+    public val webSocketMaxMessageSize: Int = 1024 * 1024,
 ) {
     init {
         require(port in 0..65535) { "Invalid port: $port" }
         require(ioThreads >= 0) { "ioThreads must be nonnegative: $ioThreads" }
         require(maxContentLength > 0) { "maxContentLength must be positive: $maxContentLength" }
+        require(!idleTimeout.isNegative()) { "idleTimeout must be nonnegative: $idleTimeout" }
+        require(!requestReadTimeout.isNegative()) { "requestReadTimeout must be nonnegative: $requestReadTimeout" }
+        require(webSocketMaxFrameSize > 0) { "webSocketMaxFrameSize must be positive: $webSocketMaxFrameSize" }
+        require(webSocketMaxMessageSize >= webSocketMaxFrameSize) { "webSocketMaxMessageSize must be at least webSocketMaxFrameSize" }
+    }
+}
+
+/**
+ * The server certificate and private key. Specify either PEM files ([certificateChain] and [privateKey])
+ * or a key store ([keyStore]).
+ */
+public class SslConfig(
+    /** PEM file with the server certificate followed by any intermediate certificates. */
+    public val certificateChain: Path? = null,
+    /** PEM file with the PKCS#8 private key of the certificate. */
+    public val privateKey: Path? = null,
+    /** Password of an encrypted [privateKey]. */
+    public val privateKeyPassword: String? = null,
+    /** PKCS#12 or JKS file with the private key and certificate chain. */
+    public val keyStore: Path? = null,
+    public val keyStorePassword: String? = null,
+    public val keyStoreType: String = "PKCS12",
+    /** TLS protocol versions to enable. */
+    public val protocols: List<String> = listOf("TLSv1.3", "TLSv1.2"),
+) {
+    init {
+        val pem = certificateChain != null || privateKey != null
+        require(pem != (keyStore != null)) { "Specify either certificateChain and privateKey or keyStore for SSL" }
+        require(!pem || (certificateChain != null && privateKey != null)) { "SSL with PEM files requires both certificateChain and privateKey" }
+        require(protocols.isNotEmpty()) { "Specify at least one TLS protocol" }
+    }
+}
+
+public class CompressionConfig(
+    /** Responses with a known body smaller than this many bytes are sent uncompressed. */
+    public val minResponseSize: Int = 1024,
+    /** Media types to compress, matched without parameters. A wildcard subtype, such as `text` followed by `/` and `*`, matches a whole type. */
+    public val mimeTypes: Set<String> = DEFAULT_MIME_TYPES,
+) {
+    init {
+        require(minResponseSize >= 0) { "minResponseSize must be nonnegative: $minResponseSize" }
+    }
+
+    /** Returns whether a response with [contentType] should be compressed. */
+    public fun compresses(contentType: String?): Boolean {
+        val type = contentType?.substringBefore(';')?.trim()?.lowercase() ?: return false
+        return type in mimeTypes || (type.substringBefore('/') + "/*") in mimeTypes
+    }
+
+    public companion object {
+        /** Text formats. Excludes `text/event-stream` because compression can delay events. */
+        public val DEFAULT_MIME_TYPES: Set<String> = setOf(
+            "text/html", "text/plain", "text/css", "text/csv", "text/xml", "text/javascript",
+            "application/json", "application/x-ndjson", "application/problem+json", "application/javascript",
+            "application/xml", "image/svg+xml",
+        )
     }
 }

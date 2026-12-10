@@ -4,7 +4,11 @@ import io.vaxcer.core.convert.DataSize
 import io.vaxcer.runtime.BlockingDispatcher
 import io.vaxcer.runtime.BlockingMonitor
 import io.vaxcer.web.cors.CorsConfig
+import io.vaxcer.web.filter.ForwardedHeadersFilter
 import io.vaxcer.web.http.HttpMethod
+import io.vaxcer.web.server.CompressionConfig
+import io.vaxcer.web.server.SslConfig
+import java.nio.file.Path
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -17,9 +21,17 @@ import kotlin.time.Duration.Companion.seconds
  * max-content-length = "10MB"
  * shutdown-grace-period = "10s"
  *
+ * idle-timeout = "60s"
+ * request-read-timeout = "30s"
+ *
  * [vaxcer.server.cors]
  * enabled = true
  * allowed-origins = ["https://app.example.com"]
+ *
+ * [vaxcer.server.ssl]
+ * enabled = true
+ * certificate-chain = "/etc/tls/fullchain.pem"
+ * private-key = "/etc/tls/privkey.pem"
  * ```
  */
 internal data class ServerProperties(
@@ -33,6 +45,94 @@ internal data class ServerProperties(
     val transport: io.vaxcer.web.server.Transport = io.vaxcer.web.server.Transport.AUTO,
     /** Maximum streaming request body size (`@RequestBody body: Flow<...>`). Leave unset for no limit. */
     val maxStreamingContentLength: DataSize? = null,
+    /** Closes a connection with no request in progress and no traffic. "0s" disables the limit. */
+    val idleTimeout: Duration = 60.seconds,
+    /** Closes a connection that does not deliver the request headers and buffered body in time. "0s" disables the limit. */
+    val requestReadTimeout: Duration = 30.seconds,
+    /** Returns 503 when a handler does not produce a response in time. "0s", the default, disables the limit. */
+    val requestTimeout: Duration = Duration.ZERO,
+    val ssl: SslProperties = SslProperties(),
+    val http2: Http2Properties = Http2Properties(),
+    val compression: CompressionProperties = CompressionProperties(),
+    val forwardedHeaders: ForwardedHeadersProperties = ForwardedHeadersProperties(),
+    val accessLog: AccessLogProperties = AccessLogProperties(),
+    val websocket: WebSocketProperties = WebSocketProperties(),
+)
+
+internal data class SslProperties(
+    val enabled: Boolean = false,
+    val certificateChain: String? = null,
+    val privateKey: String? = null,
+    val privateKeyPassword: String? = null,
+    val keyStore: String? = null,
+    val keyStorePassword: String? = null,
+    val keyStoreType: String = "PKCS12",
+    val protocols: List<String> = listOf("TLSv1.3", "TLSv1.2"),
+) {
+    fun toConfig(): SslConfig? = if (!enabled) null else SslConfig(
+        certificateChain = certificateChain?.let(Path::of),
+        privateKey = privateKey?.let(Path::of),
+        privateKeyPassword = privateKeyPassword,
+        keyStore = keyStore?.let(Path::of),
+        keyStorePassword = keyStorePassword,
+        keyStoreType = keyStoreType,
+        protocols = protocols,
+    )
+
+    override fun toString(): String = "SslProperties(enabled=$enabled)"
+}
+
+internal data class Http2Properties(val enabled: Boolean = false)
+
+internal data class CompressionProperties(
+    val enabled: Boolean = false,
+    val minResponseSize: DataSize = DataSize.ofKilobytes(1),
+    val mimeTypes: List<String> = CompressionConfig.DEFAULT_MIME_TYPES.toList(),
+) {
+    fun toConfig(): CompressionConfig? =
+        if (!enabled) null else CompressionConfig(minResponseSize.intBytes, mimeTypes.mapTo(LinkedHashSet()) { it.lowercase() })
+}
+
+internal data class ForwardedHeadersProperties(
+    val enabled: Boolean = false,
+    val trustedProxies: List<String> = ForwardedHeadersFilter.DEFAULT_TRUSTED_PROXIES,
+)
+
+internal data class AccessLogProperties(val enabled: Boolean = false)
+
+internal data class WebSocketProperties(
+    val maxFrameSize: DataSize = DataSize.ofKilobytes(64),
+    val maxMessageSize: DataSize = DataSize.ofMegabytes(1),
+)
+
+/**
+ * Settings under `vaxcer.static.*`. Serves files for GET and HEAD requests that match no route.
+ * ```toml
+ * [vaxcer.static]
+ * locations = ["classpath:static", "file:/var/www"]
+ * path = "/"
+ * cache-control = "max-age=3600"
+ * ```
+ */
+internal data class StaticProperties(
+    val enabled: Boolean = true,
+    val locations: List<String> = listOf("classpath:static"),
+    val path: String = "/",
+    val cacheControl: String? = null,
+)
+
+/**
+ * Settings under `vaxcer.health.*`.
+ * ```toml
+ * [vaxcer.health]
+ * path = "/health"
+ * timeout = "5s"
+ * ```
+ */
+internal data class HealthProperties(
+    val enabled: Boolean = true,
+    val path: String = "/health",
+    val timeout: Duration = 5.seconds,
 )
 
 internal data class CorsProperties(

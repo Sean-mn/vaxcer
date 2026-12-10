@@ -7,6 +7,8 @@ import io.vaxcer.web.annotation.RequestMapping
 import io.vaxcer.web.annotation.ResponseStatus
 import io.vaxcer.web.annotation.resolveMapping
 import io.vaxcer.web.annotation.resolveStatus
+import io.vaxcer.web.http.HttpRequest
+import io.vaxcer.web.http.HttpResponse
 import io.vaxcer.web.http.HttpStatus
 import io.vaxcer.web.error.ErrorHandler
 import io.vaxcer.web.json.JsonCodec
@@ -104,7 +106,7 @@ public class ControllerRegistrar(
         val binders = parameters.map { parameter ->
             resolvers.firstNotNullOfOrNull { it.binderFor(parameter) }
                 ?: throw IllegalStateException(
-                    "Cannot bind $parameter. Annotate it with @RequestBody, @RequestParam, @PathVariable, or @RequestHeader",
+                    "Cannot bind $parameter. Annotate it with @RequestBody, @RequestParam, @PathVariable, @RequestHeader, @CookieValue, or @FormField",
                 )
         }.toTypedArray()
 
@@ -135,7 +137,11 @@ public class ControllerRegistrar(
             HandlerChain { request -> interceptor.intercept(request, info, next) }
         }
         val streaming = parameters.any { it.annotation<RequestBody>() != null && it.classifier in STREAMING_BODY_TYPES }
-        return if (streaming) RouteHandler.streaming { chain.proceed(it) } else RouteHandler { chain.proceed(it) }
+        return object : RouteHandler {
+            override val streamingBody: Boolean get() = streaming
+            override val handlerInfo: HandlerInfo get() = info
+            override suspend fun handle(request: HttpRequest): HttpResponse = chain.proceed(request)
+        }
     }
 
     private fun validatePathVariables(parameters: List<MethodParameter>, path: String, description: String) {

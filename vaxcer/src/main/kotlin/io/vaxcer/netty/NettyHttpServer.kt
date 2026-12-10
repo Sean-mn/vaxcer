@@ -2,7 +2,9 @@ package io.vaxcer.netty
 
 import io.netty.bootstrap.ServerBootstrap
 import io.netty.channel.Channel
+import io.netty.channel.ChannelHandlerContext
 import io.netty.channel.ChannelInitializer
+import io.netty.channel.ChannelPipeline
 import io.netty.channel.ChannelOption
 import io.netty.channel.EventLoopGroup
 import io.netty.channel.MultiThreadIoEventLoopGroup
@@ -10,6 +12,21 @@ import io.netty.channel.socket.SocketChannel
 import io.netty.handler.codec.http.HttpObjectAggregator
 import io.netty.handler.codec.http.HttpServerCodec
 import io.netty.handler.codec.http.HttpServerKeepAliveHandler
+import io.netty.handler.codec.http.HttpServerUpgradeHandler
+import io.netty.handler.codec.http2.CleartextHttp2ServerUpgradeHandler
+import io.netty.handler.codec.http2.Http2CodecUtil
+import io.netty.handler.codec.http2.Http2FrameCodec
+import io.netty.handler.codec.http2.Http2FrameCodecBuilder
+import io.netty.handler.codec.http2.Http2MultiplexHandler
+import io.netty.handler.codec.http2.Http2ServerUpgradeCodec
+import io.netty.handler.codec.http2.Http2Settings
+import io.netty.handler.codec.http2.Http2StreamChannel
+import io.netty.handler.codec.http2.Http2StreamFrameToHttpObjectCodec
+import io.netty.handler.ssl.ApplicationProtocolNames
+import io.netty.handler.ssl.ApplicationProtocolNegotiationHandler
+import io.netty.handler.ssl.SslContext
+import io.netty.handler.timeout.IdleStateHandler
+import io.netty.util.AsciiString
 import io.vaxcer.runtime.BlockedThreadEvent
 import io.vaxcer.runtime.BlockingMonitor
 import io.vaxcer.web.HttpExchangeObserver
@@ -40,6 +57,8 @@ public class NettyHttpServer private constructor(
         this(config, webHandler, BlockingMonitor::logBlocked, observer)
 
     private val runtime = ServerRuntime(config.blockedThreadThreshold?.let { BlockingMonitor(it, onBlocked) })
+    /** Built at construction so that a bad certificate or key fails before the server binds. */
+    private val sslContext: SslContext? = config.ssl?.let { SslContexts.create(it, config.http2) }
     private val started = AtomicBoolean(false)
     private val stopped = AtomicBoolean(false)
     private val terminated = CountDownLatch(1)
@@ -76,14 +95,7 @@ public class NettyHttpServer private constructor(
                 .childOption(ChannelOption.TCP_NODELAY, true)
                 .childOption(ChannelOption.SO_KEEPALIVE, true)
                 .childHandler(object : ChannelInitializer<SocketChannel>() {
-                    override fun initChannel(ch: SocketChannel) {
-                        ch.pipeline()
-                            .addLast("codec", HttpServerCodec(config.maxInitialLineLength, config.maxHeaderSize, 8192))
-                            .addLast("keepAlive", HttpServerKeepAliveHandler())
-                            .addLast("streamingBody", StreamingBodyHandler(webHandler, config.maxStreamingContentLength))
-                            .addLast("aggregator", HttpObjectAggregator(config.maxContentLength))
-                            .addLast("dispatcher", RequestDispatchHandler(webHandler, runtime, observer))
-                    }
+                    override fun initChannel(ch: SocketChannel) = configureConnection(ch)
                 })
                 .bind(config.host, config.port)
                 .sync()
@@ -99,8 +111,111 @@ public class NettyHttpServer private constructor(
         if (config.installShutdownHook) {
             shutdownHook = Thread({ stop() }, "vaxcer-shutdown").also { Runtime.getRuntime().addShutdownHook(it) }
         }
-        log.info("Vaxcer started on {}:{} ({} routes, {})", config.host, port, webHandler.router.routes.size, transport.name.lowercase())
+        val protocols = buildList {
+            add(if (sslContext != null) "https" else "http")
+            if (config.http2) add(if (sslContext != null) "h2" else "h2c")
+        }.joinToString("+")
+        log.info("Vaxcer started on {}:{} ({} routes, {}, {})", config.host, port, webHandler.router.routes.size, transport.name.lowercase(), protocols)
         return this
+    }
+
+    /**
+     * Builds the pipeline of a new connection:
+     * idle timer, request read timer, optional TLS, then HTTP/1.1, HTTP/2 through ALPN, or cleartext HTTP/2.
+     */
+    private fun configureConnection(ch: SocketChannel) {
+        val pipeline = ch.pipeline()
+        if (config.idleTimeout.isPositive()) {
+            pipeline.addLast(IDLE, IdleStateHandler(0, 0, config.idleTimeout.inWholeNanoseconds, TimeUnit.NANOSECONDS))
+        }
+        val timer = config.requestReadTimeout.takeIf { it.isPositive() }?.let { RequestReadTimer(it.inWholeNanoseconds) }
+        timer?.let { pipeline.addLast(READ_TIMER_START, it.start) }
+        if (sslContext != null) {
+            pipeline.addLast(SSL, sslContext.newHandler(ch.alloc()))
+            if (config.http2) {
+                pipeline.addLast(object : ApplicationProtocolNegotiationHandler(ApplicationProtocolNames.HTTP_1_1) {
+                    override fun configurePipeline(ctx: ChannelHandlerContext, protocol: String) {
+                        if (protocol == ApplicationProtocolNames.HTTP_2) {
+                            addHttp2(ctx.pipeline())
+                        } else {
+                            ctx.pipeline().addLast(CODEC, httpCodec())
+                            addHttp1(ctx.pipeline(), timer)
+                        }
+                    }
+                })
+                return
+            }
+        } else if (config.http2) {
+            addCleartextHttp2(pipeline, timer)
+            return
+        }
+        pipeline.addLast(CODEC, httpCodec())
+        addHttp1(pipeline, timer)
+    }
+
+    private fun httpCodec() = HttpServerCodec(config.maxInitialLineLength, config.maxHeaderSize, 8192)
+
+    /** Adds the HTTP/1.1 handlers that follow the codec. */
+    private fun addHttp1(pipeline: ChannelPipeline, timer: RequestReadTimer?) {
+        pipeline.addLast(KEEP_ALIVE, HttpServerKeepAliveHandler())
+        config.compression?.let { pipeline.addLast(COMPRESSOR, ResponseCompressor(it)) }
+        pipeline.addLast(STREAMING_BODY, StreamingBodyHandler(webHandler, config.maxStreamingContentLength))
+        pipeline.addLast(AGGREGATOR, HttpObjectAggregator(config.maxContentLength))
+        timer?.let { pipeline.addLast(READ_TIMER_END, it.end) }
+        pipeline.addLast(DISPATCHER, RequestDispatchHandler(webHandler, runtime, observer, config))
+    }
+
+    private fun http2FrameCodec(): Http2FrameCodec = Http2FrameCodecBuilder.forServer()
+        .initialSettings(Http2Settings.defaultSettings().maxHeaderListSize(config.maxHeaderSize.toLong()))
+        .build()
+
+    /** Runs HTTP/1.1 handlers on each HTTP/2 stream, so handlers see the same request and response objects. */
+    private fun http2Streams() = Http2MultiplexHandler(object : ChannelInitializer<Http2StreamChannel>() {
+        override fun initChannel(ch: Http2StreamChannel) {
+            val pipeline = ch.pipeline()
+            pipeline.addLast(Http2StreamFrameToHttpObjectCodec(true))
+            config.compression?.let { pipeline.addLast(COMPRESSOR, ResponseCompressor(it)) }
+            pipeline.addLast(STREAMING_BODY, StreamingBodyHandler(webHandler, config.maxStreamingContentLength))
+            pipeline.addLast(AGGREGATOR, HttpObjectAggregator(config.maxContentLength))
+            pipeline.addLast(DISPATCHER, RequestDispatchHandler(webHandler, runtime, observer, config))
+        }
+    })
+
+    private fun addHttp2(pipeline: ChannelPipeline) {
+        val codec = http2FrameCodec()
+        pipeline.addLast(codec)
+        pipeline.addLast(http2Streams())
+        onHttp2(pipeline, codec)
+    }
+
+    /** HTTP/2 has no request read timer on the connection. The idle timer closes the connection only when no stream is open. */
+    private fun onHttp2(pipeline: ChannelPipeline, codec: Http2FrameCodec) {
+        for (name in HTTP1_HANDLERS) if (pipeline.get(name) != null) pipeline.remove(name)
+        if (pipeline.get(IDLE) != null) pipeline.addAfter(IDLE, HTTP2_IDLE, Http2IdleCloser(codec))
+    }
+
+    /** Accepts h2c through prior knowledge or an `Upgrade: h2c` request. Other requests continue as HTTP/1.1. */
+    private fun addCleartextHttp2(pipeline: ChannelPipeline, timer: RequestReadTimer?) {
+        val source = httpCodec()
+        val upgrade = HttpServerUpgradeHandler(source, { protocol ->
+            if (AsciiString.contentEquals(Http2CodecUtil.HTTP_UPGRADE_PROTOCOL_NAME, protocol)) {
+                val codec = http2FrameCodec()
+                val delegate = Http2ServerUpgradeCodec(codec, http2Streams())
+                // Http2FrameCodec consumes the upgrade event, so finish the switch to HTTP/2 here.
+                object : HttpServerUpgradeHandler.UpgradeCodec by delegate {
+                    override fun upgradeTo(ctx: ChannelHandlerContext, upgradeRequest: io.netty.handler.codec.http.FullHttpRequest) {
+                        delegate.upgradeTo(ctx, upgradeRequest)
+                        onHttp2(ctx.pipeline(), codec)
+                    }
+                }
+            } else {
+                null
+            }
+        }, config.maxContentLength)
+        pipeline.addLast(CleartextHttp2ServerUpgradeHandler(source, upgrade, object : ChannelInitializer<io.netty.channel.Channel>() {
+            override fun initChannel(ch: io.netty.channel.Channel) = addHttp2(ch.pipeline())
+        }))
+        addHttp1(pipeline, timer)
     }
 
     override fun stop(gracePeriod: Duration) {
@@ -136,7 +251,21 @@ public class NettyHttpServer private constructor(
         terminated.await()
     }
 
-    private companion object {
+    internal companion object {
         private val log = LoggerFactory.getLogger(NettyHttpServer::class.java)
+        const val IDLE = "idle"
+        const val HTTP2_IDLE = "http2Idle"
+        const val READ_TIMER_START = "readTimerStart"
+        const val READ_TIMER_END = "readTimerEnd"
+        const val SSL = "ssl"
+        const val CODEC = "codec"
+        const val KEEP_ALIVE = "keepAlive"
+        const val COMPRESSOR = "compressor"
+        const val STREAMING_BODY = "streamingBody"
+        const val AGGREGATOR = "aggregator"
+        const val DISPATCHER = "dispatcher"
+
+        /** Connection-level HTTP/1.1 handlers that an HTTP/2 connection does not use. */
+        private val HTTP1_HANDLERS = listOf(READ_TIMER_START, READ_TIMER_END, KEEP_ALIVE, COMPRESSOR, STREAMING_BODY, AGGREGATOR, DISPATCHER)
     }
 }
