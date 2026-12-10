@@ -21,13 +21,13 @@ class JwtVerifierTest {
     private val settings = SecurityProperties("https://issuer.example", "orders", "https://issuer.example/keys")
 
     @Test
-    fun `a verified access token supplies the user identity and permissions`() = runBlocking {
+    fun `when an access token verifies then its subject scopes and roles form the principal`() = runBlocking {
         val verifier = JwtVerifier(settings, ImmutableJWKSet(JWKSet(key.toPublicJWK())))
         assertEquals(SecurityPrincipal("user", setOf("read", "write"), setOf("operator")), verifier.verify(token()))
     }
 
     @Test
-    fun `verification checks the signing key token type and required claims`() = runBlocking {
+    fun `when a token violates signature or claim requirements then verification rejects it`() = runBlocking {
         val verifier = JwtVerifier(settings, ImmutableJWKSet(JWKSet(key.toPublicJWK())))
         assertNull(verifier.verify(token(type = "JWT")))
         assertNull(verifier.verify(token(algorithm = JWSAlgorithm.PS256)))
