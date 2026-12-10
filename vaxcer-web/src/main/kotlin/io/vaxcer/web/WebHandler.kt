@@ -1,14 +1,17 @@
 package io.vaxcer.web
 
+import io.vaxcer.runtime.currentRequestContextOrNull
 import io.vaxcer.web.error.ErrorHandler
 import io.vaxcer.web.error.MethodNotAllowedException
 import io.vaxcer.web.error.ResponseStatusException
 import io.vaxcer.web.filter.FilterChain
 import io.vaxcer.web.filter.WebFilter
+import io.vaxcer.web.http.Form
 import io.vaxcer.web.http.HttpMethod
 import io.vaxcer.web.http.HttpRequest
 import io.vaxcer.web.http.HttpResponse
 import io.vaxcer.web.http.HttpStatus
+import io.vaxcer.web.http.MultipartConfig
 import io.vaxcer.web.routing.RouteAccess
 import io.vaxcer.web.routing.RouteMatch
 import io.vaxcer.web.routing.Router
@@ -28,6 +31,8 @@ import kotlin.time.Duration
  *   It does not limit a response stream after the handler returns it.
  * - [notFound] handles GET and HEAD requests that match no route, for example to serve static files.
  *   It returns null to keep the 404 response.
+ * - [multipart] limits form bodies. Temporary upload files are deleted when this handler returns,
+ *   so a response stream must not read them later.
  */
 public class WebHandler(
     public val router: Router,
@@ -36,6 +41,7 @@ public class WebHandler(
     private val access: RouteAccess?,
     private val requestTimeout: Duration? = null,
     private val notFound: NotFoundHandler? = null,
+    private val multipart: MultipartConfig? = null,
 ) {
     public constructor(router: Router, errorHandler: ErrorHandler, filters: List<WebFilter> = emptyList()) :
         this(router, errorHandler, filters, null)
@@ -57,9 +63,14 @@ public class WebHandler(
     }
 
     public suspend fun handle(request: HttpRequest): HttpResponse {
-        if (requestTimeout == null) return guarded(request) { filterAt(0, request) }
-        return withTimeoutOrNull(requestTimeout) { guarded(request) { filterAt(0, request) } }
-            ?: errorHandler.handle(request, ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Request timed out after $requestTimeout"))
+        if (multipart != null) currentRequestContextOrNull()?.set(Form.CONFIG_ATTRIBUTE, multipart)
+        try {
+            if (requestTimeout == null) return guarded(request) { filterAt(0, request) }
+            return withTimeoutOrNull(requestTimeout) { guarded(request) { filterAt(0, request) } }
+                ?: errorHandler.handle(request, ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Request timed out after $requestTimeout"))
+        } finally {
+            Form.deleteTemporaryFiles()
+        }
     }
 
     private suspend fun filterAt(index: Int, request: HttpRequest): HttpResponse {

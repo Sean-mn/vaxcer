@@ -70,4 +70,58 @@ class StaticResourcesTest {
             Files.deleteIfExists(outside)
         }
     }
+
+    @Test
+    fun `answers 304 to a matching ETag before checking the date`() = runBlocking {
+        Files.writeString(root.resolve("a.txt"), "hello")
+        val resources = StaticResources(listOf("file:$root"))
+        val etag = resources.handle(get("/a.txt"))!!.headers["ETag"]!!
+        assertEquals(304, resources.handle(get("/a.txt", "If-None-Match" to "\"other\", W/$etag"))!!.status.code)
+        // A mismatching ETag wins over a matching date.
+        val changed = resources.handle(get("/a.txt", "If-None-Match" to "\"other\"", "If-Modified-Since" to "Fri, 01 Jan 2100 00:00:00 GMT"))!!
+        assertEquals(200, changed.status.code)
+    }
+
+    @Test
+    fun `serves single byte ranges`() = runBlocking {
+        Files.writeString(root.resolve("a.txt"), "0123456789")
+        val resources = StaticResources(listOf("file:$root"))
+        val full = resources.handle(get("/a.txt"))!!
+        assertEquals("bytes", full.headers["Accept-Ranges"])
+
+        val middle = resources.handle(get("/a.txt", "Range" to "bytes=2-4"))!!
+        assertEquals(206, middle.status.code)
+        assertEquals("234", String(middle.body))
+        assertEquals("bytes 2-4/10", middle.headers["Content-Range"])
+        assertEquals("789", String(resources.handle(get("/a.txt", "Range" to "bytes=-3"))!!.body))
+        assertEquals("89", String(resources.handle(get("/a.txt", "Range" to "bytes=8-100"))!!.body))
+
+        val outside = resources.handle(get("/a.txt", "Range" to "bytes=10-"))!!
+        assertEquals(416, outside.status.code)
+        assertEquals("bytes */10", outside.headers["Content-Range"])
+        assertEquals(200, resources.handle(get("/a.txt", "Range" to "bytes=0-1,4-5"))!!.status.code)
+        assertEquals(200, resources.handle(get("/a.txt", "Range" to "bytes=2-4", "If-Range" to "\"stale\""))!!.status.code)
+        assertEquals(206, resources.handle(get("/a.txt", "Range" to "bytes=2-4", "If-Range" to full.headers["ETag"]!!))!!.status.code)
+    }
+
+    @Test
+    fun `serves a precompressed variant that the client accepts`() = runBlocking {
+        Files.writeString(root.resolve("app.js"), "plain")
+        Files.writeString(root.resolve("app.js.gz"), "gzipped")
+        Files.writeString(root.resolve("other.js.br"), "orphan")
+        val resources = StaticResources(listOf("file:$root"), precompressed = true)
+
+        val gzip = resources.handle(get("/app.js", "Accept-Encoding" to "br;q=0, gzip"))!!
+        assertEquals("gzipped", String(gzip.body))
+        assertEquals("gzip", gzip.headers["Content-Encoding"])
+        assertEquals("text/javascript; charset=UTF-8", gzip.headers[HttpHeaders.CONTENT_TYPE])
+        assertEquals("Accept-Encoding", gzip.headers["Vary"])
+        assertNull(gzip.headers["Accept-Ranges"])
+
+        val plain = resources.handle(get("/app.js"))!!
+        assertEquals("plain", String(plain.body))
+        assertNull(plain.headers["Content-Encoding"])
+        assertNull(resources.handle(get("/other.js", "Accept-Encoding" to "br")))
+        assertEquals(listOf("br", "gzip"), StaticResources.acceptedEncodings("gzip;q=0.5, br, deflate"))
+    }
 }

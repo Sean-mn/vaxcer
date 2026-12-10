@@ -18,8 +18,8 @@ public abstract interface class io/vaxcer/web/HttpExchangeObserver {
 public final class io/vaxcer/web/WebHandler {
 	public fun <init> (Lio/vaxcer/web/routing/Router;Lio/vaxcer/web/error/ErrorHandler;Ljava/util/List;)V
 	public synthetic fun <init> (Lio/vaxcer/web/routing/Router;Lio/vaxcer/web/error/ErrorHandler;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Lio/vaxcer/web/routing/Router;Lio/vaxcer/web/error/ErrorHandler;Ljava/util/List;Lio/vaxcer/web/routing/RouteAccess;Lkotlin/time/Duration;Lio/vaxcer/web/WebHandler$NotFoundHandler;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Lio/vaxcer/web/routing/Router;Lio/vaxcer/web/error/ErrorHandler;Ljava/util/List;Lio/vaxcer/web/routing/RouteAccess;Lkotlin/time/Duration;Lio/vaxcer/web/WebHandler$NotFoundHandler;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lio/vaxcer/web/routing/Router;Lio/vaxcer/web/error/ErrorHandler;Ljava/util/List;Lio/vaxcer/web/routing/RouteAccess;Lkotlin/time/Duration;Lio/vaxcer/web/WebHandler$NotFoundHandler;Lio/vaxcer/web/http/MultipartConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lio/vaxcer/web/routing/Router;Lio/vaxcer/web/error/ErrorHandler;Ljava/util/List;Lio/vaxcer/web/routing/RouteAccess;Lkotlin/time/Duration;Lio/vaxcer/web/WebHandler$NotFoundHandler;Lio/vaxcer/web/http/MultipartConfig;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun acceptsStreamingBody (Lio/vaxcer/web/http/HttpMethod;Ljava/lang/String;)Z
 	public final fun getRouter ()Lio/vaxcer/web/routing/Router;
 	public final fun handle (Lio/vaxcer/web/http/HttpRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -320,12 +320,14 @@ public final class io/vaxcer/web/http/Cookie$Companion {
 
 public final class io/vaxcer/web/http/FilePart {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;[B)V
-	public final fun getContent ()[B
+	public final fun bytes (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getContentType ()Ljava/lang/String;
 	public final fun getFilename ()Ljava/lang/String;
 	public final fun getName ()Ljava/lang/String;
-	public final fun getSize ()I
+	public final fun getSize ()J
+	public final fun inputStream ()Ljava/io/InputStream;
 	public fun toString ()Ljava/lang/String;
+	public final fun transferTo (Ljava/nio/file/Path;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class io/vaxcer/web/http/Form {
@@ -341,7 +343,8 @@ public final class io/vaxcer/web/http/Form {
 
 public final class io/vaxcer/web/http/Form$Companion {
 	public final fun getEMPTY ()Lio/vaxcer/web/http/Form;
-	public final fun parse (Ljava/lang/String;[B)Lio/vaxcer/web/http/Form;
+	public final fun parse (Ljava/lang/String;[BLio/vaxcer/web/http/MultipartConfig;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun parse$default (Lio/vaxcer/web/http/Form$Companion;Ljava/lang/String;[BLio/vaxcer/web/http/MultipartConfig;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class io/vaxcer/web/http/FormKt {
@@ -512,6 +515,17 @@ public final class io/vaxcer/web/http/HttpStatus$Companion {
 	public final fun getUNPROCESSABLE_ENTITY ()Lio/vaxcer/web/http/HttpStatus;
 	public final fun getUNSUPPORTED_MEDIA_TYPE ()Lio/vaxcer/web/http/HttpStatus;
 	public final fun valueOf (I)Lio/vaxcer/web/http/HttpStatus;
+}
+
+public final class io/vaxcer/web/http/MultipartConfig {
+	public fun <init> ()V
+	public fun <init> (JJJLjava/nio/file/Path;)V
+	public synthetic fun <init> (JJJLjava/nio/file/Path;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getFileSizeThreshold ()J
+	public final fun getLocation ()Ljava/nio/file/Path;
+	public final fun getMaxFileSize ()J
+	public final fun getMaxRequestSize ()J
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class io/vaxcer/web/http/RequestBodyStream : kotlinx/coroutines/flow/Flow {
@@ -741,8 +755,8 @@ public final class io/vaxcer/web/mvc/MethodParameter {
 
 public final class io/vaxcer/web/resource/StaticResources : io/vaxcer/web/WebHandler$NotFoundHandler {
 	public static final field Companion Lio/vaxcer/web/resource/StaticResources$Companion;
-	public fun <init> (Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/ClassLoader;)V
-	public synthetic fun <init> (Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/ClassLoader;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/ClassLoader;Z)V
+	public synthetic fun <init> (Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/ClassLoader;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun handle (Lio/vaxcer/web/http/HttpRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
@@ -876,12 +890,14 @@ public final class io/vaxcer/web/server/HttpServer$DefaultImpls {
 
 public final class io/vaxcer/web/server/ServerConfig {
 	public fun <init> ()V
-	public synthetic fun <init> (Ljava/lang/String;IIIIIZLkotlin/time/Duration;Lio/vaxcer/web/server/Transport;JJJLio/vaxcer/web/server/SslConfig;ZLio/vaxcer/web/server/CompressionConfig;IIILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Ljava/lang/String;IIIIIZLkotlin/time/Duration;Lio/vaxcer/web/server/Transport;JJJLio/vaxcer/web/server/SslConfig;ZLio/vaxcer/web/server/CompressionConfig;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;IIIIIZLkotlin/time/Duration;Lio/vaxcer/web/server/Transport;JJJJLio/vaxcer/web/server/SslConfig;ZILio/vaxcer/web/server/CompressionConfig;IIZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;IIIIIZLkotlin/time/Duration;Lio/vaxcer/web/server/Transport;JJJJLio/vaxcer/web/server/SslConfig;ZILio/vaxcer/web/server/CompressionConfig;IIZLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getBlockedThreadThreshold-FghU774 ()Lkotlin/time/Duration;
+	public final fun getBodyReadTimeout-UwyO8pc ()J
 	public final fun getCompression ()Lio/vaxcer/web/server/CompressionConfig;
 	public final fun getHost ()Ljava/lang/String;
 	public final fun getHttp2 ()Z
+	public final fun getHttp2MaxConcurrentStreams ()I
 	public final fun getIdleTimeout-UwyO8pc ()J
 	public final fun getInstallShutdownHook ()Z
 	public final fun getIoThreads ()I
@@ -893,6 +909,7 @@ public final class io/vaxcer/web/server/ServerConfig {
 	public final fun getRequestReadTimeout-UwyO8pc ()J
 	public final fun getSsl ()Lio/vaxcer/web/server/SslConfig;
 	public final fun getTransport ()Lio/vaxcer/web/server/Transport;
+	public final fun getWebSocketCompression ()Z
 	public final fun getWebSocketMaxFrameSize ()I
 	public final fun getWebSocketMaxMessageSize ()I
 }

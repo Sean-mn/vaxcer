@@ -1,25 +1,27 @@
 package io.vaxcer.web.mvc
 
 import io.vaxcer.web.annotation.Blocking
+import io.vaxcer.web.annotation.FormField
 import io.vaxcer.web.annotation.PathVariable
 import io.vaxcer.web.annotation.RequestBody
 import io.vaxcer.web.annotation.RequestMapping
 import io.vaxcer.web.annotation.ResponseStatus
 import io.vaxcer.web.annotation.resolveMapping
 import io.vaxcer.web.annotation.resolveStatus
+import io.vaxcer.web.error.ErrorHandler
+import io.vaxcer.web.http.Form
 import io.vaxcer.web.http.HttpRequest
 import io.vaxcer.web.http.HttpResponse
 import io.vaxcer.web.http.HttpStatus
-import io.vaxcer.web.error.ErrorHandler
 import io.vaxcer.web.json.JsonCodec
-import io.vaxcer.web.validation.BodyValidator
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import io.vaxcer.web.routing.PathPattern
 import io.vaxcer.web.routing.Route
 import io.vaxcer.web.routing.RouteHandler
 import io.vaxcer.web.routing.Router
+import io.vaxcer.web.validation.BodyValidator
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import org.slf4j.LoggerFactory
 import kotlin.reflect.KFunction
 import kotlin.reflect.KParameter
@@ -136,7 +138,10 @@ public class ControllerRegistrar(
         val chain = applicable.foldRight(withLocalHandlers) { interceptor, next ->
             HandlerChain { request -> interceptor.intercept(request, info, next) }
         }
-        val streaming = parameters.any { it.annotation<RequestBody>() != null && it.classifier in STREAMING_BODY_TYPES }
+        // Form parameters also stream, so large uploads go to temporary files instead of the aggregated body.
+        val streaming = parameters.any {
+            (it.annotation<RequestBody>() != null && it.classifier in STREAMING_BODY_TYPES) || it.annotation<FormField>() != null || it.classifier == Form::class
+        }
         return object : RouteHandler {
             override val streamingBody: Boolean get() = streaming
             override val handlerInfo: HandlerInfo get() = info

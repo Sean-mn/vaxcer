@@ -59,16 +59,26 @@ public class ServerConfig(
      * Zero disables the limit.
      */
     public val requestReadTimeout: Duration = 30.seconds,
+    /**
+     * Closes a connection when a streaming request body delivers no data for this long. Time while the server pauses reads
+     * for backpressure does not count. The check runs once per period, so a stalled body is detected within twice this time.
+     * Zero disables the limit.
+     */
+    public val bodyReadTimeout: Duration = 30.seconds,
     /** Serves HTTPS when set. */
     public val ssl: SslConfig? = null,
     /** Accepts HTTP/2: negotiated through ALPN with [ssl], or cleartext (h2c) through prior knowledge or an upgrade without it. */
     public val http2: Boolean = false,
+    /** Maximum number of concurrent streams that one HTTP/2 client connection can open. */
+    public val http2MaxConcurrentStreams: Int = 100,
     /** Compresses responses when set and the client accepts gzip or deflate. */
     public val compression: CompressionConfig? = null,
     /** Maximum size of one WebSocket frame in bytes. */
     public val webSocketMaxFrameSize: Int = 64 * 1024,
     /** Maximum size of one WebSocket message in bytes, after the server joins its frames. */
     public val webSocketMaxMessageSize: Int = 1024 * 1024,
+    /** Accepts the permessage-deflate extension (RFC 7692) when the client offers it. */
+    public val webSocketCompression: Boolean = false,
 ) {
     init {
         require(port in 0..65535) { "Invalid port: $port" }
@@ -76,6 +86,8 @@ public class ServerConfig(
         require(maxContentLength > 0) { "maxContentLength must be positive: $maxContentLength" }
         require(!idleTimeout.isNegative()) { "idleTimeout must be nonnegative: $idleTimeout" }
         require(!requestReadTimeout.isNegative()) { "requestReadTimeout must be nonnegative: $requestReadTimeout" }
+        require(!bodyReadTimeout.isNegative()) { "bodyReadTimeout must be nonnegative: $bodyReadTimeout" }
+        require(http2MaxConcurrentStreams > 0) { "http2MaxConcurrentStreams must be positive: $http2MaxConcurrentStreams" }
         require(webSocketMaxFrameSize > 0) { "webSocketMaxFrameSize must be positive: $webSocketMaxFrameSize" }
         require(webSocketMaxMessageSize >= webSocketMaxFrameSize) { "webSocketMaxMessageSize must be at least webSocketMaxFrameSize" }
     }
