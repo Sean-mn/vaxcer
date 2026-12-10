@@ -90,7 +90,7 @@ Set connection details only for modules your application uses. Use these names w
 
 For producer acknowledgments and offset handling in managed subscriptions, see [Messaging with Kafka](../guide/messaging).
 
-## vaxcer.metrics (vaxcer-matric) {#metrics-vaxcer-matric}
+## vaxcer.metrics (vaxcer-metrics) {#metrics-vaxcer-metrics}
 
 | Key | Default | Description |
 |---|---|---|

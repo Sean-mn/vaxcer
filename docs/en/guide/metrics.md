@@ -4,11 +4,13 @@ description: Collect HTTP, messaging, and JVM metrics with Prometheus
 
 # Prometheus metrics
 
-On `main`, add the `vaxcer-matric` module to collect HTTP and messaging metrics with Prometheus.
+Add the `vaxcer-metrics` module to collect HTTP and messaging metrics with Prometheus.
 
 ```kotlin
-implementation(project(":vaxcer-matric"))
+implementation("io.github.vaxcer:vaxcer-metrics:1.3.0")
 ```
+
+If you used `vaxcer-matric`, change the dependency to `vaxcer-metrics` and update imports from `io.vaxcer.matric` to `io.vaxcer.metrics`. Move any settings under `[metrics]` to `[vaxcer.metrics]`.
 
 Metrics are disabled by default. Enable them in `application.toml` and start the application with `runVaxcer`.
 

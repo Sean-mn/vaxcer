@@ -90,7 +90,7 @@ description: main 소스에서 사용하는 서버, 데이터, 메트릭, 보안
 
 발행 확인과 관리형 구독의 오프셋 규칙은 [MQ와 Kafka](../guide/messaging)를 참고하세요.
 
-## vaxcer.metrics (vaxcer-matric) {#metrics-vaxcer-matric}
+## vaxcer.metrics (vaxcer-metrics) {#metrics-vaxcer-metrics}
 
 | 키 | 기본값 | 설명 |
 |---|---|---|

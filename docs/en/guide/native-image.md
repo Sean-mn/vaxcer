@@ -16,8 +16,8 @@ plugins {
 kotlin { jvmToolchain(25) }
 
 dependencies {
-    implementation("io.github.vaxcer:vaxcer:1.2.1")
-    ksp("io.github.vaxcer:vaxcer-ksp:1.2.1")
+    implementation("io.github.vaxcer:vaxcer:1.3.0")
+    ksp("io.github.vaxcer:vaxcer-ksp:1.3.0")
     runtimeOnly("ch.qos.logback:logback-classic:1.6.8")
 }
 
@@ -41,7 +41,7 @@ export JAVA_HOME="$GRAALVM_HOME"
 
 The `samples/hello` native executable starts in about 30 ms.
 
-On GraalVM 25, `vaxcer-matric` supports Prometheus scraping and `vaxcer-security` supports HTTPS public key retrieval. The security module registers the HTTPS protocol at build time for JWKS requests.
+On GraalVM 25, `vaxcer-metrics` supports Prometheus scraping and `vaxcer-security` supports HTTPS public key retrieval. The security module registers the HTTPS protocol at build time for JWKS requests.
 
 `vaxcer-data-kafka` can receive messages and commit offsets for subscriptions registered through KSP. The native build was verified with the default byte-array serialization and a PLAINTEXT broker.
 

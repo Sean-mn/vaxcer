@@ -1,4 +1,4 @@
-package io.vaxcer.matric
+package io.vaxcer.metrics
 
 import io.prometheus.metrics.core.metrics.Counter
 import io.prometheus.metrics.core.metrics.Gauge

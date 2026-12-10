@@ -16,8 +16,8 @@ plugins {
 kotlin { jvmToolchain(25) }
 
 dependencies {
-    implementation("io.github.vaxcer:vaxcer:1.2.1")
-    ksp("io.github.vaxcer:vaxcer-ksp:1.2.1")
+    implementation("io.github.vaxcer:vaxcer:1.3.0")
+    ksp("io.github.vaxcer:vaxcer-ksp:1.3.0")
     runtimeOnly("ch.qos.logback:logback-classic:1.6.8")
 }
 
@@ -41,7 +41,7 @@ export JAVA_HOME="$GRAALVM_HOME"
 
 `samples/hello` 네이티브 실행 파일의 시작 시간은 약 30ms입니다.
 
-GraalVM 25에서는 `vaxcer-matric`의 Prometheus 수집 경로와 `vaxcer-security`의 HTTPS 공개 키 조회를 사용할 수 있습니다. 보안 모듈이 JWKS 요청에 필요한 HTTPS URL 프로토콜을 빌드할 때 등록합니다.
+GraalVM 25에서는 `vaxcer-metrics`의 Prometheus 수집 경로와 `vaxcer-security`의 HTTPS 공개 키 조회를 사용할 수 있습니다. 보안 모듈이 JWKS 요청에 필요한 HTTPS URL 프로토콜을 빌드할 때 등록합니다.
 
 `vaxcer-data-kafka`는 KSP로 등록한 구독에서 메시지를 받고 오프셋을 커밋할 수 있습니다. 네이티브 환경에서는 기본 바이트 배열 직렬화와 PLAINTEXT 브로커로 이 동작을 확인했습니다.
 

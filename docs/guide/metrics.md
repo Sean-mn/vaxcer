@@ -1,10 +1,12 @@
 # Prometheus 메트릭
 
-`main`에서 HTTP 요청과 메시지 처리 지표를 Prometheus로 수집하려면 `vaxcer-matric` 모듈을 추가하세요.
+HTTP 요청과 메시지 처리 지표를 Prometheus로 수집하려면 `vaxcer-metrics` 모듈을 추가하세요.
 
 ```kotlin
-implementation(project(":vaxcer-matric"))
+implementation("io.github.vaxcer:vaxcer-metrics:1.3.0")
 ```
+
+기존에 `vaxcer-matric`을 썼다면 의존성을 `vaxcer-metrics`로, import 경로를 `io.vaxcer.matric`에서 `io.vaxcer.metrics`로 바꾸세요. `[metrics]`에 둔 설정은 `[vaxcer.metrics]`로 옮기세요.
 
 메트릭은 기본으로 꺼져 있습니다. `application.toml`에서 수집을 켜고 `runVaxcer`로 앱을 시작하세요.
 

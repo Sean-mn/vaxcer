@@ -1,4 +1,4 @@
-package io.vaxcer.matric
+package io.vaxcer.metrics
 
 import io.prometheus.metrics.instrumentation.jvm.JvmGarbageCollectorMetrics
 import io.prometheus.metrics.instrumentation.jvm.JvmMemoryMetrics
@@ -8,8 +8,8 @@ import io.vaxcer.core.VaxcerModule
 import io.vaxcer.core.container.VaxelContainer
 import io.vaxcer.core.container.VaxelDefinition
 
-public class MatricModule : VaxcerModule {
-    override val name: String = "matric"
+public class MetricsModule : VaxcerModule {
+    override val name: String = "metrics"
 
     override fun configure(container: VaxelContainer) {
         val env = container.environment
