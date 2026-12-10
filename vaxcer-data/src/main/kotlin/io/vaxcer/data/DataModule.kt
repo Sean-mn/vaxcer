@@ -28,6 +28,9 @@ public class DataModule : VaxcerModule {
         container.register(VaxelDefinition("databaseClient", DatabaseClient::class, fallback = true, source = "vaxcer-data") { resolver ->
             DatabaseClient(resolver.resolve(InjectionPoint(Database::class))!!)
         })
+        container.register(VaxelDefinition("databaseHealthIndicator", DatabaseHealthIndicator::class, source = "vaxcer-data") { resolver ->
+            DatabaseHealthIndicator(resolver.resolve(InjectionPoint(Database::class))!!)
+        })
     }
 
     /** Checks the connection once on the main thread during startup. */

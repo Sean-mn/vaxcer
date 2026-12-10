@@ -27,5 +27,8 @@ public class RedisModule : VaxcerModule {
         container.register(VaxelDefinition("redisOperations", RedisOperations::class, fallback = true, source = "vaxcer-data-redis") { resolver ->
             RedisOperations(resolver.resolve(InjectionPoint(Redis::class))!!)
         })
+        container.register(VaxelDefinition("redisHealthIndicator", RedisHealthIndicator::class, source = "vaxcer-data-redis") { resolver ->
+            RedisHealthIndicator(resolver.resolve(InjectionPoint(Redis::class))!!)
+        })
     }
 }
