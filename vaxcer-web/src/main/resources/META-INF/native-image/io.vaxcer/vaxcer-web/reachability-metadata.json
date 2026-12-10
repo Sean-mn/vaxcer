@@ -241,6 +241,489 @@
       "type": "tools.jackson.databind.util.TokenBuffer"
     },
     {
+      "condition": {
+        "typeReached": "kotlin.Pair"
+      },
+      "type": "kotlin.Pair",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.Triple"
+      },
+      "type": "kotlin.Triple",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "type": "kotlin.UByte",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "type": "kotlin.UShort",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "type": "kotlin.UInt",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "type": "kotlin.ULong",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.ranges.IntRange"
+      },
+      "type": "kotlin.ranges.IntRange",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.ranges.LongRange"
+      },
+      "type": "kotlin.ranges.LongRange",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.ranges.CharRange"
+      },
+      "type": "kotlin.ranges.CharRange",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.ranges.IntProgression"
+      },
+      "type": "kotlin.ranges.IntProgression",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.ranges.LongProgression"
+      },
+      "type": "kotlin.ranges.LongProgression",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.ranges.CharProgression"
+      },
+      "type": "kotlin.ranges.CharProgression",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.ranges.UIntRange"
+      },
+      "type": "kotlin.ranges.UIntRange",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.ranges.ULongRange"
+      },
+      "type": "kotlin.ranges.ULongRange",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.ranges.UIntProgression"
+      },
+      "type": "kotlin.ranges.UIntProgression",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.ranges.ULongProgression"
+      },
+      "type": "kotlin.ranges.ULongProgression",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.ranges.ClosedDoubleRange"
+      },
+      "type": "kotlin.ranges.ClosedDoubleRange",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.ranges.ClosedFloatRange"
+      },
+      "type": "kotlin.ranges.ClosedFloatRange",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.collections.IndexedValue"
+      },
+      "type": "kotlin.collections.IndexedValue",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.collections.ArrayDeque"
+      },
+      "type": "kotlin.collections.ArrayDeque",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.collections.ReversedListReadOnly"
+      },
+      "type": "kotlin.collections.ReversedListReadOnly",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.collections.ReversedList"
+      },
+      "type": "kotlin.collections.ReversedList",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.collections.AbstractCollection"
+      },
+      "type": "kotlin.collections.AbstractCollection",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.collections.AbstractList"
+      },
+      "type": "kotlin.collections.AbstractList",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.collections.AbstractSet"
+      },
+      "type": "kotlin.collections.AbstractSet",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.collections.AbstractMap"
+      },
+      "type": "kotlin.collections.AbstractMap",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.collections.AbstractMutableCollection"
+      },
+      "type": "kotlin.collections.AbstractMutableCollection",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.collections.AbstractMutableList"
+      },
+      "type": "kotlin.collections.AbstractMutableList",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.collections.AbstractMutableSet"
+      },
+      "type": "kotlin.collections.AbstractMutableSet",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.collections.AbstractMutableMap"
+      },
+      "type": "kotlin.collections.AbstractMutableMap",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.collections.ArraysKt___ArraysJvmKt$asList$1"
+      },
+      "type": "kotlin.collections.ArraysKt___ArraysJvmKt$asList$1",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.collections.ArraysKt___ArraysJvmKt$asList$2"
+      },
+      "type": "kotlin.collections.ArraysKt___ArraysJvmKt$asList$2",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.collections.ArraysKt___ArraysJvmKt$asList$3"
+      },
+      "type": "kotlin.collections.ArraysKt___ArraysJvmKt$asList$3",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.collections.ArraysKt___ArraysJvmKt$asList$4"
+      },
+      "type": "kotlin.collections.ArraysKt___ArraysJvmKt$asList$4",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.collections.ArraysKt___ArraysJvmKt$asList$5"
+      },
+      "type": "kotlin.collections.ArraysKt___ArraysJvmKt$asList$5",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.collections.ArraysKt___ArraysJvmKt$asList$6"
+      },
+      "type": "kotlin.collections.ArraysKt___ArraysJvmKt$asList$6",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.collections.ArraysKt___ArraysJvmKt$asList$7"
+      },
+      "type": "kotlin.collections.ArraysKt___ArraysJvmKt$asList$7",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.collections.ArraysKt___ArraysJvmKt$asList$8"
+      },
+      "type": "kotlin.collections.ArraysKt___ArraysJvmKt$asList$8",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "tools.jackson.module.kotlin.ClosedRangeMixin"
+      },
+      "type": "tools.jackson.module.kotlin.ClosedRangeMixin",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.collections.MapWithDefaultImpl"
+      },
+      "type": "kotlin.collections.MapWithDefaultImpl",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.collections.MutableMapWithDefaultImpl"
+      },
+      "type": "kotlin.collections.MutableMapWithDefaultImpl",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.collections.EmptyList"
+      },
       "type": "kotlin.collections.EmptyList",
       "allDeclaredConstructors": true,
       "allPublicConstructors": true,
@@ -250,6 +733,9 @@
       "allPublicFields": true
     },
     {
+      "condition": {
+        "typeReached": "kotlin.collections.EmptyMap"
+      },
       "type": "kotlin.collections.EmptyMap",
       "allDeclaredConstructors": true,
       "allPublicConstructors": true,
@@ -259,6 +745,9 @@
       "allPublicFields": true
     },
     {
+      "condition": {
+        "typeReached": "kotlin.collections.EmptySet"
+      },
       "type": "kotlin.collections.EmptySet",
       "allDeclaredConstructors": true,
       "allPublicConstructors": true,
@@ -268,6 +757,9 @@
       "allPublicFields": true
     },
     {
+      "condition": {
+        "typeReached": "kotlin.collections.builders.ListBuilder"
+      },
       "type": "kotlin.collections.builders.ListBuilder",
       "allDeclaredConstructors": true,
       "allPublicConstructors": true,
@@ -277,6 +769,9 @@
       "allPublicFields": true
     },
     {
+      "condition": {
+        "typeReached": "kotlin.collections.builders.MapBuilder"
+      },
       "type": "kotlin.collections.builders.MapBuilder",
       "allDeclaredConstructors": true,
       "allPublicConstructors": true,
@@ -286,7 +781,82 @@
       "allPublicFields": true
     },
     {
+      "condition": {
+        "typeReached": "kotlin.collections.builders.SetBuilder"
+      },
       "type": "kotlin.collections.builders.SetBuilder",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.text.Regex"
+      },
+      "type": "kotlin.text.Regex",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.text.RegexOption"
+      },
+      "type": "kotlin.text.RegexOption",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.text.MatchGroup"
+      },
+      "type": "kotlin.text.MatchGroup",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.time.Duration"
+      },
+      "type": "kotlin.time.Duration",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.time.Instant"
+      },
+      "type": "kotlin.time.Instant",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "kotlin.uuid.Uuid"
+      },
+      "type": "kotlin.uuid.Uuid",
       "allDeclaredConstructors": true,
       "allPublicConstructors": true,
       "allDeclaredMethods": true,
