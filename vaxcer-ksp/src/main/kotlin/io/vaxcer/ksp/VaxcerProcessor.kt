@@ -403,7 +403,7 @@ internal class VaxcerProcessor(
     /**
      * Writes application types used through reflection to `META-INF/native-image/.../reachability-metadata.json` for GraalVM Native Image.
      * Includes components, controllers, configuration classes, handler and `@HttpClient` signature types with their nested properties and type arguments,
-     * and `@HttpClient` proxies. Framework, JDK, and Kotlin types use their own JAR metadata.
+     * classes named in annotation arguments of handlers, such as `@ApiResponse(type = Problem::class)`, and `@HttpClient` proxies. Framework, JDK, and Kotlin types use their own JAR metadata.
      */
     private fun generateNativeMetadata(
         classes: List<KSClassDeclaration>,
@@ -419,6 +419,13 @@ internal class VaxcerProcessor(
             val declaration = actual(type) as? KSClassDeclaration ?: return
             visitClass(declaration, types, seen, ::visit)
         }
+        // A class literal in an annotation argument is a KSType. An array argument is a list.
+        fun visitArgument(value: Any?) {
+            when (value) {
+                is KSType -> visit(value)
+                is List<*> -> value.forEach(::visitArgument)
+            }
+        }
         components.forEach { visitClass(it, types, seen, ::visit) }
         for (type in classes) {
             val handlers = type.getAllFunctions().filter { function -> HANDLER_ANNOTATIONS.any { function.annotation(it) != null } }.toList()
@@ -428,6 +435,8 @@ internal class VaxcerProcessor(
             for (function in functions) {
                 function.parameters.forEach { visit(it.type.resolve()) }
                 visit(function.returnType?.resolve())
+                // Documentation generators read these classes reflectively.
+                if (type !in interfaces) function.annotations.forEach { annotation -> annotation.arguments.forEach { visitArgument(it.value) } }
             }
         }
         if (types.isEmpty() && interfaces.isEmpty()) return
