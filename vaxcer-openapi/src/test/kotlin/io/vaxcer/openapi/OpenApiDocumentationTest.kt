@@ -1,13 +1,9 @@
 package io.vaxcer.openapi
 
-import io.vaxcer.web.annotation.GetMapping
-import io.vaxcer.web.annotation.PostMapping
 import io.vaxcer.web.annotation.RequestBody
-import io.vaxcer.web.annotation.RequestMapping
 import io.vaxcer.web.annotation.RequestParam
-import io.vaxcer.web.json.JacksonJsonCodec
-import io.vaxcer.web.json.defaultJsonMapper
-import io.vaxcer.web.mvc.ControllerRegistrar
+import io.vaxcer.web.http.HttpMethod.GET
+import io.vaxcer.web.http.HttpMethod.POST
 import io.vaxcer.web.routing.Router
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
@@ -21,22 +17,22 @@ class OpenApiDocumentationTest {
     )
     data class Problem(val message: String)
 
-    @RequestMapping("/products")
     class ProductController {
-        @GetMapping
         @ApiOperation(summary = "List products", description = "Sorted by SKU.", tags = ["catalog"])
         fun list(@RequestParam @Schema(description = "Page size", example = "20") limit: Int): List<Product> = error("unused")
 
-        @PostMapping
         @ApiResponse(status = 409, description = "Duplicate SKU", type = Problem::class)
         @ApiResponse(status = 200, description = "Created or updated")
         @Deprecated("Use PUT")
         fun create(@RequestBody product: Product): Product = error("unused")
     }
 
+    @Suppress("DEPRECATION") // The fixture documents a deprecated operation.
     private fun document(info: OpenApiInfo): Map<String, Any?> {
         val router = Router()
-        ControllerRegistrar(router, JacksonJsonCodec(defaultJsonMapper())).register(ProductController())
+        val products = ProductController()
+        router.documentedRoute(ProductController::class, GET, "/products", products::list)
+        router.documentedRoute(ProductController::class, POST, "/products", products::create)
         return OpenApiGenerator(info).generate(router.routes)
     }
 
@@ -44,7 +40,7 @@ class OpenApiDocumentationTest {
     private fun Map<String, Any?>.at(vararg keys: String): Any? = keys.fold(this as Any?) { node, key -> (node as Map<String, Any?>)[key] }
 
     @Test
-    fun `adds operation text, parameter examples, and schema descriptions`() {
+    fun `when a controller supplies documentation annotations then operations and schemas include descriptions and examples`() {
         val document = document(OpenApiInfo())
         assertEquals("List products", document.at("paths", "/products", "get", "summary"))
         assertEquals("Sorted by SKU.", document.at("paths", "/products", "get", "description"))
@@ -63,7 +59,7 @@ class OpenApiDocumentationTest {
     }
 
     @Test
-    fun `documents extra responses and deprecation`() {
+    fun `when a handler declares extra responses or deprecation then the operation records them`() {
         val document = document(OpenApiInfo())
         assertEquals(true, document.at("paths", "/products", "post", "deprecated"))
         assertEquals("Created or updated", document.at("paths", "/products", "post", "responses", "200", "description"))
@@ -76,7 +72,7 @@ class OpenApiDocumentationTest {
     }
 
     @Test
-    fun `declares bearer auth and opens public routes`() {
+    fun `when bearer auth is enabled then only public routes waive the security requirement`() {
         val document = document(OpenApiInfo(bearerAuth = true, publicRoutes = setOf("GET /products")))
         assertEquals(listOf(mapOf("bearerAuth" to emptyList<String>())), document["security"])
         assertEquals(
