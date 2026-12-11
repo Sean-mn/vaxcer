@@ -51,7 +51,10 @@ curl http://localhost:8080/greet/kim
 
 On GraalVM 25, `vaxcer-metrics` supports Prometheus scraping and `vaxcer-security` supports HTTPS public key retrieval. The security module registers the HTTPS protocol at build time for JWKS requests.
 
-`vaxcer-data-kafka` can receive messages and commit offsets for subscriptions registered through KSP. The native build was verified with the default byte-array serialization and a PLAINTEXT broker.
+With a PLAINTEXT broker, `vaxcer-data-kafka` was verified in a native image for two tasks.
+
+- A KSP-registered subscription receives messages with the default byte-array serialization and commits offsets.
+- A KSP-registered fixed-delay worker injects `KafkaTopicInspector` and reads topic IDs and partition offsets. [Register a fixed-delay worker](./execution-model#fixed-delay-background-jobs)
 
 `samples/native-check` checks these features in a native image: `vaxcer-openapi` document generation and annotations, serialization of Kotlin collections, `Pair`, and `Triple`, h2c HTTP/2 with the concurrent stream setting, multipart temporary files, the streaming body read timeout, static file `ETag`, `Range`, and precompressed files, WebSocket permessage-deflate, and graceful shutdown. CI runs these checks in a GraalVM 25 container. To run them locally, run `docker build -f samples/native-check/Dockerfile -t vaxcer-native-check . && docker run --rm vaxcer-native-check` from the repository root.
 

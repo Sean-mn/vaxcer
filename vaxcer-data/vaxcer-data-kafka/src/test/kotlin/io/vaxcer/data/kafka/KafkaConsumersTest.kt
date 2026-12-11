@@ -45,6 +45,7 @@ class KafkaConsumersTest {
                     stopped.complete(Unit)
                 },
             ),
+            topicId = { error("No checkpoint subscription") },
         ) { sub ->
             object : MockConsumer<ByteArray, ByteArray>("earliest") {
                 override fun close(options: CloseOptions) {

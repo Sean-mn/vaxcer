@@ -41,6 +41,27 @@ Ordinary subscriptions read committed transactions by default. Set `"isolation.l
 
 Managed subscriptions use the group ID from the subscription object. They fetch one record at a time, process it, and commit its offset. The subscription manages `group.id`, `max.poll.records`, and `enable.auto.commit`.
 
+## Read topic identity and offsets {#topic-state}
+
+Inject `KafkaTopicInspector` to read the broker's topic ID and offset range for every partition. You can call it with no subscriptions or while another instance owns some partitions. The module creates one Admin client on first use, shares it with checkpoint subscriptions, and closes it at shutdown. It uses the consumer's broker and security settings. Grant the client `DESCRIBE` access to the topic.
+
+```kotlin
+import io.vaxcer.core.Component
+import io.vaxcer.data.kafka.KafkaTopicInspector
+import io.vaxcer.data.kafka.KafkaTopicState
+
+@Component
+class OrderTopic(private val topics: KafkaTopicInspector) {
+    suspend fun state(): KafkaTopicState = topics.inspect("orders")
+}
+```
+
+`state.topicId` changes when a topic is recreated under the same name. Each entry in `state.partitions` maps a partition number to its earliest retained offset (`startOffset`) and exclusive end (`endOffsetExclusive`). An empty range has equal offsets, which can be greater than zero. Gaps are possible. Subtracting the offsets does not give a reliable record count.
+
+`inspect` defaults to `IsolationLevel.READ_COMMITTED`, even if ordinary subscriptions use another isolation level. Its exclusive end is the last stable offset. An open transaction can hold that offset below the high watermark. Pass `org.apache.kafka.common.IsolationLevel.READ_UNCOMMITTED` to read the high watermark. [Kafka offset semantics](https://kafka.apache.org/44/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html)
+
+The inspector checks the topic ID and partition set before and after reading offsets. If either changes, the call fails with `IllegalStateException`. A missing topic, denied access, or another broker error fails the entire call with the Kafka client error. The broker must supply a topic ID and valid ranges for all partitions. Retry a changed topic from the beginning and compare its ID with any saved ID. Appends and retention can advance offsets between requests, so these ranges do not describe one instant across the topic.
+
 ## Publish a message
 
 `MessagePublisher.publish` returns after the broker acknowledges the record. The default publisher requires an acknowledgment and rejects `acks=0`. It also rejects `transactional.id`. To manage transactions directly, register your own `MessagePublisher` Vaxel.
