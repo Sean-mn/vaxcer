@@ -4,17 +4,11 @@ description: Install vaxcer with Gradle and send your first HTTP request
 
 # Getting started
 
-Start a vaxcer server from the current source on Java 25 or later and send a request to `/greet/kim`. See [Compatibility](#compatibility) for supported tool versions.
+Start a vaxcer 1.3.0 server on Java 25 or later and send a request to `/greet/kim`. See [Compatibility](#compatibility) for supported tool versions.
 
 ## Dependencies
 
-Install JDK 25. Place your application (with its Gradle Wrapper) and the vaxcer checkout in sibling directories. In the application’s `settings.gradle.kts`, include the checkout so Gradle builds the `1.3.0-SNAPSHOT` dependencies from source. Adjust the path if the checkout is elsewhere.
-
-```kotlin
-includeBuild("../vaxcer")
-```
-
-In the application’s `build.gradle.kts`, add the Kotlin and application plugins and the vaxcer dependency.
+Install JDK 25 and use a Kotlin application with a Gradle Wrapper. In its `build.gradle.kts`, add vaxcer 1.3.0 from Maven Central.
 
 ```kotlin
 // build.gradle.kts
@@ -29,7 +23,7 @@ kotlin { jvmToolchain(25) }
 application { mainClass.set("com.example.AppKt") }
 
 dependencies {
-    implementation("io.github.vaxcer:vaxcer:1.3.0-SNAPSHOT")
+    implementation("io.github.vaxcer:vaxcer:1.3.0")
     runtimeOnly("ch.qos.logback:logback-classic:1.6.8") // SLF4J implementation. Other providers also work.
 }
 ```
@@ -84,6 +78,38 @@ curl localhost:8080/greet/kim
 ```
 
 [Database access](./data/), [Redis](./redis), and [KSP code generation](./ksp) each require a separate module.
+
+## Development snapshot
+
+To try the latest changes on `main`, [build from a local checkout](#build-from-source). If the snapshot repository contains `1.4.0-SNAPSHOT`, you can use that build by setting the same version for every vaxcer module.
+
+Add the snapshot repository alongside Maven Central in your application's `build.gradle.kts`. The filter limits it to snapshots in the `io.github.vaxcer` group.
+
+```kotlin
+repositories {
+    mavenCentral()
+    maven("https://central.sonatype.com/repository/maven-snapshots/") {
+        mavenContent {
+            includeGroup("io.github.vaxcer")
+            snapshotsOnly()
+        }
+    }
+}
+
+dependencies {
+    implementation("io.github.vaxcer:vaxcer:1.4.0-SNAPSHOT")
+}
+```
+
+## Build from source
+
+To test local changes, check out the vaxcer repository beside your application. Add the checkout to your application's `settings.gradle.kts`. Adjust the path if it is elsewhere.
+
+```kotlin
+includeBuild("../vaxcer")
+```
+
+Keep `mavenCentral()` for third-party dependencies. Use the checkout's `releaseVersion` from `gradle.properties` for each vaxcer dependency. Gradle builds those modules from the checkout.
 
 ## Configuration file
 

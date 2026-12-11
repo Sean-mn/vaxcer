@@ -4,17 +4,11 @@ description: Gradle로 vaxcer를 설치하고 첫 HTTP 요청 보내기
 
 # 시작하기
 
-Java 25 이상에서 현재 소스로 빌드한 vaxcer 서버를 시작하고 `/greet/kim`에 요청을 보냅니다. 도구별 버전은 [지원 범위](#지원-범위)에서 확인하세요.
+Java 25 이상에서 vaxcer 1.3.0 서버를 시작하고 `/greet/kim`에 요청을 보냅니다. 도구별 버전은 [지원 범위](#지원-범위)에서 확인하세요.
 
 ## 의존성
 
-JDK 25를 설치하고 Gradle 래퍼가 있는 앱과 vaxcer 저장소를 같은 상위 디렉터리에 두세요. 앱의 `settings.gradle.kts`에 저장소 경로를 추가하면 Gradle이 현재 소스로 `1.3.0-SNAPSHOT` 의존성을 빌드합니다. 저장소 위치가 다르면 경로를 바꾸세요.
-
-```kotlin
-includeBuild("../vaxcer")
-```
-
-앱의 `build.gradle.kts`에 Kotlin 플러그인, application 플러그인, vaxcer 의존성을 추가하세요.
+JDK 25를 설치하고 Gradle 래퍼가 있는 Kotlin 앱을 준비하세요. 앱의 `build.gradle.kts`에 Maven Central 저장소와 vaxcer 1.3.0 의존성을 추가하세요.
 
 ```kotlin
 // build.gradle.kts
@@ -29,7 +23,7 @@ kotlin { jvmToolchain(25) }
 application { mainClass.set("com.example.AppKt") }
 
 dependencies {
-    implementation("io.github.vaxcer:vaxcer:1.3.0-SNAPSHOT")
+    implementation("io.github.vaxcer:vaxcer:1.3.0")
     runtimeOnly("ch.qos.logback:logback-classic:1.6.8") // SLF4J implementation. Other providers also work.
 }
 ```
@@ -84,6 +78,38 @@ curl localhost:8080/greet/kim
 ```
 
 [데이터베이스 연결](./data/), [Redis 연결](./redis), [KSP 코드 생성](./ksp)에는 각각 별도 모듈이 필요합니다.
+
+## 개발 스냅샷 {#development-snapshot}
+
+`main`의 최신 변경 사항을 시험하려면 [로컬 소스에서 빌드](#build-from-source)하세요. 스냅샷 저장소에 `1.4.0-SNAPSHOT`이 배포되어 있으면 모든 vaxcer 모듈에 해당 버전을 지정해 사용할 수도 있습니다.
+
+앱의 `build.gradle.kts`에 Maven Central과 스냅샷 저장소를 함께 등록하세요. 아래 설정은 스냅샷 저장소에서 `io.github.vaxcer` 그룹의 스냅샷만 조회합니다.
+
+```kotlin
+repositories {
+    mavenCentral()
+    maven("https://central.sonatype.com/repository/maven-snapshots/") {
+        mavenContent {
+            includeGroup("io.github.vaxcer")
+            snapshotsOnly()
+        }
+    }
+}
+
+dependencies {
+    implementation("io.github.vaxcer:vaxcer:1.4.0-SNAPSHOT")
+}
+```
+
+## 소스에서 빌드 {#build-from-source}
+
+로컬 변경을 시험하려면 앱과 vaxcer 저장소를 같은 상위 디렉터리에 두세요. 앱의 `settings.gradle.kts`에 vaxcer 저장소 경로를 추가하세요. 위치가 다르면 경로를 바꾸세요.
+
+```kotlin
+includeBuild("../vaxcer")
+```
+
+외부 의존성을 받을 수 있도록 `mavenCentral()`을 유지하세요. vaxcer 모듈의 버전은 체크아웃한 저장소의 `gradle.properties`에 있는 `releaseVersion` 값을 쓰세요. Gradle이 해당 모듈을 로컬 소스에서 빌드합니다.
 
 ## 설정 파일
 

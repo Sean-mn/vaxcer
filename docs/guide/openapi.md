@@ -7,7 +7,7 @@ description: 등록한 라우트에서 OpenAPI 3.1 문서를 만들고, 설명·
 `vaxcer-openapi` 모듈은 문서를 처음 요청할 때 등록된 라우트를 읽어 OpenAPI 3.1 문서를 만듭니다. 어노테이션 없이도 문서가 만들어지고, 필요하면 설명과 예시를 어노테이션으로 더할 수 있습니다.
 
 ```kotlin
-implementation("io.github.vaxcer:vaxcer-openapi:1.3.0-SNAPSHOT")
+implementation("io.github.vaxcer:vaxcer-openapi:1.4.0-SNAPSHOT")
 ```
 
 ```toml

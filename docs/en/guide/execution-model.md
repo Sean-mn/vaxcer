@@ -85,7 +85,7 @@ To omit the epoll and kqueue binaries from the distribution, exclude their modul
 
 ```kotlin
 dependencies {
-    implementation("io.github.vaxcer:vaxcer:1.3.0-SNAPSHOT") {
+    implementation("io.github.vaxcer:vaxcer:1.4.0-SNAPSHOT") {
         exclude(group = "io.netty", module = "netty-transport-native-epoll")
         exclude(group = "io.netty", module = "netty-transport-native-kqueue")
     }

@@ -3,7 +3,7 @@
 :idprefix:
 :idseparator: -
 
-image:https://img.shields.io/badge/vaxcer-1.3.0--SNAPSHOT-blue[vaxcer 1.3.0-SNAPSHOT,link=docs/en/guide/getting-started.md]
+image:https://img.shields.io/badge/vaxcer-1.3.0-blue[vaxcer 1.3.0,link=docs/en/guide/getting-started.md]
 image:https://img.shields.io/badge/Java-25%2B-9C4F24[Java 25 or later,link=docs/en/guide/getting-started.md#compatibility]
 image:https://img.shields.io/badge/Kotlin-2.4%2B-7F52FF[Kotlin 2.4 or later,link=docs/en/guide/getting-started.md#compatibility]
 image:https://img.shields.io/badge/License-MIT-green[MIT License,link=LICENSE]
@@ -12,14 +12,7 @@ vaxcer is a non-blocking Kotlin web framework built on Netty. Use annotations to
 
 == Install
 
-Use JDK 25 to build the current source. In your Kotlin application, add the vaxcer checkout to `settings.gradle.kts`. The example assumes the checkout is in a sibling directory named `vaxcer`.
-
-[source,kotlin]
-----
-includeBuild("../vaxcer")
-----
-
-Add the framework dependency to `build.gradle.kts`.
+Use JDK 25. In your Kotlin application's `build.gradle.kts`, add the stable release from Maven Central.
 
 [source,kotlin]
 ----
@@ -29,11 +22,13 @@ repositories {
 }
 
 dependencies {
-    implementation("io.github.vaxcer:vaxcer:1.3.0-SNAPSHOT")
+    implementation("io.github.vaxcer:vaxcer:1.3.0")
 }
 ----
 
-To see server logs, include an SLF4J provider such as Logback in your application. Published releases are available on https://central.sonatype.com/artifact/io.github.vaxcer/vaxcer[Maven Central].
+To see server logs, include an SLF4J provider such as Logback in your application. See https://central.sonatype.com/artifact/io.github.vaxcer/vaxcer[Maven Central] for published releases.
+
+To try the latest changes on `main`, link:docs/en/guide/getting-started.md#build-from-source[build from a local checkout].
 
 == Handle a request
 
@@ -70,7 +65,9 @@ $ curl -s http://localhost:8080/hello/Ada
 {"message":"Hello, Ada!"}
 ----
 
-The link:samples/hello[sample application] also shows constructor injection and a lambda route. Apps started with `runVaxcer` serve `/health` by default. Read the guides and configuration reference in https://vaxcer.github.io/vaxcer/en/[English] or https://vaxcer.github.io/vaxcer/[한국어].
+The link:samples/hello[sample application] also shows constructor injection and a lambda route. Apps started with `runVaxcer` serve `/health` by default.
+
+The technical documentation follows the `main` branch and is available in https://vaxcer.github.io/vaxcer/en/[English] and https://vaxcer.github.io/vaxcer/[한국어].
 
 == Contributing
 
