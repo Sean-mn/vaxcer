@@ -77,7 +77,7 @@ Set `verifyTopicId = true` in the `SqlKafkaProjection` constructor to check the 
 
 The projection records the ID on a new checkpoint. If an existing row has a different or missing ID, the projection rolls back the assignment and stops before seeking or committing offsets to Kafka. A `SubscriptionStoppedObserver` receives a `ProjectionTopicIdMismatchException` with the partition, stored ID, and broker ID. [Observe a stopped subscription](./messaging#subscription-stopped)
 
-To enable the check on an existing projection:
+Topic ID verification is off by default. With verification off, the projection does not read or write `topic_id`, so it can use an existing checkpoint table without that column. To enable verification on an existing projection, migrate its checkpoints first.
 
 1. Stop all instances writing that projection. If the checkpoint table predates `topic_id`, run `ALTER TABLE vaxcer_projection_checkpoint ADD COLUMN topic_id VARCHAR(22)`.
 2. For existing rows, establish which Kafka topic ID produced the stored offsets. Write that ID in Kafka's 22-character, case-sensitive format to the matching projection version and partitions. The current topic name and offset range alone cannot establish its identity.

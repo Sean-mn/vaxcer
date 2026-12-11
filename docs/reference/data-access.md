@@ -207,9 +207,11 @@ class UserRepository(private val db: DatabaseClient) {
 
 ### SQL 저장소 인터페이스 선언하기 {#sql-repository}
 
-저장소가 속한 모듈에 [vaxcer KSP 프로세서](../guide/ksp)를 적용하세요. 최상위 `@Repository` 인터페이스에 추상 `suspend` 조회 함수를 선언하고 각 함수에 `@Select`를 붙이세요. 서비스는 생성자로 이 인터페이스를 주입받을 수 있습니다.
+저장소를 선언할 모듈에 `vaxcer-data`를 추가하고 [vaxcer KSP 프로세서](../guide/ksp)를 적용하세요. 앱이 스캔하는 패키지에 최상위 `@Repository` 인터페이스를 선언하세요. KSP는 `@Select`가 붙은 추상 `suspend` 함수의 구현을 생성합니다. 서비스에서는 생성자로 `AccountRoles`를 주입받아 사용하세요.
 
 ```kotlin
+package com.example
+
 import io.vaxcer.core.Repository
 import io.vaxcer.data.Select
 
@@ -233,8 +235,8 @@ SQL은 `SELECT`로 시작하는 문장 하나를 사용하세요. 앞쪽 주석�
 | 반환형 | 결과가 0행일 때 | 결과가 여러 행일 때 |
 |---|---|---|
 | `List<T>` | 빈 목록 | 전체 행 |
-| `T?` | `null` | 오류 |
-| `T` | 오류 | 오류 |
+| `T?` | `null` | `IllegalStateException` |
+| `T` | `NoSuchElementException` | `IllegalStateException` |
 
 조회 인터페이스는 타입 파라미터, 상위 인터페이스, 프로퍼티를 선언하지 않습니다. `T`에는 구체적인 행 타입이나 스칼라 타입을 사용하세요. 사용자 정의 매핑, 스트리밍, 쓰기에는 `DatabaseClient`를 직접 사용하세요. 읽기 전용 접근을 강제하려면 DB 권한을 설정하세요.
 

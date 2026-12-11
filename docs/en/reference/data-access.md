@@ -207,9 +207,11 @@ class UserRepository(private val db: DatabaseClient) {
 
 ### Declare a SQL repository {#sql-repository}
 
-Apply the [vaxcer KSP processor](../guide/ksp) to the module containing your repository. Declare a top-level `@Repository` interface and annotate its abstract `suspend` queries with `@Select`. A service can inject this interface through its constructor.
+Add `vaxcer-data` and apply the [vaxcer KSP processor](../guide/ksp) to the module that declares the repository. Put the top-level `@Repository` interface in a package your application scans. KSP generates the implementation for each abstract `suspend` method annotated with `@Select`. A service can receive `AccountRoles` through its constructor.
 
 ```kotlin
+package com.example
+
 import io.vaxcer.core.Repository
 import io.vaxcer.data.Select
 
@@ -233,8 +235,8 @@ Use a single statement starting with `SELECT`. Leading comments and one trailing
 | Return type | Empty result | Several rows |
 |---|---|---|
 | `List<T>` | Empty list | All rows |
-| `T?` | `null` | Error |
-| `T` | Error | Error |
+| `T?` | `null` | `IllegalStateException` |
+| `T` | `NoSuchElementException` | `IllegalStateException` |
 
 The query interface has no type parameters, superinterfaces, or properties. Use a concrete row type or scalar as `T`. For custom mapping, streaming, and writes, use `DatabaseClient` directly. Use database permissions to enforce read-only access.
 

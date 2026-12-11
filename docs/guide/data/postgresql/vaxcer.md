@@ -48,7 +48,17 @@ suspend fun updatePayload(db: DatabaseClient, id: Long, payload: SqlJson?): Long
 
 ## 복합 기본 키로 삽입하거나 갱신하기 {#upsert}
 
-`account_channel_notification` 테이블에서 `(account_id, channel_id)`를 기본 키로 사용합니다. `settings`는 `jsonb`, `changed_at`은 기본값이나 BEFORE 트리거가 채우는 `timestamptz` 열입니다. 삽입할 열만 지정하세요.
+계정과 채널마다 알림 설정을 한 행에 저장하려면 두 ID를 하나의 기본 키로 묶으세요. 처음 삽입할 때 `changed_at`에는 해당 트랜잭션의 시작 시각이 들어갑니다.
+
+```sql
+CREATE TABLE account_channel_notification (
+    account_id BIGINT NOT NULL,
+    channel_id BIGINT NOT NULL,
+    settings   JSONB NOT NULL,
+    changed_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (account_id, channel_id)
+);
+```
 
 ```kotlin
 data class Notification(
@@ -68,7 +78,9 @@ suspend fun save(db: DatabaseClient, account: Long, channel: Long, settings: Sql
 }
 ```
 
-같은 키로 다시 호출하면 `settings`를 갱신합니다. PostgreSQL은 `RETURNING`으로 `changedAt`을 포함한 전체 행을 반환합니다. 타입이 있는 JSON 프로퍼티에는 매핑에 등록한 코덱을 적용합니다. 다른 고유 제약 조건을 사용하려면 해당 프로퍼티를 `conflict = listOf(...)`로 지정하세요. 충돌 기준 열과 갱신할 열은 삽입 값에도 포함해야 합니다.
+같은 키로 다시 호출하면 `update`에 지정한 `settings`만 바뀝니다. 반환된 `changedAt`은 처음 저장한 값과 같습니다. 갱신 시각도 기록하려면 `BEFORE UPDATE` 트리거에서 `changed_at`을 설정하세요. PostgreSQL은 트리거가 적용된 행을 `RETURNING`으로 반환합니다.
+
+다른 고유 키를 충돌 기준으로 쓰려면 해당 프로퍼티를 `conflict`에 지정하세요. 충돌 기준 열과 갱신할 열 모두에 `set`으로 삽입 값을 전달하세요. 기본 키와 충돌 기준 열은 `update`에서 제외하세요. JSON을 Kotlin 객체에 매핑했다면 삽입과 조회에 같은 [JSON 코덱](/reference/data-access#json)을 사용합니다.
 
 ## 여러 트랜잭션에서 같은 PostgreSQL 세션 사용하기 {#session}
 

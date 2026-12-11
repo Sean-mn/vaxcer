@@ -68,6 +68,8 @@ Malformed JSON produces HTTP 400 during decoding. That response omits the `error
 
 ## Choose a validator
 
+If the default validator cannot load a Jakarta Expression Language (EL) implementation, it uses parameter interpolation for error messages. For example, in an `@Min(5)` message, `{value}` becomes `5` and `${validatedValue}` appears literally. Add a Jakarta EL implementation to the application's runtime dependencies if your messages use EL expressions. [Hibernate Validator message interpolation](https://docs.hibernate.org/validator/9.2/reference/en-US/html_single/#non-el-message-interpolator)
+
 - Inject `jakarta.validation.Validator` into a service constructor to use the same rules as the default HTTP adapter. An application-supplied `Validator` takes precedence. During Hibernate Validator setup, vaxcer also accepts an application-provided `ValidatorFactory` and obtains the validator from it.
 - To implement your own rules, register an `io.vaxcer.web.validation.BodyValidator` Vaxel. Return an empty list from `validate(value)` on success or a list of `FieldError(field, message)` values on failure. The application still needs the Jakarta Validation API for the `@Valid` annotation.
 - If a JSON request parameter has `@Valid` and no body validator is available, the application fails to start when it registers the route.

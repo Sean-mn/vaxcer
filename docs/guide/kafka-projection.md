@@ -77,7 +77,7 @@ class SalesConfiguration {
 
 새 체크포인트에는 브로커의 토픽 ID를 저장합니다. 기존 행의 ID가 다르거나 비어 있으면 할당 중 변경한 내용을 롤백하고 Kafka의 읽기 위치를 옮기거나 오프셋을 커밋하기 전에 구독을 중단합니다. `SubscriptionStoppedObserver`에서 `ProjectionTopicIdMismatchException`의 파티션, 저장된 ID와 브로커 ID를 확인할 수 있습니다. [구독 중단 알림](./messaging#subscription-stopped)
 
-기존 프로젝션에 검사를 적용하는 순서는 다음과 같습니다.
+토픽 ID 검사는 기본적으로 꺼져 있습니다. 이 상태에서는 `topic_id` 열을 읽거나 쓰지 않으므로 기존 체크포인트 테이블을 그대로 사용할 수 있습니다. 기존 프로젝션에서 검사를 켜려면 아래 순서로 마이그레이션하세요.
 
 1. 이 프로젝션을 쓰는 모든 인스턴스를 중지하세요. 기존 체크포인트 테이블에 `topic_id` 열이 없으면 `ALTER TABLE vaxcer_projection_checkpoint ADD COLUMN topic_id VARCHAR(22)`를 실행하세요.
 2. 기존 오프셋이 어느 Kafka 토픽 ID에서 나왔는지 확인하세요. 확인한 ID를 대소문자를 구분하는 Kafka의 22자 형식으로 해당 프로젝션 버전과 파티션의 행에 기록하세요. 토픽 이름과 오프셋 범위만으로는 이전 ID를 확인할 수 없습니다.

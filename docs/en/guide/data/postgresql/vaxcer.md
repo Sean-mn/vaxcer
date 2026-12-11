@@ -48,7 +48,17 @@ Index `0` corresponds to `$1`. Bind each number once, even if it occurs several 
 
 ## Upsert with a composite primary key {#upsert}
 
-Suppose `account_channel_notification` has a primary key on `(account_id, channel_id)`, a `jsonb` settings column and a `timestamptz` timestamp populated by a default or a BEFORE trigger. Supply only the columns you want to insert.
+To store one set of notification settings per account and channel, use both IDs as the primary key. On insert, `changed_at` defaults to the start time of the transaction.
+
+```sql
+CREATE TABLE account_channel_notification (
+    account_id BIGINT NOT NULL,
+    channel_id BIGINT NOT NULL,
+    settings   JSONB NOT NULL,
+    changed_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (account_id, channel_id)
+);
+```
 
 ```kotlin
 data class Notification(
@@ -68,7 +78,9 @@ suspend fun save(db: DatabaseClient, account: Long, channel: Long, settings: Sql
 }
 ```
 
-A second call for the same key updates `settings`. PostgreSQL returns all mapped columns, including `changedAt`, through `RETURNING`. Typed JSON properties use the table's existing codecs. To target another unique constraint, pass its properties as `conflict = listOf(...)`. Supply insert values for the conflict and update columns.
+A second call with the same key updates only `settings`, the column listed in `update`. The returned `changedAt` still holds its original value. To record subsequent changes, set `changed_at` in a `BEFORE UPDATE` trigger. PostgreSQL returns the row after the trigger runs.
+
+To target another unique key, pass its properties in `conflict`. Supply an insert value with `set` for each conflict and update column. Exclude the primary key and the conflict columns from `update`. If you map JSON to a Kotlin object, the table uses the same [JSON codec](/en/reference/data-access#json) to write and read it.
 
 ## Use one PostgreSQL session across transactions {#session}
 

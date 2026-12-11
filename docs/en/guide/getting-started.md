@@ -174,12 +174,12 @@ Build vaxcer with JDK 25. Applications run on Java 25 or later.
 | GraalVM (native image) | GraalVM for JDK 25 | Oracle GraalVM 25.0.4 |
 | Operating system | Any OS that can run the JDK | Linux, macOS |
 
-`vaxcer` brings in the following libraries. If your app sets their versions directly, check for compatibility.
+The table lists dependency versions on `main`. If your app sets these versions directly, check for compatibility.
 
 | Library | Version |
 |---|---|
 | kotlinx-coroutines | 1.11.0 |
-| Netty | 4.2.21.Final |
+| Netty | 4.2.22.Final |
 | Jackson | 3.3.0 (`tools.jackson`, a different package from Jackson 2) |
 | SLF4J | 2.x API. Choose a logging provider in the application. |
 
