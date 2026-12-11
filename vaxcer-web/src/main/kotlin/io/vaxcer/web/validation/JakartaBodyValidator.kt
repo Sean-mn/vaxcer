@@ -14,6 +14,8 @@ public class JakartaBodyValidator private constructor(
 ) : BodyValidator, AutoCloseable {
     public constructor(validator: Validator) : this(validator, null)
 
+    internal fun uses(validator: Validator): Boolean = this.validator === validator
+
     override fun validate(value: Any): List<FieldError> =
         validator.validate(value)
             .map { FieldError(it.propertyPath.toString(), it.message) }

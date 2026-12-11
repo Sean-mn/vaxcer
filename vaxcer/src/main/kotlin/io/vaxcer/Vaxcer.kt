@@ -275,6 +275,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
                 // Reflection mode bypasses generated code for comparison and troubleshooting.
                 invokers = if (settings.environment["vaxcer.di.mode"].equals("reflection", ignoreCase = true)) GeneratedInvokers.EMPTY else GeneratedInvokers.load(),
             )
+            ValidationSupport.configure(registrar, container)
             container.vaxelsAnnotatedWith(RestController::class).forEach { registrar.register(it) }
             container.vaxelsAnnotatedWith(ControllerAdvice::class).forEach { registrar.registerAdvice(it) }
             routeBlocks.forEach { router.routes(it) }

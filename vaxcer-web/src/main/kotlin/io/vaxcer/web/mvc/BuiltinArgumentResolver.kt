@@ -23,9 +23,6 @@ import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import io.vaxcer.web.json.JsonCodec
-import io.vaxcer.web.validation.BodyValidator
-import io.vaxcer.web.validation.FieldError
-import io.vaxcer.web.validation.ValidationException
 import kotlin.reflect.KClass
 import kotlin.reflect.jvm.javaType
 
@@ -41,10 +38,9 @@ import kotlin.reflect.jvm.javaType
  */
 internal class BuiltinArgumentResolver(
     private val codec: JsonCodec,
-    private val validator: BodyValidator?,
-) : ArgumentResolver {
+) {
 
-    override fun binderFor(parameter: MethodParameter): ArgumentBinder? {
+    fun binderFor(parameter: MethodParameter): ArgumentBinder? {
         val type = parameter.classifier ?: return null
 
         parameter.annotation<PathVariable>()?.let { annotation ->
@@ -55,7 +51,7 @@ internal class BuiltinArgumentResolver(
             return requestParam(parameter, type, annotation.name.ifBlank { parameter.name })
         }
         parameter.annotation<RequestHeader>()?.let { annotation ->
-            val name = annotation.resolveName { toHeaderName(parameter.name) }
+            val name = annotation.bindingName(parameter)
             return if (type in COLLECTIONS) {
                 multiple(parameter, "header '$name'") { it.headers.getAll(name) }
             } else {
@@ -166,23 +162,14 @@ internal class BuiltinArgumentResolver(
             ByteArray::class -> return ArgumentBinder { if (it.body.isEmpty()) missing(parameter, "request body") else it.body }
         }
         val javaType = parameter.type.javaType
-        val validate = parameter.parameter.annotations.any { it.annotationClass.qualifiedName == VALID }
-        if (validate && validator == null) {
-            throw IllegalStateException("$parameter: add the hibernate-validator dependency to use @Valid")
-        }
         return ArgumentBinder { request ->
             if (request.body.isEmpty()) return@ArgumentBinder missing(parameter, "request body")
             val contentType = request.headers[HttpHeaders.CONTENT_TYPE]
             if (contentType != null && !JsonCodec.isJson(contentType)) {
                 throw ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Unsupported Content-Type: $contentType")
             }
-            val value = codec.read(request.body, javaType)
-                ?: return@ArgumentBinder if (parameter.isNullable) null else throw BindingException("Request body is required")
-            if (validate) {
-                val errors = validator!!.validate(value)
-                if (errors.isNotEmpty()) throw ValidationException(errors)
-            }
-            value
+            codec.read(request.body, javaType)
+                ?: if (parameter.isNullable) null else throw BindingException("Request body is required")
         }
     }
 
@@ -207,10 +194,6 @@ internal class BuiltinArgumentResolver(
         if (elementClass == String::class) return ArgumentBinder { request -> lines(streamOf(request)).map { it.toString(Charsets.UTF_8) } }
 
         val javaType = element.javaType
-        val validate = parameter.parameter.annotations.any { it.annotationClass.qualifiedName == VALID }
-        if (validate && validator == null) {
-            throw IllegalStateException("$parameter: add the hibernate-validator dependency to use @Valid")
-        }
         return ArgumentBinder { request ->
             val contentType = request.headers[HttpHeaders.CONTENT_TYPE]
             if (contentType != null && contentType.substringBefore(';').trim().lowercase() !in NDJSON_TYPES) {
@@ -219,16 +202,11 @@ internal class BuiltinArgumentResolver(
             var line = 0
             lines(streamOf(request)).map { bytes ->
                 line++
-                val value = try {
+                try {
                     codec.read(bytes, javaType)
                 } catch (e: BindingException) {
                     throw BindingException("Request body line $line: ${e.message}", e)
                 } ?: throw BindingException("Null JSON value on request body line $line")
-                if (validate) {
-                    val errors = validator!!.validate(value)
-                    if (errors.isNotEmpty()) throw ValidationException(errors.map { FieldError("[$line].${it.field}", it.message) })
-                }
-                value
             }
         }
     }
@@ -275,12 +253,13 @@ internal class BuiltinArgumentResolver(
         parameter.type.arguments.singleOrNull()?.type?.classifier as? KClass<*>
 
     private companion object {
-        const val VALID = "jakarta.validation.Valid"
         val COLLECTIONS: Set<KClass<*>> = setOf(List::class, Collection::class, Iterable::class, Set::class)
         val NDJSON_TYPES = setOf("application/x-ndjson", "application/jsonl", "application/json-lines")
         const val MAX_LINE = 10 * 1024 * 1024
-
-        /** Converts `userAgent` to `user-agent`. Header names are case-insensitive. */
-        fun toHeaderName(name: String): String = name.replace(Regex("([a-z0-9])([A-Z])"), "$1-$2").lowercase()
     }
+}
+
+/** Uses the same HTTP header name for binding and validation errors. */
+internal fun RequestHeader.bindingName(parameter: MethodParameter): String = resolveName {
+    parameter.name.replace(Regex("([a-z0-9])([A-Z])"), "$1-$2").lowercase()
 }
