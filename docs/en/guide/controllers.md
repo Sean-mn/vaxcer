@@ -132,6 +132,39 @@ class JsonConfig {
 }
 ```
 
+### Distinguish a missing PATCH field from null
+
+With `val avatarUrl: String? = null`, both a missing field and an explicit JSON `null` produce the same value. This DTO records whether Jackson called the setter for `avatarUrl`. Accept `@RequestBody patch: AvatarPatch` in the controller and call `patch.applyTo(currentAvatarUrl)` in the service.
+
+```kotlin
+import com.fasterxml.jackson.annotation.JsonSetter
+
+class AvatarPatch {
+    private var supplied = false
+    private var replacement: String? = null
+
+    @JsonSetter("avatarUrl")
+    fun readAvatarUrl(value: String?) {
+        supplied = true
+        replacement = value
+    }
+
+    fun applyTo(current: String?): String? = if (supplied) replacement else current
+}
+```
+
+```kotlin
+@PatchMapping("/webhooks/{id}")
+suspend fun updateAvatar(@PathVariable id: Long, @RequestBody patch: AvatarPatch) =
+    webhooks.updateAvatar(id, patch)
+```
+
+| Request body | Binding result | Result for an existing value of `"old.png"` |
+|---|---|---|
+| `{}` | Setter skipped | Keep `"old.png"` |
+| `{"avatarUrl":null}` | Setter receives `null` | Clear the value to `null` |
+| `{"avatarUrl":"new.png"}` | Setter receives the new value | Replace with `"new.png"` |
+
 ## Cookies
 
 Read request cookies with `@CookieValue` or `request.cookies`. If a name repeats, the first value wins.

@@ -132,6 +132,39 @@ class JsonConfig {
 }
 ```
 
+### PATCH에서 필드 생략과 null 구분하기
+
+`val avatarUrl: String? = null`로 선언하면 필드를 생략한 요청과 명시적으로 `null`을 보낸 요청 모두 값이 `null`입니다. 아래 DTO는 Jackson이 `avatarUrl`의 세터를 호출했는지도 기억합니다. 컨트롤러에서 `@RequestBody patch: AvatarPatch`로 받고 서비스에서 `patch.applyTo(currentAvatarUrl)`을 호출하세요.
+
+```kotlin
+import com.fasterxml.jackson.annotation.JsonSetter
+
+class AvatarPatch {
+    private var supplied = false
+    private var replacement: String? = null
+
+    @JsonSetter("avatarUrl")
+    fun readAvatarUrl(value: String?) {
+        supplied = true
+        replacement = value
+    }
+
+    fun applyTo(current: String?): String? = if (supplied) replacement else current
+}
+```
+
+```kotlin
+@PatchMapping("/webhooks/{id}")
+suspend fun updateAvatar(@PathVariable id: Long, @RequestBody patch: AvatarPatch) =
+    webhooks.updateAvatar(id, patch)
+```
+
+| 요청 본문 | 바인딩 결과 | 기존 값이 `"old.png"`일 때 |
+|---|---|---|
+| `{}` | 세터 호출 생략 | `"old.png"` 유지 |
+| `{"avatarUrl":null}` | 세터에 `null` 전달 | `null`로 삭제 |
+| `{"avatarUrl":"new.png"}` | 세터에 새 값 전달 | `"new.png"`로 교체 |
+
 ## 쿠키
 
 요청 쿠키는 `@CookieValue`나 `request.cookies`로 읽습니다. 같은 이름이 여러 번 오면 첫 값을 사용합니다.
