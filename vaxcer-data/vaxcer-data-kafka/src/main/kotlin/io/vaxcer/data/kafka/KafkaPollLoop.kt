@@ -118,7 +118,7 @@ internal class KafkaPollLoop(
             val first = beginnings.getValue(partition)
             val offset = checkpoint ?: first
             if (offset !in first..ends.getValue(partition)) {
-                throw InvalidKafkaCheckpoint("Kafka checkpoint is outside the retained offset range: ${subscription.group} $partition ($offset)")
+                throw InvalidKafkaCheckpointException("Kafka checkpoint is outside the retained offset range: ${subscription.group} $partition ($offset)")
             }
             OffsetAndMetadata(offset)
         }
@@ -193,5 +193,3 @@ internal class KafkaPollLoop(
         val log = LoggerFactory.getLogger(KafkaPollLoop::class.java)
     }
 }
-
-internal class InvalidKafkaCheckpoint(message: String) : IllegalStateException(message)

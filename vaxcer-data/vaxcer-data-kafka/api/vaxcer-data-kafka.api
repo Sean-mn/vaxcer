@@ -1,3 +1,7 @@
+public final class io/vaxcer/data/kafka/InvalidKafkaCheckpointException : java/lang/IllegalStateException {
+	public fun <init> (Ljava/lang/String;)V
+}
+
 public abstract interface class io/vaxcer/data/kafka/KafkaCheckpointSubscription : io/vaxcer/data/kafka/KafkaSubscription {
 	public fun getCommitOffsetsToKafka ()Z
 	public abstract fun nextOffset (Lorg/apache/kafka/common/TopicPartition;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

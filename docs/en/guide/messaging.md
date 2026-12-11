@@ -109,4 +109,6 @@ Set `KafkaSubscription.rebalanceListener` to a Kafka `ConsumerRebalanceListener`
 
 Implement `KafkaCheckpointSubscription` to manage your own checkpoint store. `nextOffset(partition)` returns the next offset to read and can return `null` on first assignment. A `null` result starts the subscription at the earliest retained offset. `handle` must save the data changes and the next offset before returning.
 
+If your store detects that a checkpoint belongs to a previous topic with the same name, throw `InvalidKafkaCheckpointException` from `nextOffset`. The consumer stops that subscription before committing a starting position. Repair the checkpoint and restart the application. For a temporary store failure, propagate the original exception so the consumer can retry.
+
 To use Kafka group lag monitoring as well, set `commitOffsetsToKafka = true` on the subscription. On assignment, the consumer validates all starting positions and commits them to Kafka in one call. After that, each successful handler call commits the next offset. Restarts still read the position from the external store.

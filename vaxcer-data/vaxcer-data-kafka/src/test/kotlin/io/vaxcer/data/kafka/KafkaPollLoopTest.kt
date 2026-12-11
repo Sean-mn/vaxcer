@@ -13,7 +13,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
@@ -128,9 +130,10 @@ class KafkaPollLoopTest {
     fun `when external checkpoint ownership changes then the consumer session ends`() = runBlocking {
         assignRecord(8)
         val sub = subscription { throw KafkaPartitionOwnershipException("another consumer owns the partition") }
-        assertFailsWith<KafkaPartitionOwnershipException> {
+        val failure = assertFailsWith<KafkaPartitionOwnershipException> {
             withTimeout(5000) { KafkaPollLoop(consumer, sub, emptyList()).run { false } }
         }
+        assertFalse(isFatalConsumerError(failure))
         assertNull(consumer.committed(setOf(partition))[partition])
     }
 
@@ -190,10 +193,29 @@ class KafkaPollLoopTest {
         consumer.updateEndOffsets(partitions.associateWith { 10L })
         val previous = partitions.associateWith { OffsetAndMetadata(6L) }
         consumer.commitSync(previous)
-        assertFailsWith<InvalidKafkaCheckpoint> {
+        assertFailsWith<InvalidKafkaCheckpointException> {
             KafkaPollLoop(consumer, sub, emptyList()).onPartitionsAssigned(partitions)
         }
         assertEquals(previous, consumer.committed(partitions.toSet()))
+    }
+
+    @Test
+    fun `when a subscription rejects its stored checkpoint then recovery is fatal and leaves the offset unchanged`() {
+        val listener = subscription {}
+        val sub = object : KafkaCheckpointSubscription, KafkaSubscription by listener {
+            override val commitOffsetsToKafka = true
+            override suspend fun nextOffset(partition: TopicPartition): Long? =
+                throw InvalidKafkaCheckpointException("The stored topic ID has changed")
+        }
+        consumer.assign(listOf(partition))
+        val previous = mapOf(partition to OffsetAndMetadata(6L))
+        consumer.commitSync(previous)
+        val failure = assertFailsWith<InvalidKafkaCheckpointException> {
+            KafkaPollLoop(consumer, sub, emptyList()).onPartitionsAssigned(listOf(partition))
+        }
+        assertTrue(isFatalConsumerError(IllegalStateException("Rebalance callback failed", failure)))
+        assertFalse(isFatalConsumerError(IllegalStateException("Checkpoint store unavailable")))
+        assertEquals(previous, consumer.committed(setOf(partition)))
     }
 
     @Test

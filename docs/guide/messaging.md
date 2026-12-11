@@ -109,4 +109,6 @@ class OrderListener(private val orders: Orders) : MessageSubscription {
 
 체크포인트 저장소를 직접 관리하려면 `KafkaCheckpointSubscription`을 구현하세요. `nextOffset(partition)`은 다음에 읽을 오프셋을, 첫 할당에서는 필요에 따라 `null`을 반환합니다. `null`이면 보존된 첫 오프셋에서 시작합니다. `handle`은 데이터 변경과 다음 오프셋을 저장한 뒤 반환해야 합니다.
 
+토픽을 같은 이름으로 다시 만든 뒤 저장소에서 이전 토픽의 체크포인트를 발견하면 `nextOffset`에서 `InvalidKafkaCheckpointException`을 일으키세요. 소비자는 시작 위치를 커밋하기 전에 해당 구독을 중지합니다. 체크포인트를 복구한 뒤 앱을 재시작하세요. 저장소 장애가 일시적이면 원래 예외를 전달하세요. 소비자가 다시 연결을 시도합니다.
+
 Kafka의 그룹 지연 모니터링도 사용하려면 해당 구독에서 `commitOffsetsToKafka = true`로 지정하세요. 할당을 받으면 모든 시작 위치를 검증한 뒤 Kafka에 한 번에 커밋합니다. 이후에는 핸들러가 성공할 때마다 다음 오프셋을 커밋합니다. 재시작 때는 계속 외부 저장소에서 위치를 읽습니다.

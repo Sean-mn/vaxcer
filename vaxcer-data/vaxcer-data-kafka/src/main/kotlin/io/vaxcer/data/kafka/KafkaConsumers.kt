@@ -67,7 +67,7 @@ internal class KafkaConsumers(
                     } catch (e: Exception) {
                         currentCoroutineContext().ensureActive()
                         if (stopping) break
-                        if (fatalConsumerError(e)) {
+                        if (isFatalConsumerError(e)) {
                             log.error("Stopping Kafka subscription for topic {} and group {}", sub.topic, sub.group, e)
                             break
                         }
@@ -107,14 +107,14 @@ internal class KafkaConsumers(
         clients.forEach(::close)
     }
 
-    private fun fatalConsumerError(failure: Exception): Boolean =
-        generateSequence<Throwable>(failure) { it.cause }.any {
-            it is InvalidKafkaCheckpoint || it is InvalidOffsetException || it is ConfigException ||
-                it is AuthenticationException || it is AuthorizationException ||
-                it is FencedInstanceIdException || it is UnsupportedVersionException
-        }
-
     private companion object {
         val log = LoggerFactory.getLogger(KafkaConsumers::class.java)
     }
 }
+
+internal fun isFatalConsumerError(failure: Exception): Boolean =
+    generateSequence<Throwable>(failure) { it.cause }.any {
+        it is InvalidKafkaCheckpointException || it is InvalidOffsetException || it is ConfigException ||
+            it is AuthenticationException || it is AuthorizationException ||
+            it is FencedInstanceIdException || it is UnsupportedVersionException
+    }

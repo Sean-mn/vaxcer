@@ -21,9 +21,16 @@ public interface KafkaCheckpointSubscription : KafkaSubscription {
     /** Also commits the validated starting position and each successfully processed next offset to Kafka. */
     public val commitOffsetsToKafka: Boolean get() = false
 
-    /** Next offset for a newly assigned partition. A null offset starts at the earliest record the broker retains. */
+    /**
+     * Returns the next offset for a newly assigned partition. A null offset starts at the earliest retained record.
+     * Throw [InvalidKafkaCheckpointException] if the stored checkpoint requires repair. The consumer stops this
+     * subscription. After repairing the checkpoint, restart the application to resume consumption.
+     */
     public suspend fun nextOffset(partition: TopicPartition): Long?
 }
+
+/** Signals that [KafkaCheckpointSubscription.nextOffset] cannot safely resume from a stored checkpoint. */
+public class InvalidKafkaCheckpointException(message: String) : IllegalStateException(message)
 
 /** The external store rejected a write from the previous owner. The consumer rejoins the group and reloads the checkpoint. */
 public class KafkaPartitionOwnershipException(message: String) : IllegalStateException(message)
