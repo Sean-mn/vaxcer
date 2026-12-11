@@ -4,12 +4,16 @@ description: vaxcer-test로 HTTP 응답 검증, 폼·파일·쿠키·WebSocket �
 
 # 테스트
 
-`TestClient`로 애플리케이션에 요청을 보내고 응답을 검사하려면 테스트 의존성에 `vaxcer-test`를 추가하세요.
+`TestClient`와 `@VaxcerTest`를 사용하려면 `vaxcer-test`를 추가하세요. Gradle에서 테스트를 실행하려면 JUnit Platform을 켜고 테스트 런타임에 Jupiter 엔진과 플랫폼 런처를 추가하세요. JUnit API와 버전 제약은 `vaxcer-test`에서 가져옵니다.
 
 ```kotlin
 dependencies {
-    testImplementation("io.github.vaxcer:vaxcer-test:1.3.0-SNAPSHOT")
+    testImplementation("io.github.vaxcer:vaxcer-test:1.4.0-SNAPSHOT")
+    testRuntimeOnly("org.junit.jupiter:junit-jupiter-engine")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
+
+tasks.test { useJUnitPlatform() }
 ```
 
 ## @VaxcerTest
@@ -113,11 +117,11 @@ class CheckoutTest(private val client: TestClient)
 
 ## 직접 띄우기
 
-테스트 코드에서 앱의 시작과 종료를 관리하려면 `startTestApplication`을 호출하세요. 검사가 끝나면 `close()`로 앱을 종료하세요.
+테스트 코드에서 앱을 시작하려면 `startTestApplication`을 호출하세요. `use` 블록 안에서 응답을 검사하면 검증에 실패해도 앱이 종료됩니다.
 
 ```kotlin
-val app = startTestApplication<App> { properties("feature.beta" to true) }
-app.client.get("/health").expectStatus(200)
-val repo = app.vaxel<UserRepository>()
-app.close()
+startTestApplication<App> { properties("feature.beta" to true) }.use { app ->
+    app.client.get("/health").expectStatus(200)
+    val repo = app.vaxel<UserRepository>()
+}
 ```
