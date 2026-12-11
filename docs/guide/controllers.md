@@ -85,7 +85,12 @@ class OrderController(private val orders: OrderService) {
 | `kotlin.time.Duration`, `java.time.Duration` | `500ms`, `30s`, `5m`, `1h`, `2d`, `PT30S` |
 | `DataSize` | `512KB`, `10MB` |
 
-요청 파라미터 값을 변환할 수 없으면 400으로 응답합니다.
+정수나 열거형의 입력 형식을 엄격하게 검사하려면 `@PathVariable(strict = true)` 또는 `@RequestParam(strict = true)`를 사용하세요. 쿼리 파라미터가 컬렉션이면 각 원소를 검사합니다. 선택적 파라미터를 생략하면 기본값이나 `null`을 사용합니다. `?count=`처럼 빈 값을 보내면 엄격한 변환에 실패합니다.
+
+- `Byte`, `Short`, `Int`, `Long`, `BigInteger`는 선택적 부호 뒤에 ASCII 십진 숫자를 받습니다. `57`, `-57`, `+057`은 모두 유효합니다. 쿼리에서 더하기 기호는 `%2B`로 인코딩하세요. 앞뒤에 공백이 있거나 타입의 범위를 벗어나면 변환에 실패합니다. `%20`을 디코딩한 공백도 검사합니다.
+- 열거형은 대소문자와 밑줄까지 선언한 이름과 일치해야 합니다. 상수 이름이 `PLAIN_TEXT`이면 `PLAIN_TEXT`를 허용하고 `plain-text`는 거부합니다.
+
+다른 타입에 `strict = true`를 지정하면 핸들러 등록에 실패합니다. 요청 값을 변환할 수 없으면 `BindingException`이 발생합니다. 기본 응답은 HTTP 400입니다. `@ExceptionHandler`에서 응답을 지정할 수 있습니다.
 
 ## 반환값
 

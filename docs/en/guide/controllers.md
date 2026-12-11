@@ -85,7 +85,12 @@ vaxcer converts string values from paths, query parameters, headers, and configu
 | `kotlin.time.Duration`, `java.time.Duration` | `500ms`, `30s`, `5m`, `1h`, `2d`, `PT30S` |
 | `DataSize` | `512KB`, `10MB` |
 
-If a request parameter cannot be converted, the server returns 400.
+For a strict integer or enum, use `@PathVariable(strict = true)` or `@RequestParam(strict = true)`. For a query collection, the rule applies to each element. An omitted optional parameter uses its default value or `null`. Supplying an empty value such as `?count=` fails strict conversion.
+
+- `Byte`, `Short`, `Int`, `Long`, and `BigInteger` accept an optional sign followed by ASCII decimal digits. For example, `57`, `-57`, and `+057` are valid. Encode a plus sign as `%2B` in a query. Surrounding whitespace (including a decoded `%20`) and values outside the target type's range fail conversion.
+- Enums require the declared name, including case and underscores. A constant named `PLAIN_TEXT` accepts `PLAIN_TEXT` and rejects `plain-text`.
+
+Using `strict = true` with another type fails at handler registration. A request conversion error raises `BindingException`. The default response is HTTP 400. An `@ExceptionHandler` can supply a different response.
 
 ## Return values
 

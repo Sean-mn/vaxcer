@@ -2,20 +2,20 @@ package io.vaxcer.web.annotation
 
 import io.vaxcer.web.http.HttpHeader
 
-/** Uses the parameter name when no name is specified. */
+/** Binds a path variable. Set [strict] to require decimal integer input or an exact enum name. */
 @Target(AnnotationTarget.VALUE_PARAMETER)
 @Retention(AnnotationRetention.RUNTIME)
 @MustBeDocumented
-public annotation class PathVariable(val name: String = "")
+public annotation class PathVariable(val name: String = "", val strict: Boolean = false)
 
 /**
  * Binds a query parameter. A nullable parameter or one with a default value is optional.
- * The Kotlin declaration determines whether a value is required.
+ * Set [strict] to require decimal integer input or an exact enum name for each value.
  */
 @Target(AnnotationTarget.VALUE_PARAMETER)
 @Retention(AnnotationRetention.RUNTIME)
 @MustBeDocumented
-public annotation class RequestParam(val name: String = "")
+public annotation class RequestParam(val name: String = "", val strict: Boolean = false)
 
 /** Binds a header by its string name or [HttpHeader]. Omit both to derive the header name from the parameter. */
 @Target(AnnotationTarget.VALUE_PARAMETER)

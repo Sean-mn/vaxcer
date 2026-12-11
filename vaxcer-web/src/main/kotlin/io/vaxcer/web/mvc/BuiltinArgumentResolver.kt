@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import io.vaxcer.web.json.JsonCodec
+import java.math.BigInteger
 import kotlin.reflect.KClass
 import kotlin.reflect.jvm.javaType
 
@@ -45,10 +46,10 @@ internal class BuiltinArgumentResolver(
 
         parameter.annotation<PathVariable>()?.let { annotation ->
             val name = annotation.name.ifBlank { parameter.name }
-            return single(parameter, type, "path variable '$name'") { it.pathVariables[name] }
+            return single(parameter, type, "path variable '$name'", annotation.strict) { it.pathVariables[name] }
         }
         parameter.annotation<RequestParam>()?.let { annotation ->
-            return requestParam(parameter, type, annotation.name.ifBlank { parameter.name })
+            return requestParam(parameter, type, annotation.name.ifBlank { parameter.name }, annotation.strict)
         }
         parameter.annotation<RequestHeader>()?.let { annotation ->
             val name = annotation.bindingName(parameter)
@@ -79,11 +80,11 @@ internal class BuiltinArgumentResolver(
         return null
     }
 
-    private fun requestParam(parameter: MethodParameter, type: KClass<*>, name: String): ArgumentBinder =
+    private fun requestParam(parameter: MethodParameter, type: KClass<*>, name: String, strict: Boolean = false): ArgumentBinder =
         if (type in COLLECTIONS) {
-            multiple(parameter, "query parameter '$name'") { it.queryParameters[name].orEmpty() }
+            multiple(parameter, "query parameter '$name'", strict) { it.queryParameters[name].orEmpty() }
         } else {
-            single(parameter, type, "query parameter '$name'") { it.queryParameter(name) }
+            single(parameter, type, "query parameter '$name'", strict) { it.queryParameter(name) }
         }
 
     private fun formField(parameter: MethodParameter, type: KClass<*>, name: String): ArgumentBinder {
@@ -122,14 +123,14 @@ internal class BuiltinArgumentResolver(
         parameter: MethodParameter,
         type: KClass<*>,
         description: String,
+        strict: Boolean = false,
         read: (HttpRequest) -> String?,
     ): ArgumentBinder {
-        val converter = StringConverters.converterFor(type)
-            ?: throw IllegalStateException("$parameter: cannot convert a string to ${type.simpleName}")
-        val isString = type == String::class
+        val converter = converterFor(parameter, type, strict)
+        val emptyIsMissing = !strict && type != String::class
         return ArgumentBinder { request ->
             val raw = read(request)
-            if (raw == null || (raw.isEmpty() && !isString)) {
+            if (raw == null || (emptyIsMissing && raw.isEmpty())) {
                 missing(parameter, description)
             } else {
                 convert(converter, raw, type, description)
@@ -137,11 +138,15 @@ internal class BuiltinArgumentResolver(
         }
     }
 
-    private fun multiple(parameter: MethodParameter, description: String, read: (HttpRequest) -> List<String>): ArgumentBinder {
+    private fun multiple(
+        parameter: MethodParameter,
+        description: String,
+        strict: Boolean = false,
+        read: (HttpRequest) -> List<String>,
+    ): ArgumentBinder {
         val element = elementType(parameter)
             ?: throw IllegalStateException("$parameter: cannot determine the collection element type")
-        val converter = StringConverters.converterFor(element)
-            ?: throw IllegalStateException("$parameter: cannot convert a string to ${element.simpleName}")
+        val converter = converterFor(parameter, element, strict)
         val asSet = parameter.classifier == Set::class
         return ArgumentBinder { request ->
             val raw = read(request)
@@ -151,6 +156,21 @@ internal class BuiltinArgumentResolver(
                 val values = raw.map { convert(converter, it, element, description) }
                 if (asSet) values.toSet() else values
             }
+        }
+    }
+
+    private fun converterFor(parameter: MethodParameter, type: KClass<*>, strict: Boolean): (String) -> Any {
+        if (strict && type.java.isEnum) {
+            val constants = type.java.enumConstants.associateBy { (it as Enum<*>).name }
+            return { value -> constants[value] ?: throw IllegalArgumentException("Expected an exact enum name") }
+        }
+        val converter = StringConverters.converterFor(type)
+            ?: throw IllegalStateException("$parameter: cannot convert a string to ${type.simpleName}")
+        if (!strict) return converter
+        check(type in STRICT_INTEGERS) { "$parameter: strict conversion requires an integer or enum type" }
+        return { value ->
+            require(DECIMAL_INTEGER.matches(value)) { "Expected a decimal integer" }
+            converter(value)
         }
     }
 
@@ -253,6 +273,8 @@ internal class BuiltinArgumentResolver(
         parameter.type.arguments.singleOrNull()?.type?.classifier as? KClass<*>
 
     private companion object {
+        val STRICT_INTEGERS = setOf(Byte::class, Short::class, Int::class, Long::class, BigInteger::class)
+        val DECIMAL_INTEGER = Regex("[+-]?[0-9]+")
         val COLLECTIONS: Set<KClass<*>> = setOf(List::class, Collection::class, Iterable::class, Set::class)
         val NDJSON_TYPES = setOf("application/x-ndjson", "application/jsonl", "application/json-lines")
         const val MAX_LINE = 10 * 1024 * 1024
