@@ -1,8 +1,8 @@
 ---
-description: Validate Kotlin request objects with Hibernate Validator and read field errors in an HTTP 400 response
+description: Validate Kotlin request bodies, path variables, and query parameters with Hibernate Validator and read field errors in an HTTP 400 response
 ---
 
-# Request body validation
+# Request validation
 
 Add Jakarta Validation's `@Valid` to an `@RequestBody` parameter to validate its fields after vaxcer decodes the JSON object. If a constraint fails, the server returns HTTP 400 before calling the controller.
 
@@ -66,10 +66,38 @@ The default error handler returns HTTP 400 with the field path and message for e
 
 Malformed JSON produces HTTP 400 during decoding. That response omits the `errors` array because validation has not run.
 
+## Validate path and query parameters
+
+Put constraints directly on `@PathVariable` and `@RequestParam` parameters. With reflection or the KSP plugin, vaxcer converts the request values and validates them before calling the handler. The example uses the HTTP name `id` in the error response.
+
+```kotlin
+package com.example
+
+import io.vaxcer.web.annotation.GetMapping
+import io.vaxcer.web.annotation.PathVariable
+import io.vaxcer.web.annotation.RequestParam
+import io.vaxcer.web.annotation.RestController
+import jakarta.validation.constraints.Min
+import jakarta.validation.constraints.Positive
+
+@RestController
+class OrderController {
+    @GetMapping("/accounts/{id}/orders")
+    suspend fun list(
+        @PathVariable("id") @Positive(message = "Use a positive ID") accountId: Long,
+        @RequestParam @Min(1, message = "Use at least one") limit: Int = 20,
+    ): String = "$accountId/$limit"
+}
+```
+
+`GET /accounts/0/orders` returns HTTP 400 with `{"field":"id","message":"Use a positive ID"}` in `errors`. A nonnumeric ID produces the usual conversion error. `GET /accounts/2/orders` returns `2/20`. Jakarta receives null for an omitted Kotlin default argument. Constraints such as `@Min` accept null, so Kotlin supplies the default at invocation. For example, adding `@NotNull` to `limit` requires the client to send it even when the Kotlin parameter has a default. Apply [KSP](./ksp) to run the same example with generated handler calls.
+
+On a handler with constrained path or query parameters, put direct method parameter constraints on those two binding types. Use `@Valid` for request bodies. Cross-parameter constraints on the method itself require application-level validation.
+
 ## Choose a validator
 
 - Inject `jakarta.validation.Validator` into a service constructor to use the same rules as the default HTTP adapter. An application-supplied `Validator` takes precedence. During Hibernate Validator setup, vaxcer also accepts an application-provided `ValidatorFactory` and obtains the validator from it.
-- To implement your own rules, register an `io.vaxcer.web.validation.BodyValidator` Vaxel. Return an empty list from `validate(value)` on success or a list of `FieldError(field, message)` values on failure. The application still needs the Jakarta Validation API for the `@Valid` annotation.
+- To override body validation while keeping Jakarta validation on path and query parameters, register an `io.vaxcer.web.validation.BodyValidator` Vaxel. Return an empty list from `validate(value)` on success or a list of `FieldError(field, message)` values on failure. The application still needs the Jakarta Validation API for the `@Valid` annotation.
 - If a JSON request parameter has `@Valid` and no body validator is available, the application fails to start when it registers the route.
 
 ## Validate an NDJSON stream

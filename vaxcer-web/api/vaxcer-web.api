@@ -744,6 +744,10 @@ public final class io/vaxcer/web/mvc/HandlerInterceptor$DefaultImpls {
 	public static fun appliesTo (Lio/vaxcer/web/mvc/HandlerInterceptor;Lio/vaxcer/web/mvc/HandlerInfo;)Z
 }
 
+public final class io/vaxcer/web/mvc/JakartaParameterValidationKt {
+	public static final fun validateParametersWith (Lio/vaxcer/web/mvc/ControllerRegistrar;Ljakarta/validation/Validator;)V
+}
+
 public final class io/vaxcer/web/mvc/MethodParameter {
 	public final fun getClassifier ()Lkotlin/reflect/KClass;
 	public final fun getHandlerDescription ()Ljava/lang/String;

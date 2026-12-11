@@ -5,6 +5,7 @@ import io.vaxcer.web.annotation.FormField
 import io.vaxcer.web.annotation.PathVariable
 import io.vaxcer.web.annotation.RequestBody
 import io.vaxcer.web.annotation.RequestMapping
+import io.vaxcer.web.annotation.RequestParam
 import io.vaxcer.web.annotation.ResponseStatus
 import io.vaxcer.web.annotation.resolveMapping
 import io.vaxcer.web.annotation.resolveStatus
@@ -29,6 +30,7 @@ import kotlin.reflect.full.findAnnotation
 import kotlin.reflect.full.hasAnnotation
 import kotlin.reflect.full.memberFunctions
 import kotlin.reflect.jvm.isAccessible
+import kotlin.reflect.jvm.javaMethod
 
 /**
  * Registers the mapped methods of a controller instance with the [Router]. Validation runs during registration, before server startup.
@@ -56,6 +58,7 @@ public class ControllerRegistrar(
     }
 
     private val resolvers: List<ArgumentResolver> = customResolvers + BuiltinArgumentResolver(codec, validator)
+    internal var parameterValidation: JakartaParameterValidation? = null
     private val adviceHandlers = mutableListOf<ExceptionHandlerMethod>()
 
     /** Registers the `@ExceptionHandler` methods of a `@ControllerAdvice` Vaxel as global handlers. */
@@ -112,6 +115,7 @@ public class ControllerRegistrar(
                 )
         }.toTypedArray()
 
+        val validateArguments = bindValidation(controller, function, parameters)
         val offload = classBlocking || function.hasAnnotation<Blocking>()
         val invoker = MethodInvoker(controller, function, offload, invokers.find(controller, function))
         count(invoker.isGenerated)
@@ -121,6 +125,7 @@ public class ControllerRegistrar(
         val invoke = HandlerChain { request ->
             val args = arrayOfNulls<Any?>(binders.size)
             for (i in binders.indices) args[i] = binders[i].bind(request)
+            validateArguments?.invoke(args)
             writer.write(invoker.invoke(args), request)
         }
         val withLocalHandlers = if (localHandlers.isEmpty) invoke else HandlerChain { request ->
@@ -147,6 +152,36 @@ public class ControllerRegistrar(
             override val handlerInfo: HandlerInfo get() = info
             override suspend fun handle(request: HttpRequest): HttpResponse = chain.proceed(request)
         }
+    }
+
+    private fun bindValidation(
+        controller: Any,
+        function: KFunction<*>,
+        parameters: List<MethodParameter>,
+    ): ((Array<Any?>) -> Unit)? {
+        val names = parameters.map { parameter ->
+            val alias = parameter.annotation<PathVariable>()?.name ?: parameter.annotation<RequestParam>()?.name
+            alias?.ifEmpty { parameter.name }
+        }
+        if (names.all { it == null }) return null
+        val validation = parameterValidation
+        if (validation == null) {
+            for ((index, parameter) in parameters.withIndex()) {
+                check(names[index] == null || parameter.parameter.annotations.none { it.isJakartaConstraint() }) {
+                    "$parameter: configure Jakarta Validation to validate path and query parameters"
+                }
+            }
+            return null
+        }
+        return validation.bind(controller, checkNotNull(function.javaMethod), names)
+    }
+
+    private fun Annotation.isJakartaConstraint(): Boolean {
+        val type = annotationClass.java
+        if (type.annotations.any { it.annotationClass.qualifiedName == "jakarta.validation.Constraint" }) return true
+        // Repeated Jakarta constraints are stored on the JVM in their annotation container.
+        val repeated = type.declaredMethods.singleOrNull { it.name == "value" }?.returnType?.componentType
+        return repeated?.isAnnotation == true && repeated.annotations.any { it.annotationClass.qualifiedName == "jakarta.validation.Constraint" }
     }
 
     private fun validatePathVariables(parameters: List<MethodParameter>, path: String, description: String) {
