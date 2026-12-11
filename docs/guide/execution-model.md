@@ -58,6 +58,32 @@ suspend fun audit() {
 
 `withLoggingContext("orderId" to id) { ... }`로 블록 안에서 사용할 MDC 값을 추가합니다. 블록 안에서 코루틴이 다른 스레드로 이동해도 값은 유지됩니다.
 
+## 완료 후 대기하는 주기 작업 {#fixed-delay-jobs}
+
+`fixedDelayWorker`로 만든 `ApplicationWorker`를 Vaxel로 등록하세요. 다음 예시는 앱의 `Cache.removeExpired()`를 호출합니다.
+
+```kotlin
+import io.vaxcer.core.ApplicationWorker
+import io.vaxcer.core.Configuration
+import io.vaxcer.core.Vaxel
+import io.vaxcer.fixedDelayWorker
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+@Configuration
+class CacheJobs {
+    @Vaxel
+    fun cleanup(cache: Cache): ApplicationWorker =
+        fixedDelayWorker("cache-cleanup", interval = 1.minutes, initialDelay = 5.seconds) {
+            cache.removeExpired()
+        }
+}
+```
+
+서버가 포트를 열면 워커가 시작합니다. `initialDelay`를 생략하면 첫 작업을 바로 실행합니다. 이후에는 작업이 끝난 시점부터 `interval`만큼 기다립니다. 같은 워커의 두 실행은 겹치지 않습니다. 앱 인스턴스가 여러 개면 인스턴스마다 실행합니다.
+
+작업에서 예외가 발생하면 워커가 이름과 예외를 로그에 남기고 다음 주기에 다시 실행합니다. 다른 워커는 계속 실행합니다. 앱을 종료하면 대기 중인 타이머나 실행 중인 작업을 취소하고 정리가 끝날 때까지 기다립니다. 작업에는 취소 가능한 일시 중단 함수를 사용하세요. 취소에 응답하지 않는 블로킹 호출은 종료를 지연시킵니다.
+
 ## 연결 처리
 
 - HTTP/1.1에서는 한 연결의 요청을 하나씩 처리해 응답 순서를 유지합니다. HTTP/2를 켜면 같은 연결에서도 여러 스트림의 요청을 동시에 처리할 수 있습니다.

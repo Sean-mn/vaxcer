@@ -58,6 +58,32 @@ An incoming `X-Request-Id` must contain 1 to 128 characters. Letters, digits, an
 
 Use `withLoggingContext("orderId" to id) { ... }` to add an MDC entry for a block. The value follows the coroutine across thread changes within that block.
 
+## Fixed-delay background jobs
+
+Register an `ApplicationWorker` with `fixedDelayWorker`. This example calls the application's `Cache.removeExpired()` method.
+
+```kotlin
+import io.vaxcer.core.ApplicationWorker
+import io.vaxcer.core.Configuration
+import io.vaxcer.core.Vaxel
+import io.vaxcer.fixedDelayWorker
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+@Configuration
+class CacheJobs {
+    @Vaxel
+    fun cleanup(cache: Cache): ApplicationWorker =
+        fixedDelayWorker("cache-cleanup", interval = 1.minutes, initialDelay = 5.seconds) {
+            cache.removeExpired()
+        }
+}
+```
+
+The worker starts after the server binds. The first run starts immediately by default. Each subsequent run starts one interval after the previous run finishes. Runs of the same worker cannot overlap. Each application instance runs its own copy.
+
+If a run throws an exception, the worker logs the name and exception, waits the interval, and runs again. Other workers continue. During shutdown, Vaxcer cancels the pending delay or active task and waits for its cleanup. Use cancellable suspending calls in the task. A blocking call that ignores cancellation delays shutdown.
+
 ## Connections
 
 - HTTP/1.1 processes one request at a time per connection to preserve response order. With HTTP/2 enabled, requests on different streams can run concurrently on the same connection.
