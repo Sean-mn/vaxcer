@@ -44,6 +44,9 @@ public class DatabaseClient(public val database: Database) {
 
     public fun sql(sql: String): Query = Query(this, sql)
 
+    /** Runs SQL on a connection borrowed from this database. Consume results before releasing the connection. */
+    public fun sql(connection: Connection, sql: String): Query = Query(this, sql, connection)
+
     /** Maps a table with one or more primary key columns. */
     public inline fun <reified T : Any> table(
         name: String,
@@ -175,9 +178,10 @@ public class DatabaseClient(public val database: Database) {
 }
 
 /** SQL and parameter bindings for a single execution. */
-public class Query internal constructor(
+public class Query @JvmOverloads internal constructor(
     private val client: DatabaseClient,
     private val sql: String,
+    private val connection: Connection? = null,
 ) {
     private val named by lazy { NamedSql(sql, client.dialect) }
     private val namedBindings = LinkedHashMap<String, NamedSql.Binding>()
@@ -229,13 +233,13 @@ public class Query internal constructor(
     public inline fun <reified T : Any> mapTo(): MappedQuery<T> = mapTo(T::class)
 
     /** Executes an INSERT, UPDATE, or DELETE and returns the number of affected rows. */
-    public suspend fun execute(): Long = client.withConnection { connection ->
+    public suspend fun execute(): Long = withConnection { connection ->
         // Drivers such as PostgreSQL can omit the row count for DDL. Treat a missing count as zero.
         statement(connection).execute().asFlow().fold(0L) { total, result -> total + (result.rowsUpdated.awaitFirstOrNull() ?: 0L) }
     }
 
     /** Executes an INSERT and returns the database-generated key. */
-    public suspend fun <K : Any> executeReturningKey(column: String, type: KClass<K>): K = client.withConnection { connection ->
+    public suspend fun <K : Any> executeReturningKey(column: String, type: KClass<K>): K = withConnection { connection ->
         val statement = statement(connection).returnGeneratedValues(column)
         var key: K? = null
         statement.execute().asFlow().collect { result ->
@@ -250,11 +254,18 @@ public class Query internal constructor(
     public suspend inline fun <reified K : Any> executeReturningKey(column: String = "id"): K = executeReturningKey(column, K::class)
 
     internal fun <T : Any> rows(mapper: RowMapper<T>, batchSize: Int = Channel.BUFFERED): Flow<T> = flow {
-        client.withConnection { connection ->
+        withConnection { connection ->
             statement(connection).execute().asFlow().collect { result ->
                 result.map { row, metadata -> mapper.map(Row(row, metadata)) }.asFlow().buffer(batchSize).collect { emit(it) }
             }
         }
+    }
+
+    private suspend fun <T> withConnection(block: suspend (Connection) -> T): T {
+        val borrowed = connection ?: return client.withConnection(block)
+        val active = client.currentTransactionConnection()
+        check(active == null || active === borrowed) { "A different transaction is already active for this database" }
+        return block(borrowed)
     }
 
     private fun statement(connection: Connection): Statement {

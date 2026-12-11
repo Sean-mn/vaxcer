@@ -282,6 +282,8 @@ Borrow an R2DBC connection with `db.withConnection { connection -> … }` for dr
 
 Outside a transaction, use the callback's `connection` for all operations that require one session. Separate calls to `db.sql` and `db.transactional` can borrow other connections. Release session locks inside the callback. vaxcer returns the connection to the pool when the callback ends.
 
+Use `db.sql(connection, sql)` for named or indexed bindings and result mapping on the borrowed session. It leaves commit, rollback, and close to the owner. Execute queries sequentially and consume each result before the callback returns.
+
 To commit a snapshot one page at a time while holding a session lock, call `db.transactional(connection) { … }` for each page inside `withConnection`. Start with an auto-commit connection. Each call commits on success or rolls back on failure. If cancellation arrives during a commit, the call waits for the driver to finish. The connection stays open for the next page. A nested call on the same bound connection joins the current transaction.
 
 If an external data library accepts an existing R2DBC connection, pass it the connection obtained from `withConnection` inside `db.transactional`. It must finish its work on that connection and leave the commit and connection release to vaxcer. If the library opens its own connection from the pool, its work runs in a separate transaction.

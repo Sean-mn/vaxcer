@@ -29,6 +29,7 @@ public final class io/vaxcer/data/DatabaseClient {
 	public final fun currentTransactionConnection (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getDatabase ()Lio/vaxcer/data/Database;
 	public final fun getDialect ()Lio/vaxcer/data/Dialect;
+	public final fun sql (Lio/r2dbc/spi/Connection;Ljava/lang/String;)Lio/vaxcer/data/Query;
 	public final fun sql (Ljava/lang/String;)Lio/vaxcer/data/Query;
 	public final fun transactional (Lio/r2dbc/spi/Connection;Lio/r2dbc/spi/IsolationLevel;ZLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun transactional (Lio/r2dbc/spi/IsolationLevel;ZLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -152,6 +153,7 @@ public final class io/vaxcer/data/PoolProperties {
 }
 
 public final class io/vaxcer/data/Query {
+	public fun <init> (Lio/vaxcer/data/DatabaseClient;Ljava/lang/String;)V
 	public final fun bind (ILjava/lang/Object;)Lio/vaxcer/data/Query;
 	public final fun bind (Ljava/lang/String;Ljava/lang/Object;)Lio/vaxcer/data/Query;
 	public final fun bindNull (ILkotlin/reflect/KClass;)Lio/vaxcer/data/Query;
