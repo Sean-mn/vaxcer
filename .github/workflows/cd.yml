@@ -6,17 +6,30 @@ on:
     tags: ["v*"]
     paths: ["docs/**", ".github/workflows/cd.yml"]
   workflow_dispatch:
+    inputs:
+      target:
+        description: Deployment target
+        type: choice
+        default: docs
+        options:
+          - docs
+          - snapshot
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.event_name == 'push' && github.ref_type == 'tag' && github.run_id || 'pages' }}
-  cancel-in-progress: true
+  group: >-
+    ${{ github.ref != 'refs/heads/main' && github.run_id ||
+        inputs.target == 'snapshot' && 'snapshot-main' || 'pages' }}
+  cancel-in-progress: ${{ inputs.target != 'snapshot' }}
 
 jobs:
   build-docs:
-    if: github.event_name == 'workflow_dispatch' || (github.ref_type == 'branch' && !github.event.deleted)
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.target == 'docs') ||
+       (github.event_name == 'push' && !github.event.deleted))
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -56,7 +69,9 @@ jobs:
         uses: actions/deploy-pages@v5
 
   publish:
-    if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
+    if: >-
+      (github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted && !endsWith(github.ref_name, '-SNAPSHOT')) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.target == 'snapshot')
     runs-on: ubuntu-latest
     steps:
       - name: Check Out Source Code
@@ -71,8 +86,22 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
       - name: Build and Test
         run: ./gradlew build
-      # Publish the uploaded artifacts manually in the Central Portal.
-      - name: Upload Artifacts to Maven Central
+      - name: Publish Snapshot to Central Portal
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        run: |
+          version=$(./gradlew --quiet --console=plain :vaxcer:properties --property version | sed -n 's/^version: //p')
+          if [[ "$version" != *-SNAPSHOT ]]; then
+            echo "::error::The project version must end in -SNAPSHOT."
+            exit 1
+          fi
+          ./gradlew publishToMavenCentral -PreleaseVersion="$version" --no-configuration-cache
+        env:
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+      # Publish the uploaded release manually in the Central Portal.
+      - name: Upload Release to Maven Central
+        if: github.event_name == 'push'
         run: ./gradlew publishToMavenCentral -PreleaseVersion="${GITHUB_REF_NAME#v}" --no-configuration-cache
         env:
           ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}

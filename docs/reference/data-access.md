@@ -147,7 +147,7 @@ val document = db.sql("select payload from events where id = :id")
 프로퍼티에 Kotlin 데이터 클래스나 `List<Tag>`처럼 제네릭 타입을 쓰려면 Jackson 선택 모듈을 추가하세요.
 
 ```kotlin
-implementation("io.github.vaxcer:vaxcer-data-json:1.3.0-SNAPSHOT")
+implementation("io.github.vaxcer:vaxcer-data-json:1.4.0-SNAPSHOT")
 ```
 
 ```kotlin
@@ -239,10 +239,18 @@ val id: Long = db.sql("insert into users(user_name) values (:name)")
 
 ```kotlin
 suspend fun transfer(from: Long, to: Long, amount: Long) = db.transactional {
-    db.sql("update accounts set balance = balance - :a where id = :id").bind("a", amount).bind("id", from).execute()
-    db.sql("update accounts set balance = balance + :a where id = :id").bind("a", amount).bind("id", to).execute()
+    require(amount > 0) { "Amount must be positive" }
+    val debited = db.sql("update accounts set balance = balance - :amount where id = :id")
+        .bind("amount", amount).bind("id", from).execute()
+    check(debited == 1L) { "Source account not found" }
+
+    val credited = db.sql("update accounts set balance = balance + :amount where id = :id")
+        .bind("amount", amount).bind("id", to).execute()
+    check(credited == 1L) { "Destination account not found" }
 }
 ```
+
+예제에서 `accounts.id`는 기본 키입니다. 계좌가 없으면 `UPDATE`의 변경 행 수는 0입니다. 이때 `check`가 예외를 던지므로 이미 바뀐 잔액도 롤백됩니다.
 
 - 같은 `Database` 풀을 쓰는 클라이언트는 블록 안에서 연결 하나를 공유합니다. 블록에서 호출한 함수에도 트랜잭션이 이어집니다.
 - 블록 밖으로 예외가 전파되면 트랜잭션을 롤백하고 호출한 쪽에 예외를 전달합니다.

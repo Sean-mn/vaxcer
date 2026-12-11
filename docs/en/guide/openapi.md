@@ -7,7 +7,7 @@ description: Generate an OpenAPI 3.1 document from registered routes, add descri
 The `vaxcer-openapi` module reads the registered routes and serves an OpenAPI 3.1 document. It works without annotations. Add annotations to describe operations and give examples.
 
 ```kotlin
-implementation("io.github.vaxcer:vaxcer-openapi:1.3.0-SNAPSHOT")
+implementation("io.github.vaxcer:vaxcer-openapi:1.4.0-SNAPSHOT")
 ```
 
 ```toml
