@@ -83,7 +83,7 @@ curl localhost:8080/greet/kim
 {"message":"hello, kim"}
 ```
 
-[데이터베이스 연결](./data), [Redis 연결](./redis), [KSP 코드 생성](./ksp)에는 각각 별도 모듈이 필요합니다.
+[데이터베이스 연결](./data/), [Redis 연결](./redis), [KSP 코드 생성](./ksp)에는 각각 별도 모듈이 필요합니다.
 
 ## 설정 파일
 

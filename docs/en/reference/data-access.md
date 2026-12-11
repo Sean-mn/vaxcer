@@ -1,41 +1,12 @@
 ---
-description: Connect to PostgreSQL, MySQL, or MariaDB over R2DBC and query with SQL or Kotlin data classes
+description: Table mappings, SQL bindings, result rows, and transaction ownership in vaxcer-data
 ---
 
-# Databases
+# vaxcer-data API
 
-Add `vaxcer-data` and the R2DBC driver for your database to connect to PostgreSQL, MySQL, or MariaDB. Use the connection pool to run SQL or map a data class to a table to read and write rows. Table mappings also support joins and aggregates.
+Use this reference with a configured `DatabaseClient`. For dependencies and connection settings, select [PostgreSQL](../guide/data/postgresql/vaxcer) or [MySQL / MariaDB](../guide/data/mysql-mariadb/vaxcer).
 
-For a Redis-only application, add `vaxcer-data-redis`. You can omit the SQL module and database driver. [Redis connections and operations](./redis)
-
-Use `vaxcer-data-kafka` to send and receive Kafka messages. To update a SQL read model from events, add `vaxcer-data-kafka-projection`. It brings in both the Kafka and SQL modules. [Publish and consume Kafka messages](./messaging) · [Update a SQL read model](./kafka-projection)
-
-## Connect to a database
-
-Each data module reads its settings from `vaxcer.data` in `application.toml`.
-
-```kotlin
-dependencies {
-    implementation("io.github.vaxcer:vaxcer-data:1.3.0")
-    runtimeOnly("org.postgresql:r2dbc-postgresql:1.1.3.RELEASE")   // Or use one of the following drivers.
-    // runtimeOnly("io.asyncer:r2dbc-mysql:1.4.3")
-    // runtimeOnly("org.mariadb:r2dbc-mariadb:1.4.2")
-}
-```
-
-```toml
-[vaxcer.data.datasource]
-url = "r2dbc:postgresql://localhost:5432/app"    # A jdbc:postgresql://... URL also works.
-username = "app"
-password = "${DB_PASSWORD}"
-
-[vaxcer.data.datasource.pool]
-max-size = 20
-```
-
-Setting `vaxcer.data.datasource.url` registers `Database` (the connection pool) and `DatabaseClient` as Vaxels. By default, the application checks the database connection at startup. To skip the check, set `vaxcer.data.datasource.fail-fast` to `false`. You can also configure the pool size and timeouts. [Database configuration](/en/reference/configuration#data-datasource)
-
-## CRUD with data classes
+## CRUD with data classes {#table-mapping}
 
 Pass the table name and primary key property to `db.table()`. Store the result in a repository property so all repository methods share the mapping. In the example, the database generates the primary key for `books.id`.
 
@@ -64,25 +35,25 @@ class BookRepository(db: DatabaseClient) {
 }
 ```
 
-### Map tables and columns
+### Map tables and columns {#columns}
 
 Each primary constructor property maps to one column. For example, `displayName` maps to `display_name` by default. If your schema uses another name, specify it explicitly, as in `db.table("catalog.books", Book::id, columns = mapOf(Book::displayName to "title"))`. Dots separate parts of a qualified table name, such as the schema and table.
 
-### Writes and return values
+### Writes and return values {#writes}
 
 - If you supply an ID to `insert`, it stores that ID. If the ID is `null`, it omits the column and obtains the generated key from the driver. Both paths return the ID. Use `book.copy(id = id)` if you need a copy of the original object with the ID set.
 - `update` locates a row by ID and writes all mapped columns except the key, including `null` values. `update` and `deleteById` return the number of changed rows reported by the driver.
 - `updateById` changes one column. To clear a value, pass null as in `books.updateById(id, Book::subtitle, null)`.
 
-### Filter and sort rows
+### Filter and sort rows {#filtering}
 
 - In `find`, multiple `where` conditions are combined with `AND`. A `null` condition becomes `IS NULL`.
 - `orderBy` clauses apply in call order. Use `SortOrder.DESC` for descending order. With `limit`, vaxcer appends the primary key to the sort order if it is missing. This breaks ties between rows with equal sort values.
 - `findAll` and `find` return a `Flow`. Collect it inside the transaction block if the read must use that transaction. For composite keys, use SQL or an external ORM.
 
-Create tables and constraints through your application's migrations. For native images, register reflection metadata for the primary constructor and properties of models accessed only through reflection. [Native images](./native-image)
+Create tables and constraints through your application's migrations. For native images, register reflection metadata for the primary constructor and properties of models accessed only through reflection. [Native images](../guide/native-image)
 
-### Combine conditions and aggregate rows
+### Combine conditions and aggregate rows {#aggregates}
 
 This example selects books with a subtitle and either a name starting with `Kotlin` or at least one order line with a quantity of 10 or more. Both `count` and `find` use the same condition.
 
@@ -124,7 +95,7 @@ val frequent = lines.countBy(OrderLine::bookId, minimumCount = 3) {
 
 Each result contains the grouping column's `value` and the row `count` as a `Long`. If the column is nullable, SQL `NULL` forms its own group. `minimumCount` defaults to 1. Result order depends on the database.
 
-### Join two tables
+### Join two tables {#joins}
 
 Pass the other table and a property from each side to `innerJoin` or `leftJoin`. The join compares two columns of the same type on the same pool. Pass the same table on both sides for a self-join.
 
@@ -157,7 +128,7 @@ val orderedBooks = db.sql("""
 """).bind("minimum", 10).map(books.rowMapper).list()
 ```
 
-### JSON columns
+### JSON columns {#json}
 
 `SqlJson` from `vaxcer-data` represents a serialized JSON document. Use it as a property, SQL parameter, or result type. Kotlin `null` maps to SQL `NULL`. `SqlJson("null")` represents a JSON literal. The database JSON column validates the document.
 
@@ -176,7 +147,7 @@ val document = db.sql("select payload from events where id = :id")
 Add the optional Jackson module to use a Kotlin data class or a generic type such as `List<Tag>` for a property.
 
 ```kotlin
-implementation("io.github.vaxcer:vaxcer-data-json:1.3.0")
+implementation("io.github.vaxcer:vaxcer-data-json:1.3.0-SNAPSHOT")
 ```
 
 ```kotlin
@@ -194,98 +165,7 @@ Pass the application's `JsonMapper` to `json(Article::tags, mapper)`. For anothe
 
 For a nullable object property, both SQL `NULL` and a JSON document that Jackson reads as `null` become Kotlin `null`. Declare the field as `SqlJson?` if you need to distinguish them.
 
-## External ORMs
-
-The Exposed and Komapper adapters each depend on `vaxcer-data`. Add the adapter you want and your database driver. Each adapter registers independently and uses the existing `vaxcer.data.datasource` settings.
-
-### Exposed
-
-Use Exposed to define tables and queries with its Kotlin DSL. [R2DBC connections in Exposed](https://www.jetbrains.com/help/exposed/working-with-connectionfactory.html)
-
-```kotlin
-dependencies {
-    implementation("io.github.vaxcer:vaxcer-data-exposed:1.3.0")
-    runtimeOnly("org.postgresql:r2dbc-postgresql:1.1.3.RELEASE")
-}
-```
-
-```kotlin
-import io.vaxcer.data.exposed.ExposedAdapter
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.toList
-import org.jetbrains.exposed.v1.core.Table
-import org.jetbrains.exposed.v1.r2dbc.selectAll
-
-object Books : Table("books") {
-    val title = varchar("display_name", 200)
-}
-
-suspend fun titles(exposed: ExposedAdapter): List<String> = exposed.transaction {
-    Books.selectAll().map { it[Books.title] }.toList()
-}
-```
-
-To customize the configuration, register `ExposedAdapter(client) { defaultR2dbcIsolationLevel = IsolationLevel.READ_COMMITTED }` as an application Vaxel. The default configuration makes one transaction attempt.
-
-### Komapper
-
-Use Komapper to generate data class mappings with KSP and write typed queries in Kotlin. Add one R2DBC dialect for your database. This example uses PostgreSQL. [Komapper entity mapping](https://www.komapper.org/docs/reference/entity-class/)
-
-```kotlin
-plugins {
-    id("com.google.devtools.ksp") version "2.3.15"
-}
-
-dependencies {
-    implementation("io.github.vaxcer:vaxcer-data-komapper:1.3.0")
-    runtimeOnly("org.komapper:komapper-dialect-postgresql-r2dbc:7.0.0")
-    ksp("org.komapper:komapper-processor:7.0.0")
-}
-```
-
-```kotlin
-import io.vaxcer.data.komapper.KomapperAdapter
-import org.komapper.annotation.KomapperEntity
-import org.komapper.annotation.KomapperId
-import org.komapper.annotation.KomapperTable
-import org.komapper.core.dsl.Meta
-import org.komapper.core.dsl.QueryDsl
-
-@KomapperEntity
-@KomapperTable("books")
-data class CatalogBook(@KomapperId val id: Long, val displayName: String)
-
-suspend fun byId(komapper: KomapperAdapter, id: Long): CatalogBook? = komapper.transaction {
-    val books = Meta.catalogBook
-    runQuery(QueryDsl.from(books).where { books.id eq id }).singleOrNull()
-}
-```
-
-The PostgreSQL and MariaDB dialects include their respective drivers. The MariaDB artifact is `komapper-dialect-mariadb-r2dbc`. For MySQL with an existing `io.asyncer` driver, use the following dependency declaration so that only one driver registers.
-
-```kotlin
-runtimeOnly("io.asyncer:r2dbc-mysql:1.4.3")
-runtimeOnly("org.komapper:komapper-dialect-mysql-r2dbc:7.0.0") {
-    exclude(group = "com.github.jasync-sql", module = "jasync-r2dbc-mysql")
-}
-```
-
-To change Komapper session settings or type mappings, pass an instance of `R2dbcDatabaseConfig` built with the same pool to `KomapperAdapter(client, config)`. Transaction sharing requires that the session's connection factory be the vaxcer pool or expose it through R2DBC's `Wrapped`.
-
-### Share a transaction between an ORM and vaxcer
-
-Start the outer transaction with `adapter.transaction`. Inside it, `db.sql`, `db.table`, and `db.transactional` on the same pool use the ORM's active connection. If an exception escapes the block, the ORM rolls back both sets of changes. Run queries sequentially on each connection.
-
-```kotlin
-exposed.transaction {
-    val count = Books.selectAll().count()
-    db.sql("insert into book_counts (total) values (:total)").bind("total", count).execute()
-}
-```
-
-Starting an adapter transaction with a different owner inside `db.transactional` throws an exception. Each adapter also exposes the original ORM API through `database`. If you open a separate transaction through that API, vaxcer queries do not automatically join it.
-
-## Query with SQL
+## Query with SQL {#sql}
 
 ```kotlin
 data class User(val id: Long, val userName: String, val email: String?)
@@ -307,22 +187,39 @@ class UserRepository(private val db: DatabaseClient) {
 }
 ```
 
-### Bind parameters
+### Bind parameters {#bindings}
+
+For SQL that uses `:id`, bind the value with `.bind("id", id)`. For a driver marker such as `$1` or `?`, [bind by index](#indexed-bindings).
 
 - Named parameters such as `:name` become `$1` on PostgreSQL and `?` on MySQL and MariaDB. Backslashes in string literals follow the database's default rules.
   - On PostgreSQL, the parser recognizes dollar-quoted strings (`$$...$$` and `$tag$...$tag$`), nested comments, and `::` casts.
   - On MySQL and MariaDB, the parser skips `#` line comments. The MySQL driver treats consecutive `--` characters as a comment. Leave a space when subtracting a negative number, as in `3 - -:value`.
-- Binding a collection expands `(:ids)` to one parameter per element. Enum elements bind by name, just like scalar enums. An empty collection throws an exception.
+- Binding a collection by name expands `(:ids)` to one parameter per element. Enum elements bind by name, just like scalar enums. An empty collection throws an exception.
 - To bind `null`, use `bindNull("email", String::class)` or `bindNullable("email", value)`.
 
-### Map results
+#### Indexed binding {#indexed-bindings}
+
+Bind driver-native SQL markers by index, starting at `0`. PostgreSQL's `$1` is index `0`. MySQL and MariaDB use `?` in statement order. A repeated PostgreSQL marker uses the same binding.
+
+```kotlin
+db.sql("UPDATE users SET email = $1 WHERE id = $2")
+    .bindNullable(0, email)
+    .bind(1, id)
+    .execute()
+```
+
+Use either indexed bindings or named bindings for a statement. Indexed bindings pass the SQL to the driver as written. For an SQL array, bind a driver-supported array as one value. To supply SQL `NULL` without a typed variable, use `bindNull(0, String::class)`.
+
+An indexed `SqlJson` value binds as text. Use an explicit cast such as `$1::jsonb` when the target PostgreSQL column requires JSONB.
+
+### Map results {#results}
 
 - Given a data class, `mapTo<T>()` first looks for a result column with the same name as each primary constructor parameter. It can also map `user_name` to `userName` if there is one match after ignoring case and `_`. Use SQL aliases to resolve ambiguous matches.
 - For scalar types such as `Long` and `String`, the mapper reads the first column. Conversion to an integer throws an exception if the value has a fractional part or is out of range.
 - For an explicit mapping, read the columns yourself, as in `map { row -> User(row.get("id"), row.get("user_name"), row.getOrNull("email")) }`.
 - `one()` throws `NoSuchElementException` for an empty result. `oneOrNull()` returns `null` instead. Both methods throw if the result has more than one row.
 
-## Modify rows
+## Modify rows {#modify-rows}
 
 Use `execute()` for the number of affected rows and `executeReturningKey` for the key generated by an insert.
 
@@ -336,7 +233,7 @@ val id: Long = db.sql("insert into users(user_name) values (:name)")
     .executeReturningKey("id", Long::class)          // Generated key
 ```
 
-## Transactions
+## Transactions {#transactions}
 
 Put operations that must commit together in a `db.transactional` block. vaxcer does not provide an `@Transactional` annotation.
 
@@ -353,12 +250,27 @@ suspend fun transfer(from: Long, to: Long, amount: Long) = db.transactional {
 - Set the isolation level and read-only flag as in `transactional(isolation = IsolationLevel.SERIALIZABLE, readOnly = true) { }`.
 - Run queries sequentially on the transaction's connection. Avoid running them concurrently from multiple coroutines.
 
-### Use an R2DBC connection directly
+### Use an R2DBC connection directly {#connections}
 
 Borrow an R2DBC connection with `db.withConnection { connection -> … }` for driver statements or session locks. Inside a transaction, you receive that transaction's connection. Let the outer `transactional` block handle commits and rollbacks.
 
 Outside a transaction, use the callback's `connection` for all operations that require one session. Separate calls to `db.sql` and `db.transactional` can borrow other connections. Release session locks inside the callback. vaxcer returns the connection to the pool when the callback ends.
 
+To commit a snapshot one page at a time while holding a session lock, call `db.transactional(connection) { … }` for each page inside `withConnection`. Start with an auto-commit connection. Each call commits on success or rolls back on failure. If cancellation arrives during a commit, the call waits for the driver to finish. The connection stays open for the next page. A nested call on the same bound connection joins the current transaction.
+
 If an external data library accepts an existing R2DBC connection, pass it the connection obtained from `withConnection` inside `db.transactional`. It must finish its work on that connection and leave the commit and connection release to vaxcer. If the library opens its own connection from the pool, its work runs in a separate transaction.
 
 When writing an adapter, pass a connection with an active external transaction to `db.withTransactionConnection(connection) { … }`. vaxcer queries in the block use that connection. The external library handles commits, rollbacks, and connection release.
+
+### Share a transaction between an ORM and vaxcer {#orm-transactions}
+
+Start the outer transaction with `adapter.transaction`. Inside it, `db.sql`, `db.table`, and `db.transactional` on the same pool use the ORM's active connection. If an exception escapes the block, the ORM rolls back both sets of changes. Run queries sequentially on each connection.
+
+```kotlin
+exposed.transaction {
+    val count = Books.selectAll().count()
+    db.sql("insert into book_counts (total) values (:total)").bind("total", count).execute()
+}
+```
+
+Starting an adapter transaction with a different owner inside `db.transactional` throws an exception. Each adapter also exposes the original ORM API through `database`. If you open a separate transaction through that API, vaxcer queries do not automatically join it.

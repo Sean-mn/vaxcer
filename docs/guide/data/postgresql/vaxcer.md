@@ -1,0 +1,47 @@
+---
+description: vaxcer-data로 PostgreSQL의 JSONB 열을 읽고 쿼리 파라미터를 바인딩하기
+---
+
+# Vaxcer로 PostgreSQL 사용하기
+
+`build.gradle.kts`에 SQL 모듈과 PostgreSQL R2DBC 드라이버를 추가하고 [PostgreSQL 연결](./)을 설정하세요.
+
+```kotlin
+dependencies {
+    implementation("io.github.vaxcer:vaxcer-data:1.3.0-SNAPSHOT")
+    runtimeOnly("org.postgresql:r2dbc-postgresql:1.1.3.RELEASE")
+}
+```
+
+## JSONB 열 조회
+
+다음 예제는 기본 키 `id BIGINT`와 `NULL`을 허용하는 `payload JSONB` 열이 있는 `events` 테이블을 사용합니다. `bind("id", id)`로 값을 전달하면 Vaxcer가 `:id`를 PostgreSQL의 `$1`로 변환합니다.
+
+```kotlin
+import io.vaxcer.core.Repository
+import io.vaxcer.data.DatabaseClient
+import io.vaxcer.data.SqlJson
+
+data class Event(val id: Long, val payload: SqlJson?)
+
+@Repository
+class EventRepository(private val db: DatabaseClient) {
+    suspend fun find(id: Long): Event? =
+        db.sql("SELECT id, payload FROM events WHERE id = :id")
+            .bind("id", id).mapTo<Event>().oneOrNull()
+}
+```
+
+행이 없으면 `find`는 `null`을 반환합니다. 행의 `payload`가 SQL `NULL`이면 `Event.payload`가 `null`입니다. JSON 리터럴 `null`을 저장한 행에서는 `SqlJson("null")`을 받습니다. [테이블 매핑](/reference/data-access#table-mapping) · [SQL 조회](/reference/data-access#sql)
+
+## 위치 바인딩
+
+기존 PostgreSQL 쿼리에 `$1`, `$2`가 있으면 각 값의 위치를 지정하세요.
+
+```kotlin
+suspend fun updatePayload(db: DatabaseClient, id: Long, payload: SqlJson?): Long =
+    db.sql("UPDATE events SET payload = $1::jsonb WHERE id = $2")
+        .bindNullable(0, payload).bind(1, id).execute()
+```
+
+인덱스 `0`은 `$1`에 대응합니다. 같은 번호가 여러 번 나오면 한 번만 바인딩하세요. 위치로 바인딩한 `SqlJson`은 드라이버에 문자열로 전달되므로 SQL에 `::jsonb` 캐스트를 지정합니다. [위치 바인딩](/reference/data-access#indexed-bindings)

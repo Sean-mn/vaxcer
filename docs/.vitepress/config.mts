@@ -7,6 +7,18 @@ function sidebar(locale: 'ko' | 'en'): DefaultTheme.SidebarItem[] {
     text: label(ko, en),
     link: (locale === 'ko' ? '' : '/en') + path,
   })
+  const database = (slug: string, name: string) => {
+    const path = '/guide/data/' + slug
+    return {
+      ...page(path + '/', name, name),
+      collapsed: true,
+      items: [
+        page(path + '/vaxcer', 'vaxcer', 'vaxcer'),
+        page(path + '/exposed', 'Exposed', 'Exposed'),
+        page(path + '/komapper', 'Komapper', 'Komapper'),
+      ],
+    }
+  }
 
   return [
     {
@@ -36,8 +48,10 @@ function sidebar(locale: 'ko' | 'en'): DefaultTheme.SidebarItem[] {
         page('/guide/di', '의존성 주입', 'Dependency injection'),
         page('/guide/configuration', '설정', 'Configuration'),
         {
-          ...page('/guide/data', '데이터', 'Databases'),
+          ...page('/guide/data/', '데이터', 'Data'),
           items: [
+            database('postgresql', 'PostgreSQL'),
+            database('mysql-mariadb', 'MySQL / MariaDB'),
             page('/guide/redis', 'Redis', 'Redis'),
             page('/guide/messaging', '메시징과 Kafka', 'Messaging with Kafka'),
             page('/guide/kafka-projection', 'Kafka로 SQL 조회 모델 갱신하기', 'SQL read models with Kafka'),
@@ -62,6 +76,7 @@ function sidebar(locale: 'ko' | 'en'): DefaultTheme.SidebarItem[] {
       text: label('참고', 'Reference'),
       items: [
         page('/reference/configuration', '설정 레퍼런스', 'Configuration reference'),
+        page('/reference/data-access', 'vaxcer-data API', 'vaxcer-data API'),
         page('/reference/benchmarks', '벤치마크', 'Benchmarks'),
       ],
     },

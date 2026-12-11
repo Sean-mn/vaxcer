@@ -49,7 +49,7 @@ Declare HTTP methods, paths, and request parameters in a [controller](/en/guide/
 
 ## Data and messaging
 
-Add the modules your application needs for [SQL](/en/guide/data), [Redis](/en/guide/redis), or [Kafka publishing and subscriptions](/en/guide/messaging).
+Add the modules your application needs for [SQL](/en/guide/data/), [Redis](/en/guide/redis), or [Kafka publishing and subscriptions](/en/guide/messaging).
 
 [Build a SQL read model from Kafka events](/en/guide/kafka-projection)
 
