@@ -55,6 +55,22 @@ class BookRepository(db: DatabaseClient) {
 
 테이블과 제약 조건은 앱이 사용하는 마이그레이션으로 만드세요. 네이티브 이미지를 빌드할 때 리플렉션으로만 접근하는 모델은 주 생성자와 프로퍼티의 리플렉션 메타데이터도 등록해야 합니다. [네이티브 이미지](../guide/native-image)
 
+### 조회한 행 잠그기 {#row-locks}
+
+잠금이 필요한 조회는 `db.transactional` 안에서 수집하세요. 여러 트랜잭션이 공유 잠금을 함께 보유해도 되면 `forShare()`, 변경할 행을 잠글 때는 `forUpdate()`를 호출하세요. 트랜잭션이 끝나면 DB가 잠금을 해제합니다.
+
+```kotlin
+db.transactional {
+    val book = books.find {
+        where(Book::id, id)
+        forUpdate()
+    }.single()
+    books.update(book.copy(displayName = newName))
+}
+```
+
+활성 트랜잭션 밖에서 잠금 조회를 수집하면 예외가 발생합니다. 공유 잠금은 PostgreSQL에서 `FOR SHARE`, MySQL과 MariaDB에서 `LOCK IN SHARE MODE`를 사용합니다. 쓰기 잠금은 세 DB 모두 `FOR UPDATE`를 사용합니다.
+
 ### 복합 조건과 집계 {#aggregates}
 
 이 예제는 부제가 있는 책만 조회합니다. 그중 이름이 `Kotlin`으로 시작하거나 수량이 10 이상인 주문 행이 하나라도 있는 책을 찾습니다. `count`와 `find`에서 같은 조건을 사용합니다.

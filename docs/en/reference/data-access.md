@@ -55,6 +55,22 @@ For a composite primary key, pass `primaryKey = listOf(Model::firstKey, Model::s
 
 Create tables and constraints through your application's migrations. For native images, register reflection metadata for the primary constructor and properties of models accessed only through reflection. [Native images](../guide/native-image)
 
+### Lock selected rows {#row-locks}
+
+Collect a locking query inside `db.transactional`. Use `forShare()` when several readers may hold the lock, or `forUpdate()` before writing. The database releases the locks at the end of the transaction.
+
+```kotlin
+db.transactional {
+    val book = books.find {
+        where(Book::id, id)
+        forUpdate()
+    }.single()
+    books.update(book.copy(displayName = newName))
+}
+```
+
+A locking flow collected outside an active transaction throws an exception. PostgreSQL uses `FOR SHARE` for shared locks. MySQL and MariaDB use `LOCK IN SHARE MODE`. All three use `FOR UPDATE` for write locks.
+
 ### Combine conditions and aggregate rows {#aggregates}
 
 This example selects books with a subtitle and either a name starting with `Kotlin` or at least one order line with a quantity of 10 or more. Both `count` and `find` use the same condition.

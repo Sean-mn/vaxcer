@@ -47,3 +47,25 @@ suspend fun updatePayload(db: DatabaseClient, id: Long, payload: SqlJson?): Long
 ```
 
 인덱스는 SQL에 나온 순서대로 0부터 시작합니다. 같은 값을 여러 `?`에 넣을 때는 각 위치에 바인딩하세요. `bindNullable`은 `SqlJson`의 텍스트 또는 SQL `NULL`을 전달합니다. [위치 바인딩](/reference/data-access#indexed-bindings)
+
+## 행 잠금
+
+InnoDB 테이블에서 행을 읽고 같은 트랜잭션에서 수정하려면 `forUpdate()`를 호출하세요. 조회 결과는 트랜잭션 안에서 수집하세요.
+
+```kotlin
+import io.vaxcer.data.DatabaseClient
+import kotlinx.coroutines.flow.single
+
+suspend fun clearPayload(db: DatabaseClient, id: Long) {
+    val events = db.table("events", Event::id)
+    db.transactional {
+        val event = events.find {
+            where(Event::id, id)
+            forUpdate()
+        }.single()
+        if (event.payload != null) events.updateById(id, Event::payload, null)
+    }
+}
+```
+
+`forUpdate()`는 `FOR UPDATE`를 사용합니다. 다른 트랜잭션이 같은 행에 공유 잠금을 얻을 수 있어야 한다면 `forShare()`를 사용하세요. MySQL과 MariaDB에서 이 호출은 `LOCK IN SHARE MODE`를 추가합니다.
