@@ -324,3 +324,7 @@ public abstract interface class io/vaxcer/messaging/SubscriptionLagObserver {
 	public abstract fun lag (Ljava/lang/String;Ljava/lang/String;ILjava/lang/Long;)V
 }
 
+public abstract interface class io/vaxcer/messaging/SubscriptionStoppedObserver {
+	public abstract fun stopped (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V
+}
+

@@ -13,9 +13,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
+import kotlin.test.assertSame
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
@@ -133,7 +132,7 @@ class KafkaPollLoopTest {
         val failure = assertFailsWith<KafkaPartitionOwnershipException> {
             withTimeout(5000) { KafkaPollLoop(consumer, sub, emptyList()).run { false } }
         }
-        assertFalse(isFatalConsumerError(failure))
+        assertNull(fatalConsumerError(failure))
         assertNull(consumer.committed(setOf(partition))[partition])
     }
 
@@ -213,8 +212,8 @@ class KafkaPollLoopTest {
         val failure = assertFailsWith<InvalidKafkaCheckpointException> {
             KafkaPollLoop(consumer, sub, emptyList()).onPartitionsAssigned(listOf(partition))
         }
-        assertTrue(isFatalConsumerError(IllegalStateException("Rebalance callback failed", failure)))
-        assertFalse(isFatalConsumerError(IllegalStateException("Checkpoint store unavailable")))
+        assertSame(failure, fatalConsumerError(IllegalStateException("Rebalance callback failed", failure)))
+        assertNull(fatalConsumerError(IllegalStateException("Checkpoint store unavailable")))
         assertEquals(previous, consumer.committed(setOf(partition)))
     }
 
