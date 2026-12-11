@@ -8,7 +8,7 @@ description: Hibernate Validator로 Kotlin 요청 객체를 검증하고 HTTP 40
 
 ## Hibernate Validator 추가
 
-앱의 `build.gradle.kts`에 다음 의존성을 추가하세요. Hibernate Validator가 Jakarta Validation API를 함께 가져옵니다. `runVaxcer`는 클래스패스에서 Hibernate Validator를 찾으면 서비스와 HTTP 핸들러가 함께 사용하는 `jakarta.validation.Validator`를 등록합니다. 앱이 종료되면 기본 팩터리를 닫습니다. [Hibernate Validator 9.2](https://hibernate.org/validator/releases/9.2/)
+앱의 `build.gradle.kts`에 다음 의존성을 추가하세요. Hibernate Validator가 Jakarta Validation API를 함께 가져옵니다. `runVaxcer`는 클래스패스에서 Hibernate Validator를 찾으면 서비스와 HTTP 핸들러가 함께 사용하는 `jakarta.validation.Validator`를 등록합니다. Vaxcer 컨테이너는 종료할 때 직접 생성한 기본 팩터리를 닫습니다. [Hibernate Validator 9.2](https://hibernate.org/validator/releases/9.2/)
 
 ```kotlin
 dependencies {
