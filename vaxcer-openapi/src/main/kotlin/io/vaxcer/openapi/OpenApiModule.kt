@@ -4,12 +4,18 @@ import io.vaxcer.core.VaxcerModule
 import io.vaxcer.core.container.InjectionPoint
 import io.vaxcer.core.container.VaxelContainer
 import io.vaxcer.core.container.VaxelDefinition
+import io.vaxcer.core.env.Environment
 import io.vaxcer.web.http.HttpHeaders
 import io.vaxcer.web.http.HttpMethod
 import io.vaxcer.web.http.HttpResponse
 import io.vaxcer.web.json.JsonCodec
+import io.vaxcer.web.routing.Route
 import io.vaxcer.web.routing.RouteContributor
 import io.vaxcer.web.routing.RoutesBuilder
+import tools.jackson.core.JacksonException
+import tools.jackson.core.JsonToken
+import tools.jackson.core.ObjectReadContext
+import tools.jackson.core.json.JsonFactory
 
 /**
  * Settings under `vaxcer.openapi.*`.
@@ -44,7 +50,7 @@ public data class OpenApiProperties(
     }
 }
 
-/** Serves the generated document when `vaxcer.openapi.enabled` is true. */
+/** Serves the classpath document selected by `vaxcer.openapi.source`, or generates one from the routes. */
 public class OpenApiModule : VaxcerModule {
     override val name: String = "openapi"
 
@@ -52,6 +58,21 @@ public class OpenApiModule : VaxcerModule {
         val environment = container.environment
         if (environment.property<Boolean>("vaxcer.openapi.enabled") != true) return
         val properties = environment.bind<OpenApiProperties>("vaxcer.openapi")
+        val source = environment.property<String>("vaxcer.openapi.source")
+        container.register(VaxelDefinition("openApiEndpoint", OpenApiEndpoint::class, source = "vaxcer-openapi") { resolver ->
+            if (source != null) {
+                val bytes = readOpenApiResource(source)
+                OpenApiEndpoint(properties) { bytes }
+            } else {
+                val info = generatedInfo(properties, environment)
+                val codec = resolver.resolve(InjectionPoint(JsonCodec::class))!!
+                val excluded = if (properties.ui) setOf(properties.path, properties.uiPath) else setOf(properties.path)
+                OpenApiEndpoint(properties) { routes -> codec.write(OpenApiGenerator(info).generate(routes, excluded)) }
+            }
+        })
+    }
+
+    private fun generatedInfo(properties: OpenApiProperties, environment: Environment): OpenApiInfo {
         val securityEnabled = environment.property<Boolean>("vaxcer.security.enabled") == true
         val bearerAuth = properties.bearerAuth ?: securityEnabled
         // Read the route policies without a dependency on vaxcer-security.
@@ -62,10 +83,7 @@ public class OpenApiModule : VaxcerModule {
         } else {
             emptySet()
         }
-        val info = OpenApiInfo(properties.title, properties.version, properties.description, properties.servers, bearerAuth, publicRoutes)
-        container.register(VaxelDefinition("openApiEndpoint", OpenApiEndpoint::class, source = "vaxcer-openapi") { resolver ->
-            OpenApiEndpoint(properties, info, resolver.resolve(InjectionPoint(JsonCodec::class))!!)
-        })
+        return OpenApiInfo(properties.title, properties.version, properties.description, properties.servers, bearerAuth, publicRoutes)
     }
 }
 
@@ -74,17 +92,33 @@ internal data class SecurityRoutes(val routes: List<SecurityRoute> = emptyList()
 
 internal data class SecurityRoute(val method: HttpMethod, val path: String, val access: String)
 
-/** Generates the document on the first request, after every route is registered. */
+internal fun readOpenApiResource(
+    source: String,
+    loader: ClassLoader = Thread.currentThread().contextClassLoader ?: OpenApiModule::class.java.classLoader,
+): ByteArray {
+    require(source.startsWith("classpath:")) { "vaxcer.openapi.source must be a classpath resource: $source" }
+    val path = source.removePrefix("classpath:").removePrefix("/")
+    require(path.isNotBlank() && !path.endsWith('/')) { "vaxcer.openapi.source must name a JSON resource: $source" }
+    val bytes = requireNotNull(loader.getResourceAsStream(path)) { "OpenAPI resource not found: $source" }.use { it.readBytes() }
+    val invalidDocument = "OpenAPI resource must contain a single JSON object: $source"
+    try {
+        JsonFactory().createParser(ObjectReadContext.empty(), bytes).use { parser ->
+            require(parser.nextToken() == JsonToken.START_OBJECT) { invalidDocument }
+            parser.skipChildren()
+            require(parser.nextToken() == null) { invalidDocument }
+        }
+    } catch (e: JacksonException) {
+        throw IllegalArgumentException(invalidDocument, e)
+    }
+    return bytes
+}
+
 internal class OpenApiEndpoint(
     private val properties: OpenApiProperties,
-    private val info: OpenApiInfo,
-    private val codec: JsonCodec,
+    private val loadDocument: (List<Route>) -> ByteArray,
 ) : RouteContributor {
     override fun register(routes: RoutesBuilder) {
-        val document by lazy {
-            val excluded = if (properties.ui) setOf(properties.path, properties.uiPath) else setOf(properties.path)
-            codec.write(OpenApiGenerator(info).generate(routes.registeredRoutes, excluded))
-        }
+        val document by lazy { loadDocument(routes.registeredRoutes) }
         routes.get(properties.path) {
             HttpResponse(headers = HttpHeaders.of(HttpHeaders.CONTENT_TYPE to JsonCodec.CONTENT_TYPE), body = document)
         }

@@ -179,11 +179,14 @@ For producer acknowledgments and offset handling in managed subscriptions, see [
 
 ## vaxcer.openapi (vaxcer-openapi) {#openapi-vaxcer-openapi}
 
+When you set `source`, the JSON file supplies the document content. In this mode, `title` sets only the browser tab title for Swagger UI.
+
 | Key | Default | Description |
 |---|---|---|
 | `vaxcer.openapi.enabled` | `false` | Register the [OpenAPI document](../guide/openapi) path |
 | `vaxcer.openapi.path` | `/openapi.json` | Document path |
-| `vaxcer.openapi.title` | `API` | `info.title` |
+| `vaxcer.openapi.source` | None | Classpath JSON document, such as `classpath:/contracts/orders.json`. Omit to generate the document from routes. |
+| `vaxcer.openapi.title` | `API` | `info.title` in a generated document and the browser tab title for Swagger UI |
 | `vaxcer.openapi.version` | `1.0.0` | `info.version` |
 | `vaxcer.openapi.description` | None | `info.description` |
 | `vaxcer.openapi.servers` | `[]` | URLs for `servers` |

@@ -1,10 +1,10 @@
 ---
-description: 등록한 라우트에서 OpenAPI 3.1 문서를 만들고, 설명·예시·보안 스킴을 붙이고, Swagger UI로 보기
+description: 클래스패스의 JSON 계약을 제공하거나 라우트에서 OpenAPI 3.1 문서를 생성하고 Swagger UI로 확인하는 방법
 ---
 
 # OpenAPI 문서
 
-`vaxcer-openapi` 모듈은 문서를 처음 요청할 때 등록된 라우트를 읽어 OpenAPI 3.1 문서를 만듭니다. 어노테이션 없이도 문서가 만들어지고, 필요하면 설명과 예시를 어노테이션으로 더할 수 있습니다.
+`vaxcer-openapi` 의존성을 추가하고 `enabled = true`를 설정하세요. 문서를 처음 요청하면 등록된 라우트에서 OpenAPI 3.1 문서를 생성합니다. 설명과 예시를 더하려면 컨트롤러에 어노테이션을 붙이세요.
 
 ```kotlin
 implementation("io.github.vaxcer:vaxcer-openapi:1.4.0-SNAPSHOT")
@@ -20,6 +20,22 @@ ui = true
 ```
 
 `GET /openapi.json`에서 문서를, `ui = true`이면 `GET /swagger-ui`에서 Swagger UI를 볼 수 있습니다.
+
+## 기존 JSON 계약 제공
+
+`src/main/resources/contracts/orders.json`에 JSON 문서를 넣고 `application.toml`에서 클래스패스 위치를 지정하세요.
+
+```toml
+[vaxcer.openapi]
+enabled = true
+source = "classpath:/contracts/orders.json"
+path = "/v3/api-docs"
+ui = true
+```
+
+`GET /v3/api-docs`는 파일 내용을 그대로 `Content-Type: application/json`으로 반환합니다. Swagger UI도 이 URL을 읽습니다. API 제목, 버전, 서버, 보안 스킴은 JSON 파일에서 수정하세요. 파일에 `"$ref": "orders-path.json"`이 있으면 클라이언트는 `/v3/orders-path.json`을 요청합니다. 참조할 파일도 해당 경로에 배포하세요.
+
+Vaxcer는 시작할 때 파일을 한 번 읽고 JSON 객체 하나가 들어 있는지 확인합니다. 파일이 없거나 JSON 형식이 잘못되면 시작에 실패합니다. 네이티브 이미지에서는 앱의 reachability metadata에 리소스를 포함하세요. `source`를 생략하면 등록된 라우트에서 문서를 생성합니다.
 
 ## 문서에 들어가는 내용
 
@@ -71,7 +87,7 @@ class OrderController(private val orders: OrderService) {
 
 ## 보안 스킴
 
-[보안 모듈](./security)을 켜면(`vaxcer.security.enabled = true`) 문서에 JWT bearer 스킴이 들어갑니다.
+[보안 모듈](./security)을 켜면(`vaxcer.security.enabled = true`) 라우트에서 생성한 문서에 JWT bearer 스킴이 들어갑니다.
 
 - `components.securitySchemes.bearerAuth`에 `type: http`, `scheme: bearer` 스킴을 선언하고, 문서 전체에 이 스킴을 요구합니다.
 - `vaxcer.security.routes`에서 `PUBLIC` 정책인 라우트는 `security: []`로 표시해 인증 없이 호출할 수 있음을 나타냅니다.
@@ -86,7 +102,7 @@ bearer-auth = true    # false leaves the scheme out even with the security modul
 
 ## 제한 사항
 
-- 문서는 첫 요청 때 리플렉션으로 한 번 만듭니다. 네이티브 이미지에서는 모듈이 설정 클래스와 어노테이션의 리플렉션 메타데이터를 제공하고, [KSP](./ksp)가 컨트롤러와 파라미터, 반환 타입의 메타데이터를 생성합니다. KSP 없이 빌드하면 컨트롤러 타입을 직접 등록해야 합니다.
+- 라우트에서 문서를 생성할 때는 첫 요청에서 리플렉션을 한 번 사용합니다. 네이티브 이미지에서는 모듈이 설정 클래스와 어노테이션의 리플렉션 메타데이터를 제공하고, [KSP](./ksp)가 컨트롤러와 파라미터, 반환 타입의 메타데이터를 생성합니다. KSP 없이 빌드하면 컨트롤러 타입을 직접 등록해야 합니다.
 - 파라미터가 있는 컨트롤러 함수에는 기본 응답과 함께 400 응답을 표시합니다. 오류 응답의 본문 스키마는 `@ApiResponse`로 지정합니다.
-- Swagger UI 페이지는 jsDelivr CDN에서 스크립트를 받습니다. 외부 네트워크가 막힌 환경에서는 UI가 열리지 않습니다. `/openapi.json`은 영향을 받지 않습니다.
+- Swagger UI는 jsDelivr CDN에서 스크립트를 받습니다. CDN에 접근할 수 없으면 `vaxcer.openapi.path`에 설정한 경로에서 JSON 문서를 직접 확인하세요.
 - 보안 모듈을 켜면 두 경로에도 접근 정책을 지정하세요. 운영 환경에서는 문서를 공개할지 먼저 정하세요.

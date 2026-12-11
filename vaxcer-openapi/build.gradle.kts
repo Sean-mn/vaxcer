@@ -3,7 +3,7 @@ plugins {
     id("vaxcer.publish")
 }
 
-description = "OpenAPI 3.1 document generated from annotated controllers"
+description = "Generated OpenAPI 3.1 documents, classpath JSON contracts, and Swagger UI"
 
 dependencies {
     api(project(":vaxcer-web"))

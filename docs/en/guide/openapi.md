@@ -1,10 +1,10 @@
 ---
-description: Generate an OpenAPI 3.1 document from registered routes, add descriptions, examples, and security schemes, and view it in Swagger UI
+description: Serve a classpath JSON contract or generate an OpenAPI 3.1 document from routes and view it in Swagger UI
 ---
 
 # OpenAPI documents
 
-The `vaxcer-openapi` module reads the registered routes and serves an OpenAPI 3.1 document. It works without annotations. Add annotations to describe operations and give examples.
+Add the `vaxcer-openapi` dependency and set `enabled = true`. On the first request for the document, the module generates an OpenAPI 3.1 document from the registered routes. Add controller annotations to describe operations and give examples.
 
 ```kotlin
 implementation("io.github.vaxcer:vaxcer-openapi:1.4.0-SNAPSHOT")
@@ -20,6 +20,22 @@ ui = true
 ```
 
 The document is at `GET /openapi.json`. With `ui = true`, Swagger UI is at `GET /swagger-ui`.
+
+## Serve an existing JSON contract
+
+Put the JSON document in `src/main/resources/contracts/orders.json` and set its classpath location in `application.toml`.
+
+```toml
+[vaxcer.openapi]
+enabled = true
+source = "classpath:/contracts/orders.json"
+path = "/v3/api-docs"
+ui = true
+```
+
+`GET /v3/api-docs` returns the file unchanged with `Content-Type: application/json`. Swagger UI loads the same URL. Edit the JSON file to change the API title, version, servers, or security schemes. A reference such as `"$ref": "orders-path.json"` resolves to `/v3/orders-path.json`. Serve the referenced file at that path.
+
+Vaxcer reads the file once during startup and checks that it contains a single JSON object. A missing file or invalid JSON stops startup. For a native image, include the resource in the application's reachability metadata. Omit `source` to generate the document from the registered routes.
 
 ## What the document contains
 
@@ -71,7 +87,7 @@ Write `example` as a string. If the schema type is integer, number, or boolean, 
 
 ## Security schemes
 
-With the [security module](./security) enabled (`vaxcer.security.enabled = true`), the document declares a JWT bearer scheme.
+With the [security module](./security) enabled (`vaxcer.security.enabled = true`), the generated document declares a JWT bearer scheme.
 
 - `components.securitySchemes.bearerAuth` declares a `type: http`, `scheme: bearer` scheme, and the document requires it everywhere.
 - A route with a `PUBLIC` policy in `vaxcer.security.routes` gets `security: []`, which marks it as callable without authentication.
@@ -86,7 +102,7 @@ bearer-auth = true    # false leaves the scheme out even with the security modul
 
 ## Limitations
 
-- The document is built once, on the first request, with reflection. In a native image, the module provides reflection metadata for its settings classes and annotations, and [KSP](./ksp) generates metadata for controllers and their parameter and return types. Without KSP, register controller types yourself.
+- The route-based generator runs once, on the first request, with reflection. In a native image, the module provides reflection metadata for its settings classes and annotations, and [KSP](./ksp) generates metadata for controllers and their parameter and return types. Without KSP, register controller types yourself.
 - For a controller function with parameters, the document lists a 400 response alongside the normal response. Describe error body schemas with `@ApiResponse`.
-- The Swagger UI page loads its scripts from the jsDelivr CDN. Without external network access, the UI does not load. `/openapi.json` still works.
+- Swagger UI loads its scripts from the jsDelivr CDN. If the CDN is unreachable, read the JSON document directly at the configured `vaxcer.openapi.path`.
 - With the security module enabled, add access rules for both paths. Decide whether to expose the document in production.

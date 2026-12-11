@@ -179,11 +179,14 @@ TOML 파일의 `[vaxcer.env]` 아래에 각 속성 경로와 연결할 환경 �
 
 ## vaxcer.openapi (vaxcer-openapi) {#openapi-vaxcer-openapi}
 
+`source`를 지정하면 JSON 파일이 문서 내용을 결정합니다. 이때 `title`은 Swagger UI를 연 브라우저 탭의 제목에만 적용됩니다.
+
 | 키 | 기본값 | 설명 |
 |---|---|---|
 | `vaxcer.openapi.enabled` | `false` | [OpenAPI 문서](../guide/openapi) 경로 등록 |
 | `vaxcer.openapi.path` | `/openapi.json` | 문서 경로 |
-| `vaxcer.openapi.title` | `API` | `info.title` |
+| `vaxcer.openapi.source` | 없음 | 제공할 클래스패스 JSON 문서. 예: `classpath:/contracts/orders.json`. 생략하면 라우트에서 문서를 생성합니다. |
+| `vaxcer.openapi.title` | `API` | 생성한 문서의 `info.title`과 Swagger UI의 브라우저 탭 제목 |
 | `vaxcer.openapi.version` | `1.0.0` | `info.version` |
 | `vaxcer.openapi.description` | 없음 | `info.description` |
 | `vaxcer.openapi.servers` | `[]` | `servers`에 넣을 URL 목록 |
