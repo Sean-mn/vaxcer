@@ -6,6 +6,16 @@ description: vaxcer 서버, 정적 파일, 헬스 체크, 데이터, 메트릭, 
 
 프레임워크 설정 키는 모두 `vaxcer.`로 시작합니다.
 
+## vaxcer.env {#env}
+
+TOML 파일의 `[vaxcer.env]` 아래에 각 속성 경로와 연결할 환경 변수를 지정합니다. [속성에 환경 변수 지정](../guide/configuration#env-bindings)
+
+| 옵션 | 기본값 | 설명 |
+|---|---|---|
+| `name` | 필수 | 환경 변수의 정확한 이름 |
+| `literal` | `false` | 환경 변수 값에 포함된 `${...}`까지 원문 그대로 읽음 |
+| `ignore-blank` | `false` | 빈 문자열과 공백뿐인 값을 미설정으로 처리 |
+
 ## vaxcer.server {#server}
 
 | 키 | 기본값 | 설명 |

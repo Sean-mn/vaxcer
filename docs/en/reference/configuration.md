@@ -6,6 +6,16 @@ description: Server, static file, health, data, metrics, tracing, OpenAPI, and s
 
 All framework configuration keys start with `vaxcer.`.
 
+## vaxcer.env {#env}
+
+In a TOML file, each entry under `[vaxcer.env]` binds a property path to an environment variable. [Bind a named environment variable](../guide/configuration#env-bindings)
+
+| Option | Default | Description |
+|---|---|---|
+| `name` | Required | Exact environment variable name |
+| `literal` | `false` | Read the variable verbatim, including `${...}` |
+| `ignore-blank` | `false` | Treat an empty or whitespace-only variable as absent |
+
 ## vaxcer.server {#server}
 
 | Key | Default | Description |
