@@ -46,7 +46,6 @@ import io.vaxcer.web.routing.routes
 import io.vaxcer.web.server.HttpServer
 import io.vaxcer.web.server.ServerConfig
 import io.vaxcer.web.server.Transport
-import io.vaxcer.web.validation.BodyValidator
 import org.slf4j.LoggerFactory
 import tools.jackson.databind.json.JsonMapper
 import java.util.concurrent.atomic.AtomicBoolean
@@ -272,7 +271,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
                 codec = codec,
                 customResolvers = container.getAll<ArgumentResolver>().sortedByOrder(),
                 interceptors = container.getAll<HandlerInterceptor>().sortedByOrder(),
-                validator = container.getOrNull<BodyValidator>(),
+                validator = ValidationSupport.bodyValidator(container),
                 // Reflection mode bypasses generated code for comparison and troubleshooting.
                 invokers = if (settings.environment["vaxcer.di.mode"].equals("reflection", ignoreCase = true)) GeneratedInvokers.EMPTY else GeneratedInvokers.load(),
             )
@@ -335,7 +334,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
         container.register(VaxelDefinition("errorHandler", DefaultErrorHandler::class, fallbackFor = ErrorHandler::class, source = "Vaxcer default") { resolver ->
             DefaultErrorHandler(resolver.resolve(InjectionPoint(JsonCodec::class))!!)
         })
-        if (ValidationSupport.isAvailable()) container.register(ValidationSupport.defaultDefinition())
+        if (ValidationSupport.isAvailable()) ValidationSupport.registerDefaults(container)
         container.register(VaxelDefinition("webClient", WebClient::class, fallback = true, source = "Vaxcer default") { resolver ->
             @Suppress("UNCHECKED_CAST")
             WebClient.create(

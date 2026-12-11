@@ -951,14 +951,16 @@ public final class io/vaxcer/web/validation/FieldError {
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class io/vaxcer/web/validation/JakartaBodyValidator : io/vaxcer/web/validation/BodyValidator {
+public final class io/vaxcer/web/validation/JakartaBodyValidator : io/vaxcer/web/validation/BodyValidator, java/lang/AutoCloseable {
 	public static final field Companion Lio/vaxcer/web/validation/JakartaBodyValidator$Companion;
 	public fun <init> (Ljakarta/validation/Validator;)V
+	public fun close ()V
 	public fun validate (Ljava/lang/Object;)Ljava/util/List;
 }
 
 public final class io/vaxcer/web/validation/JakartaBodyValidator$Companion {
 	public final fun createDefault ()Lio/vaxcer/web/validation/JakartaBodyValidator;
+	public final fun createDefaultValidator ()Ljakarta/validation/Validator;
 }
 
 public final class io/vaxcer/web/validation/ValidationException : io/vaxcer/web/error/ResponseStatusException {
