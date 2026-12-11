@@ -189,6 +189,39 @@ class UserRepository(private val db: DatabaseClient) {
 }
 ```
 
+### SQL 저장소 인터페이스 선언하기 {#sql-repository}
+
+저장소가 속한 모듈에 [vaxcer KSP 프로세서](../guide/ksp)를 적용하세요. 최상위 `@Repository` 인터페이스에 추상 `suspend` 조회 함수를 선언하고 각 함수에 `@Select`를 붙이세요. 서비스는 생성자로 이 인터페이스를 주입받을 수 있습니다.
+
+```kotlin
+import io.vaxcer.core.Repository
+import io.vaxcer.data.Select
+
+data class RoleSummary(val id: Long, val name: String)
+
+@Repository
+interface AccountRoles {
+    @Select("""
+        SELECT r.id FROM account_roles ar JOIN roles r ON r.id = ar.role_id
+        WHERE ar.account_id = :accountId ORDER BY r.id
+    """)
+    suspend fun findIds(accountId: Long): List<Long>
+
+    @Select("SELECT id, name FROM roles WHERE id = :id")
+    suspend fun find(id: Long): RoleSummary?
+}
+```
+
+SQL은 `SELECT`로 시작하는 문장 하나를 사용하세요. 앞쪽 주석과 문장 끝의 세미콜론 하나를 허용합니다. `WITH` 쿼리나 다른 종류의 문장은 `db.sql`로 실행하세요. 파라미터는 `:name` 형식을 사용하고 Kotlin 인자 이름과 일치시켜야 합니다. 생성된 구현체는 컨테이너가 저장소를 만들 때 이름을 검사합니다. 쿼리는 주입받은 `DatabaseClient`로 실행하므로 `db.transactional` 안에서 호출하면 같은 트랜잭션에 참여합니다. 결과 객체를 매핑할 때는 SQL 별칭을 생성자 프로퍼티 이름에 맞추세요.
+
+| 반환형 | 결과가 0행일 때 | 결과가 여러 행일 때 |
+|---|---|---|
+| `List<T>` | 빈 목록 | 전체 행 |
+| `T?` | `null` | 오류 |
+| `T` | 오류 | 오류 |
+
+조회 인터페이스는 타입 파라미터, 상위 인터페이스, 프로퍼티를 선언하지 않습니다. `T`에는 구체적인 행 타입이나 스칼라 타입을 사용하세요. 사용자 정의 매핑, 스트리밍, 쓰기에는 `DatabaseClient`를 직접 사용하세요. 읽기 전용 접근을 강제하려면 DB 권한을 설정하세요.
+
 ### 파라미터 바인딩 {#bindings}
 
 SQL에 `:id`를 쓰면 `.bind("id", id)`로 값을 전달하세요. 드라이버의 `$1`이나 `?`를 쓰면 [위치로 바인딩](#indexed-bindings)하세요.

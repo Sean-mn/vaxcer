@@ -189,6 +189,39 @@ class UserRepository(private val db: DatabaseClient) {
 }
 ```
 
+### Declare a SQL repository {#sql-repository}
+
+Apply the [vaxcer KSP processor](../guide/ksp) to the module containing your repository. Declare a top-level `@Repository` interface and annotate its abstract `suspend` queries with `@Select`. A service can inject this interface through its constructor.
+
+```kotlin
+import io.vaxcer.core.Repository
+import io.vaxcer.data.Select
+
+data class RoleSummary(val id: Long, val name: String)
+
+@Repository
+interface AccountRoles {
+    @Select("""
+        SELECT r.id FROM account_roles ar JOIN roles r ON r.id = ar.role_id
+        WHERE ar.account_id = :accountId ORDER BY r.id
+    """)
+    suspend fun findIds(accountId: Long): List<Long>
+
+    @Select("SELECT id, name FROM roles WHERE id = :id")
+    suspend fun find(id: Long): RoleSummary?
+}
+```
+
+Use a single statement starting with `SELECT`. Leading comments and one trailing semicolon are allowed. Use `db.sql` for a `WITH` query or another statement type. Use `:name` parameters that match the Kotlin argument names. The generated implementation validates the names when the container creates the repository and runs each query on the injected `DatabaseClient`. Calls inside `db.transactional` use its connection. Use SQL aliases that match constructor properties when mapping a result object.
+
+| Return type | Empty result | Several rows |
+|---|---|---|
+| `List<T>` | Empty list | All rows |
+| `T?` | `null` | Error |
+| `T` | Error | Error |
+
+The query interface has no type parameters, superinterfaces, or properties. Use a concrete row type or scalar as `T`. For custom mapping, streaming, and writes, use `DatabaseClient` directly. Use database permissions to enforce read-only access.
+
 ### Bind parameters {#bindings}
 
 For SQL that uses `:id`, bind the value with `.bind("id", id)`. For a driver marker such as `$1` or `?`, [bind by index](#indexed-bindings).

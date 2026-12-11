@@ -182,8 +182,9 @@ public class Query @JvmOverloads internal constructor(
     private val client: DatabaseClient,
     private val sql: String,
     private val connection: Connection? = null,
+    parsed: NamedSql? = null,
 ) {
-    private val named by lazy { NamedSql(sql, client.dialect) }
+    private val named by lazy { parsed ?: NamedSql(sql, client.dialect) }
     private val namedBindings = LinkedHashMap<String, NamedSql.Binding>()
     private val indexedBindings = LinkedHashMap<Int, NamedSql.Binding>()
 
