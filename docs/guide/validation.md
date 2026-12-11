@@ -1,5 +1,5 @@
 ---
-description: Hibernate Validator로 Kotlin 요청 본문, 경로 변수, 쿼리 파라미터를 검증하고 HTTP 400 응답에서 필드별 오류 확인하기
+description: Hibernate Validator로 Kotlin 요청 본문, 경로 변수, 쿼리 파라미터, 헤더를 검증하고 HTTP 400 응답에서 필드별 오류 확인하기
 ---
 
 # 요청 검증
@@ -66,9 +66,9 @@ curl -i http://localhost:8080/users/preview \
 
 JSON 문법이 잘못되면 객체를 읽는 단계에서 HTTP 400을 반환합니다. 이 경우 검증 단계에 도달하지 않아 응답에 `errors` 배열이 없습니다.
 
-## 경로 변수와 쿼리 파라미터 검증
+## HTTP 파라미터 검증 {#경로-변수와-쿼리-파라미터-검증}
 
-`@PathVariable`과 `@RequestParam` 파라미터에 제약 조건을 직접 붙이세요. 리플렉션과 KSP 모두 요청값을 변환한 뒤 핸들러 호출 전에 검증합니다. 아래 예제에서 오류 응답의 필드 이름은 HTTP 경로에 선언한 `id`입니다.
+`@PathVariable`, `@RequestParam`, `@RequestHeader`, `@RequestBody` 파라미터에 제약 조건을 직접 붙이세요. 리플렉션과 KSP 모두 요청값을 변환한 뒤 핸들러 호출 전에 검증합니다. 아래 예제에서 오류 응답의 필드 이름은 HTTP 경로에 선언한 `id`입니다.
 
 ```kotlin
 package com.example
@@ -92,12 +92,14 @@ class OrderController {
 
 `GET /accounts/0/orders`는 HTTP 400을 반환하고 `errors`에 `{"field":"id","message":"Use a positive ID"}`를 넣습니다. 숫자로 변환할 수 없는 ID는 기존 변환 오류를 반환합니다. `GET /accounts/2/orders`는 `2/20`을 반환합니다. 기본 인자를 생략하면 Jakarta에는 null이 전달됩니다. `@Min`은 null을 허용하므로 핸들러를 호출할 때 Kotlin이 기본값을 적용합니다. 예를 들어 `limit`에 `@NotNull`을 추가하면 Kotlin 기본값이 있어도 클라이언트가 값을 보내야 합니다. [KSP](./ksp)를 적용하면 같은 예제를 생성된 핸들러 호출로 실행할 수 있습니다.
 
-경로·쿼리 검증을 사용하는 핸들러에서는 두 바인딩의 파라미터에 직접 제약 조건을 붙이고 요청 본문에는 `@Valid`를 사용하세요. 여러 인자의 관계를 검사하는 메서드 제약은 앱에서 처리하세요.
+헤더에 `@RequestHeader("X-Revision") @Positive revision: Int`를 선언하고 값 `0`을 보내면 오류 필드는 `X-Revision`입니다. 본문에 `@RequestBody @Size(min = 2) text: String`을 선언하고 한 글자를 보내면 필드는 `text`입니다. 이 바인딩은 메서드와 상위 선언의 파라미터에 붙인 제약을 검사합니다. 여러 인자의 관계를 검사하는 메서드 제약은 앱에서 처리하세요.
+
+본문의 DTO 필드만 검증할 때는 `@Valid`를 쓰세요. 같은 본문 인자에 `@Valid`와 직접 제약을 함께 붙이면 Jakarta가 인자와 DTO 필드를 한 번에 검사합니다. 별도로 등록한 `BodyValidator`가 있으면 Jakarta 검사 전에 실행합니다.
 
 ## 검증기 선택
 
 - 서비스 생성자에 `jakarta.validation.Validator`를 주입하면 기본 HTTP 어댑터와 같은 규칙을 사용합니다. 앱이 `Validator`를 등록하면 해당 인스턴스가 우선합니다. Hibernate Validator를 사용할 때 앱이 `ValidatorFactory`만 등록하면 그 팩터리에서 검증기를 가져옵니다.
-- 경로·쿼리의 Jakarta 검증을 유지하면서 본문에 별도 규칙을 적용하려면 `io.vaxcer.web.validation.BodyValidator`를 Vaxel로 등록하세요. `validate(value)`에서 통과하면 빈 목록을, 실패하면 `FieldError(field, message)` 목록을 반환하세요. 이때도 `@Valid`를 쓰려면 앱에 Jakarta Validation API가 필요합니다.
+- HTTP 파라미터의 Jakarta 검증을 유지하면서 본문에 별도 규칙을 적용하려면 `io.vaxcer.web.validation.BodyValidator`를 Vaxel로 등록하세요. `validate(value)`에서 통과하면 빈 목록을, 실패하면 `FieldError(field, message)` 목록을 반환하세요. 이때도 `@Valid`를 쓰려면 앱에 Jakarta Validation API가 필요합니다.
 - JSON 요청 파라미터에 `@Valid`를 붙였는데 본문 검증기가 없으면 라우트 등록 중 오류가 발생해 앱이 시작되지 않습니다.
 
 ## NDJSON 스트림 검증

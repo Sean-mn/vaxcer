@@ -22,12 +22,15 @@ import jakarta.validation.ConstraintValidator
 import jakarta.validation.ConstraintValidatorContext
 import jakarta.validation.Payload as ConstraintPayload
 import jakarta.validation.Valid
+import jakarta.validation.Validation
 import jakarta.validation.constraintvalidation.SupportedValidationTarget
 import jakarta.validation.constraintvalidation.ValidationTarget
 import jakarta.validation.constraints.AssertTrue
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Positive
+import org.hibernate.validator.HibernateValidator
+import org.hibernate.validator.messageinterpolation.ParameterMessageInterpolator
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
@@ -163,6 +166,131 @@ class ControllerParameterValidationTest {
             every { body } returns """{"name":"Ada"}""".encodeToByteArray()
         }
         assertEquals("1/2/Ada/10", handler.handle(request).body.decodeToString())
+        assertEquals(1, bodyCalls)
+    }
+
+    interface BodyContract {
+        fun post(id: Int, payload: Payload): String
+    }
+
+    class BodyController : BodyContract {
+        @PostMapping("/body/{id}")
+        override fun post(@PathVariable id: Int, @RequestBody @Valid payload: Payload): String = "$id/${payload.name}"
+    }
+
+    @Test
+    fun `when an overridden handler only marks its body Valid then it uses the body binder without method validation`() = runTest {
+        var calls = 0
+        val routes = ControllerRegistrar(Router(), JacksonJsonCodec(defaultJsonMapper()), validator = BodyValidator {
+            calls++
+            emptyList()
+        })
+        routes.validateParametersWith(validator)
+        val handler = routes.register(BodyController()).single().handler
+        val request = mockk<HttpRequest> {
+            every { pathVariables } returns mapOf("id" to "2")
+            every { headers } returns HttpHeaders.of(HttpHeaders.CONTENT_TYPE to "application/json")
+            every { body } returns """{"name":"Ada"}""".encodeToByteArray()
+        }
+        assertEquals("2/Ada", handler.handle(request).body.decodeToString())
+        assertEquals(1, calls)
+    }
+
+    interface ConstrainedContract<T : Number> {
+        fun get(@Positive(message = "Invalid ID") id: T, @Min(2, message = "Invalid limit") limit: Int): String
+    }
+
+    class InheritedConstraints : ConstrainedContract<Long> {
+        @GetMapping("/inherited/{id}")
+        override fun get(@PathVariable(" ") id: Long, @RequestParam(" ") limit: Int): String = "$id/$limit"
+    }
+
+    @Test
+    fun `when a handler inherits constraints then blank aliases use the same names as the binders`() = runTest {
+        val handler = registrar.register(InheritedConstraints()).single().handler
+        val invalid = assertFailsWith<ValidationException> { handler.handle(request("0", "1")) }
+        assertEquals(listOf("id: Invalid ID", "limit: Invalid limit"), invalid.errors.map { it.toString() })
+        assertEquals("1/2", handler.handle(request("1", "2")).body.decodeToString())
+    }
+
+    class MixedDirectConstraints {
+        var calls = 0
+
+        @PostMapping("/mixed/{id}")
+        fun post(
+            @RequestHeader @Positive(message = "Invalid revision") xRevision: Int,
+            @PathVariable @Positive(message = "Invalid ID") id: Int,
+            @RequestBody @NotNull(message = "Supply the body") payload: Payload?,
+        ): String {
+            calls++
+            return "$id/$xRevision/${payload?.name}"
+        }
+    }
+
+    private fun mixedRequest(id: Int, revision: Int, json: String) = mockk<HttpRequest> {
+        every { pathVariables } returns mapOf("id" to id.toString())
+        every { headers } returns HttpHeaders.of("x-revision" to revision.toString(), HttpHeaders.CONTENT_TYPE to "application/json")
+        every { body } returns json.encodeToByteArray()
+    }
+
+    @Test
+    fun `when direct constraints fail across path header and body then each HTTP input name is reported`() = runTest {
+        val target = MixedDirectConstraints()
+        val handler = registrar.register(target).single().handler
+        val errors = assertFailsWith<ValidationException> { handler.handle(mixedRequest(0, 0, "null")) }
+        assertEquals(listOf("id: Invalid ID", "payload: Supply the body", "x-revision: Invalid revision"), errors.errors.map { it.toString() })
+        assertEquals(0, target.calls)
+        assertEquals("3/2/Ada", handler.handle(mixedRequest(3, 2, """{"name":"Ada"}""")).body.decodeToString())
+    }
+
+    @Test
+    fun `when a fail fast validator returns a single violation from mixed bindings then the handler still rejects the input`() = runTest {
+        Validation.byProvider(HibernateValidator::class.java).configure()
+            .messageInterpolator(ParameterMessageInterpolator()).failFast(true).buildValidatorFactory().use { factory ->
+                val target = MixedDirectConstraints()
+                registrar.validateParametersWith(factory.validator)
+                val handler = registrar.register(target).single().handler
+                val error = assertFailsWith<ValidationException> { handler.handle(mixedRequest(0, 0, "null")) }
+                assertEquals(1, error.errors.size)
+                assertEquals(0, target.calls)
+            }
+    }
+
+    class CountedBody(val name: String) {
+        var validations = 0
+
+        @get:AssertTrue(message = "Supply a name")
+        val named: Boolean get() {
+            validations++
+            return name.isNotEmpty()
+        }
+    }
+
+    class BodyConstraints {
+        @PostMapping("/body")
+        fun post(@RequestBody @NotNull @Valid data: CountedBody?): Int = data!!.validations
+    }
+
+    @Test
+    fun `when a body has both a direct constraint and Valid then the shared Jakarta validator cascades once`() = runTest {
+        val routes = ControllerRegistrar(Router(), JacksonJsonCodec(defaultJsonMapper()), validator = JakartaBodyValidator(validator))
+        routes.validateParametersWith(validator)
+        val handler = routes.register(BodyConstraints()).single().handler
+        assertEquals("1", handler.handle(mixedRequest(1, 1, """{"name":"Ada"}""")).body.decodeToString())
+        val error = assertFailsWith<ValidationException> { handler.handle(mixedRequest(1, 1, """{"name":""}""")) }
+        assertEquals("named: Supply a name", error.errors.single().toString())
+    }
+
+    @Test
+    fun `when a directly constrained body also has a custom body validator then its validation runs once`() = runTest {
+        var bodyCalls = 0
+        val routes = ControllerRegistrar(Router(), JacksonJsonCodec(defaultJsonMapper()), validator = BodyValidator {
+            bodyCalls++
+            emptyList()
+        })
+        routes.validateParametersWith(validator)
+        val handler = routes.register(BodyConstraints()).single().handler
+        assertEquals("1", handler.handle(mixedRequest(1, 1, """{"name":"Ada"}""")).body.decodeToString())
         assertEquals(1, bodyCalls)
     }
 }

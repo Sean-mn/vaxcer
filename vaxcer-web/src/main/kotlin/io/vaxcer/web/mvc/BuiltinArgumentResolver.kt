@@ -42,9 +42,9 @@ import kotlin.reflect.jvm.javaType
 internal class BuiltinArgumentResolver(
     private val codec: JsonCodec,
     private val validator: BodyValidator?,
-) : ArgumentResolver {
+) {
 
-    override fun binderFor(parameter: MethodParameter): ArgumentBinder? {
+    fun binderFor(parameter: MethodParameter, executableValidatesBody: Boolean = false): ArgumentBinder? {
         val type = parameter.classifier ?: return null
 
         parameter.annotation<PathVariable>()?.let { annotation ->
@@ -55,7 +55,7 @@ internal class BuiltinArgumentResolver(
             return requestParam(parameter, type, annotation.name.ifBlank { parameter.name })
         }
         parameter.annotation<RequestHeader>()?.let { annotation ->
-            val name = annotation.resolveName { toHeaderName(parameter.name) }
+            val name = annotation.bindingName(parameter)
             return if (type in COLLECTIONS) {
                 multiple(parameter, "header '$name'") { it.headers.getAll(name) }
             } else {
@@ -69,7 +69,7 @@ internal class BuiltinArgumentResolver(
         parameter.annotation<FormField>()?.let { annotation ->
             return formField(parameter, type, annotation.name.ifBlank { parameter.name })
         }
-        if (parameter.annotation<RequestBody>() != null) return body(parameter, type)
+        if (parameter.annotation<RequestBody>() != null) return body(parameter, type, executableValidatesBody)
 
         when (type) {
             HttpRequest::class -> return ArgumentBinder { it }
@@ -158,7 +158,7 @@ internal class BuiltinArgumentResolver(
         }
     }
 
-    private fun body(parameter: MethodParameter, type: KClass<*>): ArgumentBinder {
+    private fun body(parameter: MethodParameter, type: KClass<*>, executableValidatesBody: Boolean): ArgumentBinder {
         when (type) {
             RequestBodyStream::class -> return ArgumentBinder { streamOf(it) }
             Flow::class -> return flowBody(parameter)
@@ -166,7 +166,7 @@ internal class BuiltinArgumentResolver(
             ByteArray::class -> return ArgumentBinder { if (it.body.isEmpty()) missing(parameter, "request body") else it.body }
         }
         val javaType = parameter.type.javaType
-        val validate = parameter.parameter.annotations.any { it.annotationClass.qualifiedName == VALID }
+        val validate = !executableValidatesBody && parameter.parameter.annotations.any { it.annotationClass.qualifiedName == VALID }
         if (validate && validator == null) {
             throw IllegalStateException("$parameter: add the hibernate-validator dependency to use @Valid")
         }
@@ -279,8 +279,10 @@ internal class BuiltinArgumentResolver(
         val COLLECTIONS: Set<KClass<*>> = setOf(List::class, Collection::class, Iterable::class, Set::class)
         val NDJSON_TYPES = setOf("application/x-ndjson", "application/jsonl", "application/json-lines")
         const val MAX_LINE = 10 * 1024 * 1024
-
-        /** Converts `userAgent` to `user-agent`. Header names are case-insensitive. */
-        fun toHeaderName(name: String): String = name.replace(Regex("([a-z0-9])([A-Z])"), "$1-$2").lowercase()
     }
+}
+
+/** Uses the same HTTP header name for binding and validation errors. */
+internal fun RequestHeader.bindingName(parameter: MethodParameter): String = resolveName {
+    parameter.name.replace(Regex("([a-z0-9])([A-Z])"), "$1-$2").lowercase()
 }
