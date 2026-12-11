@@ -4,8 +4,10 @@ import java.lang.reflect.AnnotatedArrayType
 import java.lang.reflect.AnnotatedParameterizedType
 import java.lang.reflect.AnnotatedType
 import java.lang.reflect.AnnotatedWildcardType
+import java.lang.reflect.GenericArrayType
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
+import java.lang.reflect.Type
 import kotlin.reflect.KClass
 import kotlin.reflect.KType
 import kotlin.reflect.full.allSupertypes
@@ -49,12 +51,18 @@ internal fun firstConstrainedBinding(controller: KClass<*>, method: Method, name
 }
 
 private fun Method.overrides(parentMethod: Method, parentType: KType): Boolean {
-    val inherited = parentMethod.genericParameterTypes
     val variables = parentMethod.declaringClass.typeParameters
-    return parameterTypes.indices.all { index ->
-        val variableIndex = variables.indexOf(inherited[index])
-        if (variableIndex < 0) parameterTypes[index] == parentMethod.parameterTypes[index]
-        else parentType.arguments[variableIndex].type?.jvmErasure == parameterTypes[index].kotlin
+    fun matches(inherited: Type, erased: Class<*>, actual: Class<*>): Boolean {
+        if (inherited is GenericArrayType) {
+            val component = actual.componentType ?: return false
+            // A generic array contains references, even when its type argument is a Kotlin primitive.
+            return !component.isPrimitive && matches(inherited.genericComponentType, erased.componentType, component)
+        }
+        val variableIndex = variables.indexOf(inherited)
+        return if (variableIndex < 0) erased == actual else parentType.arguments[variableIndex].type?.jvmErasure == actual.kotlin
+    }
+    return parentMethod.genericParameterTypes.withIndex().all { (index, type) ->
+        matches(type, parentMethod.parameterTypes[index], parameterTypes[index])
     }
 }
 
