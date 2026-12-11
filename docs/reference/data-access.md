@@ -41,11 +41,29 @@ class BookRepository(db: DatabaseClient) {
 
 ### 쓰기와 반환값 {#writes}
 
-- `insert`에 ID를 넘기면 그 값을 저장합니다. ID가 `null`이면 해당 열을 생략하고 DB에서 생성한 키를 드라이버로 받습니다. 두 경우 모두 ID를 반환합니다. 원래 객체에도 ID가 필요하면 `book.copy(id = id)`로 복사하세요.
+- `books.insert(book)`은 저장한 행의 ID를 반환합니다. `book.id`가 있으면 그 값을 저장하고, `null`이면 DB가 생성한 키를 받습니다. ID를 채운 객체가 필요하면 `book.copy(id = id)`로 복사하세요.
 - `update`는 ID로 행을 찾아 키를 제외한 매핑 열을 모두 수정합니다. `null`도 저장합니다. `update`와 `deleteById`의 반환값은 드라이버가 보고한 변경 행 수입니다.
 - `updateById`는 지정한 열 하나만 수정합니다. `books.updateById(id, Book::subtitle, null)`처럼 값을 지울 수 있습니다.
 
-복합 기본 키는 `table`에 `primaryKey = listOf(Model::firstKey, Model::secondKey)`로 지정하세요. 이 매핑은 조회를 지원하고 페이지 정렬값이 같으면 모든 키 열로 순서를 정합니다. PostgreSQL의 `upsertReturning`은 전달한 값을 삽입하거나 지정한 열을 갱신하고 같은 문장에서 매핑한 행을 반환합니다. [복합 키 upsert](../guide/data/postgresql/vaxcer#upsert)
+단일 키와 복합 키 테이블 모두 `insert { ... }`로 열을 지정해 행을 추가할 수 있습니다. 반환값은 영향받은 행 수입니다. 생략한 열에는 DB의 기본값이 적용됩니다. SQL `NULL`을 저장하려면 nullable 프로퍼티에 `null`을 지정하세요. 키가 중복되면 DB가 오류를 반환하고 기존 행은 유지됩니다.
+
+다음 예제는 `project_id`와 `name`을 복합 기본 키로 사용합니다. `table`에 두 키의 프로퍼티를 모두 전달하세요. [예제 테이블을 만드는 SQL](../guide/data/#flyway)
+
+```kotlin
+data class Role(val projectId: Long, val name: String, val description: String?)
+
+val roles = db.table("project_roles", primaryKey = listOf(Role::projectId, Role::name))
+val inserted = roles.insert {
+    set(Role::projectId, 7L)
+    set(Role::name, "editor")
+}
+val deleted = roles.deleteByKey {
+    set(Role::projectId, 7L)
+    set(Role::name, "editor")
+}
+```
+
+`deleteByKey`에는 각 키 프로퍼티를 한 번씩 지정하세요. 반환값은 영향받은 행 수이며 해당 키의 행이 없으면 0입니다. 페이지 정렬값이 같으면 모든 키 열로 순서를 정합니다. PostgreSQL에서 키가 중복될 때 지정한 열을 갱신하고 행을 반환하려면 `upsertReturning`을 사용하세요. [복합 키 upsert](../guide/data/postgresql/vaxcer#upsert)
 
 ### 조회와 정렬 {#filtering}
 

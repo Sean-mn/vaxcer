@@ -41,11 +41,29 @@ Each primary constructor property maps to one column. For example, `displayName`
 
 ### Writes and return values {#writes}
 
-- If you supply an ID to `insert`, it stores that ID. If the ID is `null`, it omits the column and obtains the generated key from the driver. Both paths return the ID. Use `book.copy(id = id)` if you need a copy of the original object with the ID set.
+- `books.insert(book)` returns the ID of the inserted row. It stores `book.id` when present and obtains a database-generated key when `book.id` is `null`. Use `book.copy(id = id)` if you need a copy with the ID set.
 - `update` locates a row by ID and writes all mapped columns except the key, including `null` values. `update` and `deleteById` return the number of changed rows reported by the driver.
 - `updateById` changes one column. To clear a value, pass null as in `books.updateById(id, Book::subtitle, null)`.
 
-For a composite primary key, pass `primaryKey = listOf(Model::firstKey, Model::secondKey)` to `table`. This mapping supports reads and uses all key columns to break pagination ties. On PostgreSQL, `upsertReturning` inserts the supplied values or updates the selected columns and returns the mapped row from the same statement. [Composite key upsert](../guide/data/postgresql/vaxcer#upsert)
+On tables with a single or composite primary key, use `insert { ... }` to insert a row with the columns you specify. It returns the affected row count. The database applies its defaults to omitted columns. Set a nullable property to `null` to write SQL `NULL`. A duplicate key raises a database error and preserves the existing row.
+
+This example uses `project_id` and `name` as a composite primary key. Pass both key properties to `table`. [SQL to create the example table](../guide/data/#flyway)
+
+```kotlin
+data class Role(val projectId: Long, val name: String, val description: String?)
+
+val roles = db.table("project_roles", primaryKey = listOf(Role::projectId, Role::name))
+val inserted = roles.insert {
+    set(Role::projectId, 7L)
+    set(Role::name, "editor")
+}
+val deleted = roles.deleteByKey {
+    set(Role::projectId, 7L)
+    set(Role::name, "editor")
+}
+```
+
+Supply each key property exactly once in `deleteByKey`. It returns the affected row count, including zero if the row is absent. The mapping uses all key columns to break pagination ties. On PostgreSQL, use `upsertReturning` to update selected columns on conflict and return the mapped row. [Composite key upsert](../guide/data/postgresql/vaxcer#upsert)
 
 ### Filter and sort rows {#filtering}
 

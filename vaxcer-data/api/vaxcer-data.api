@@ -124,10 +124,12 @@ public final class io/vaxcer/data/MappedQuery {
 
 public class io/vaxcer/data/MappedTable {
 	public fun <init> (Lio/vaxcer/data/DatabaseClient;Lkotlin/reflect/KClass;Ljava/lang/String;Ljava/util/List;Ljava/util/Map;Lio/vaxcer/data/JsonColumns;)V
+	public final fun deleteByKey (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun find (Lkotlin/jvm/functions/Function1;)Lkotlinx/coroutines/flow/Flow;
 	public final fun findAll ()Lkotlinx/coroutines/flow/Flow;
 	public final fun findBy (Lkotlin/reflect/KProperty1;Ljava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
 	public final fun getRowMapper ()Lio/vaxcer/data/RowMapper;
+	public final fun insert (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun upsertReturning (Ljava/util/List;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun upsertReturning$default (Lio/vaxcer/data/MappedTable;Ljava/util/List;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
@@ -227,6 +229,10 @@ public final class io/vaxcer/data/TableJoinKt {
 	public static synthetic fun innerJoin$default (Lio/vaxcer/data/EntityTable;Lio/vaxcer/data/EntityTable;Lkotlin/reflect/KProperty1;Lkotlin/reflect/KProperty1;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
 	public static final fun leftJoin (Lio/vaxcer/data/EntityTable;Lio/vaxcer/data/EntityTable;Lkotlin/reflect/KProperty1;Lkotlin/reflect/KProperty1;Lkotlin/jvm/functions/Function1;)Lkotlinx/coroutines/flow/Flow;
 	public static synthetic fun leftJoin$default (Lio/vaxcer/data/EntityTable;Lio/vaxcer/data/EntityTable;Lkotlin/reflect/KProperty1;Lkotlin/reflect/KProperty1;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
+}
+
+public final class io/vaxcer/data/TableKey {
+	public final fun set (Lkotlin/reflect/KProperty1;Ljava/lang/Object;)V
 }
 
 public final class io/vaxcer/data/TableSelect : io/vaxcer/data/TableWhere {

@@ -18,6 +18,35 @@ class TableMappingTest {
     private data class Subscription(val accountId: Long, val channelId: Long, val settings: SqlJson, val changedAt: Long)
 
     @Test
+    fun `plain inserts include only assigned columns and use default row syntax for no assignments`() {
+        for (dialect in Dialect.entries) {
+            val mapping = TableMapping(dialect, "books", Book::class, Book::bookId, mapOf(Book::ISBNCode to "isbn"))
+            val values = InsertValues(mapping)
+            val pg = dialect == Dialect.POSTGRESQL
+            assertEquals(if (pg) """INSERT INTO "books" DEFAULT VALUES""" else "INSERT INTO `books` () VALUES ()", values.sql())
+            values.set(Book::ISBNCode, null)
+            val q = if (pg) "\"" else "`"
+            assertEquals("INSERT INTO ${q}books$q (${q}isbn$q) VALUES (:p2)", values.sql())
+        }
+    }
+
+    @Test
+    fun `delete keys accept each mapped key exactly once in any order`() {
+        val mapping = TableMapping(Dialect.POSTGRESQL, "subscriptions", Subscription::class,
+            listOf(Subscription::accountId, Subscription::channelId), mapOf(Subscription::channelId to "channel"))
+        val key = TableKey(mapping)
+        key.set(Subscription::channelId, 9L)
+        assertFailsWith<IllegalArgumentException> { key.bind { _, _, _ -> error("Bound an incomplete key") } }
+        assertFailsWith<IllegalArgumentException> { key.set(Subscription::changedAt, 123L) }
+        assertFailsWith<IllegalArgumentException> { key.set(Subscription::channelId, 10L) }
+        key.set(Subscription::accountId, 4L)
+        val bound = mutableMapOf<String, Any?>()
+        key.bind { name, value, _ -> bound[name] = value }
+        assertEquals(mapOf<String, Any?>("p0" to 4L, "p1" to 9L), bound)
+        assertEquals("""DELETE FROM "subscriptions" WHERE "account_id" = :p0 AND "channel" = :p1""", mapping.deleteById)
+    }
+
+    @Test
     fun `when upserting a composite key then writes omit generated columns and return the full mapped projection`() {
         val keys = listOf(Subscription::accountId, Subscription::channelId)
         val mapping = TableMapping(

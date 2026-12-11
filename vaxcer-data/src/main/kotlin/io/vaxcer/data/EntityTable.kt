@@ -152,17 +152,16 @@ internal class TableMapping<T : Any>(
             val assignments = values.joinToString { "${it.sql} = :${it.parameter}" }
             "UPDATE $tableSql SET $assignments $where"
         }
-        fun insert(fields: List<Column<T>>): String {
-            val names = fields.joinToString { it.sql }
-            val parameters = fields.joinToString { ":${it.parameter}" }
-            return "INSERT INTO $tableSql ($names) VALUES ($parameters)"
-        }
-        insertAssigned = insert(columns)
-        insertGenerated = when {
-            values.isNotEmpty() -> insert(values)
-            dialect == Dialect.POSTGRESQL -> "INSERT INTO $tableSql DEFAULT VALUES"
-            else -> "INSERT INTO $tableSql () VALUES ()"
-        }
+        insertAssigned = insertSql(columns)
+        insertGenerated = insertSql(values)
+    }
+
+    fun insertSql(fields: Collection<Column<T>>): String {
+        if (fields.isEmpty()) return if (dialect == Dialect.POSTGRESQL) "INSERT INTO $tableSql DEFAULT VALUES"
+            else "INSERT INTO $tableSql () VALUES ()"
+        val names = fields.joinToString { it.sql }
+        val parameters = fields.joinToString { ":${it.parameter}" }
+        return "INSERT INTO $tableSql ($names) VALUES ($parameters)"
     }
 
     fun forEachValue(entity: T, bind: (String, Any?, KClass<*>) -> Unit) {

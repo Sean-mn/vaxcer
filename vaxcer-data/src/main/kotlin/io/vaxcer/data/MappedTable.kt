@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.flow
 import kotlin.reflect.KClass
 import kotlin.reflect.KProperty1
 
-/** Mapped reads and PostgreSQL upserts for single or composite primary keys. */
+/** Mapped reads and writes for single or composite primary keys. */
 public open class MappedTable<T : Any> @PublishedApi internal constructor(
     internal val client: DatabaseClient,
     type: KClass<T>,
@@ -39,6 +39,22 @@ public open class MappedTable<T : Any> @PublishedApi internal constructor(
         }
     }
 
+    /** Inserts one row and returns the affected row count. Omitted columns use database defaults. */
+    public suspend fun insert(values: InsertValues<T>.() -> Unit): Long {
+        val insert = InsertValues(mapping).apply(values)
+        val query = client.sql(insert.sql())
+        insert.bind(query)
+        return query.execute()
+    }
+
+    /** Deletes one row by its complete primary key. Returns zero when the row does not exist. */
+    public suspend fun deleteByKey(values: TableKey<T>.() -> Unit): Long {
+        val key = TableKey(mapping).apply(values)
+        val query = client.sql(mapping.deleteById)
+        key.bind(query::bindColumn)
+        return query.execute()
+    }
+
     /**
      * Inserts the supplied values or copies the selected [update] columns from the proposed row on conflict.
      * PostgreSQL returns all mapped columns, including defaults and changes made by BEFORE triggers.
@@ -67,6 +83,8 @@ public class InsertValues<T : Any> internal constructor(private val mapping: Tab
         entries[column] = column.encode(value)
     }
 
+    internal fun sql(): String = mapping.insertSql(entries.keys)
+
     internal fun upsertSql(update: List<KProperty1<T, *>>, conflict: List<KProperty1<T, *>>): String {
         require(mapping.dialect == Dialect.POSTGRESQL) { "upsertReturning requires PostgreSQL" }
         val target = conflict.map(mapping::column)
@@ -91,5 +109,24 @@ public class InsertValues<T : Any> internal constructor(private val mapping: Tab
 
     internal fun bind(query: Query) {
         entries.forEach { (column, value) -> query.bindColumn(column.parameter, value, column.storageType) }
+    }
+}
+
+/** Values of all primary key columns for one mapped row. */
+@TableDsl
+public class TableKey<T : Any> internal constructor(private val mapping: TableMapping<T>) {
+    private val values = mutableMapOf<TableMapping.Column<T>, Any>()
+
+    public fun <V : Any> set(property: KProperty1<T, V?>, value: V) {
+        val column = mapping.column(property)
+        require(column in mapping.keys) { "Property ${property.name} is not a primary key column" }
+        column.checkValue(value)
+        require(column !in values) { "Duplicate primary key value for ${property.name}" }
+        values[column] = value
+    }
+
+    internal fun bind(bind: (String, Any?, KClass<*>) -> Unit) {
+        require(values.size == mapping.keys.size) { "Specify a value for every primary key column" }
+        mapping.keys.forEach { column -> bind(column.parameter, values.getValue(column), column.storageType) }
     }
 }
