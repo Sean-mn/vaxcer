@@ -1,7 +1,7 @@
 [versions]
 kotlin = "2.5.0"
 coroutines = "1.11.0"
-netty = "4.2.21.Final"
+netty = "4.2.22.Final"
 slf4j = "2.0.19"
 logback = "1.6.8"
 junit = "6.1.3"
