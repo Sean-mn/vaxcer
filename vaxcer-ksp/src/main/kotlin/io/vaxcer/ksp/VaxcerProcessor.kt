@@ -24,6 +24,7 @@ import com.google.devtools.ksp.symbol.KSTypeParameter
 import com.google.devtools.ksp.symbol.KSValueParameter
 import com.google.devtools.ksp.symbol.Modifier
 import com.google.devtools.ksp.symbol.Variance
+import com.google.devtools.ksp.validate
 
 public class VaxcerProcessorProvider : SymbolProcessorProvider {
     override fun create(environment: SymbolProcessorEnvironment): SymbolProcessor =
@@ -41,17 +42,14 @@ internal class VaxcerProcessor(
     private val options: Map<String, String>,
 ) : SymbolProcessor {
     private var done = false
-    private var repositoriesChecked = false
 
     override fun process(resolver: Resolver): List<KSAnnotated> {
         if (done) return emptyList()
+        val selects = resolver.getSymbolsWithAnnotation(SELECT).filterIsInstance<KSFunctionDeclaration>().toList()
+        // Register generated repositories once all their implementations are visible in a later round.
+        if (selects.isNotEmpty()) return generateRepositories(selects, resolver)
         val files = resolver.getAllFiles().toList()
         val classes = files.flatMap { file -> file.declarations.flatMap(::withNested) }.filterIsInstance<KSClassDeclaration>()
-        if (!repositoriesChecked) {
-            repositoriesChecked = true
-            // In the next KSP round, register generated repositories exactly like application components.
-            if (generateRepositories(resolver)) return emptyList()
-        }
         done = true
         generateHandlers(classes, files)
         val components = classes
@@ -330,11 +328,15 @@ internal class VaxcerProcessor(
 
     // ---------------- SQL repository implementations ----------------
 
-    private fun generateRepositories(resolver: Resolver): Boolean {
-        val selects = resolver.getSymbolsWithAnnotation(SELECT).filterIsInstance<KSFunctionDeclaration>().toList()
+    private fun generateRepositories(selects: List<KSFunctionDeclaration>, resolver: Resolver): List<KSAnnotated> {
+        val deferred = mutableListOf<KSFunctionDeclaration>()
         for ((type, methods) in selects.groupBy { it.parentDeclaration as? KSClassDeclaration }) {
             if (type == null || type.classKind != ClassKind.INTERFACE || type.annotation(REPOSITORY) == null) {
                 methods.forEach { error("@Select requires a method on a @Repository interface", it) }
+                continue
+            }
+            if (methods.any { !it.validate(apiFeatures = apiFeatures) }) {
+                deferred += methods
                 continue
             }
             try {
@@ -343,7 +345,7 @@ internal class VaxcerProcessor(
                 error("${type.qualifiedName?.asString()}: ${e.message}", type)
             }
         }
-        return selects.isNotEmpty()
+        return deferred
     }
 
     private fun sqlRepository(type: KSClassDeclaration, methods: List<KSFunctionDeclaration>, resolver: Resolver) {
