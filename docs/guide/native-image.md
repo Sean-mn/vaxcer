@@ -4,7 +4,7 @@ description: GraalVM으로 네이티브 실행 파일 빌드하기와 리플렉�
 
 # 네이티브 이미지
 
-[KSP](./ksp)를 적용하고 GraalVM Native Build Tools 플러그인을 추가하세요. 다음 예제는 프레임워크 JAR에 포함된 메타데이터와 KSP가 생성한 앱 메타데이터로 실행 파일을 빌드합니다. 이 예제에서는 tracing agent를 실행할 필요가 없습니다.
+[시작하기 예제](./getting-started)에 [개발 스냅샷용 Gradle 설정](./getting-started#development-snapshot)을 적용하세요. 앱의 `build.gradle.kts`에 [KSP](./ksp)와 GraalVM Native Build Tools 플러그인을 추가하세요. 빌드에는 프레임워크 JAR에 포함된 메타데이터와 KSP가 생성한 앱 메타데이터를 사용합니다. 이 예제에서는 tracing agent를 생략할 수 있습니다.
 
 ```kotlin
 plugins {
@@ -16,8 +16,8 @@ plugins {
 kotlin { jvmToolchain(25) }
 
 dependencies {
-    implementation("io.github.vaxcer:vaxcer:1.3.0-SNAPSHOT")
-    ksp("io.github.vaxcer:vaxcer-ksp:1.3.0-SNAPSHOT")
+    implementation("io.github.vaxcer:vaxcer:1.4.0-SNAPSHOT")
+    ksp("io.github.vaxcer:vaxcer-ksp:1.4.0-SNAPSHOT")
     runtimeOnly("ch.qos.logback:logback-classic:1.6.8")
 }
 
@@ -39,7 +39,15 @@ export JAVA_HOME="$GRAALVM_HOME"
 ./build/native/nativeCompile/app
 ```
 
-`samples/hello` 네이티브 실행 파일의 시작 시간은 약 30ms입니다.
+네이티브 실행 파일이 기본 포트에서 실행 중인 상태로 다른 터미널에서 요청을 보내세요.
+
+```sh
+curl http://localhost:8080/greet/kim
+```
+
+```json
+{"message":"hello, kim"}
+```
 
 GraalVM 25에서는 `vaxcer-metrics`의 Prometheus 수집 경로와 `vaxcer-security`의 HTTPS 공개 키 조회를 사용할 수 있습니다. 보안 모듈이 JWKS 요청에 필요한 HTTPS URL 프로토콜을 빌드할 때 등록합니다.
 
