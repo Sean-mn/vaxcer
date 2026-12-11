@@ -185,9 +185,10 @@ TOML 파일의 `[vaxcer.env]` 아래에 각 속성 경로와 연결할 환경 �
 |---|---|---|
 | `vaxcer.openapi.enabled` | `false` | [OpenAPI 문서](../guide/openapi) 경로 등록 |
 | `vaxcer.openapi.path` | `/openapi.json` | 문서 경로 |
-| `vaxcer.openapi.source` | 없음 | 제공할 클래스패스 JSON 문서. 예: `classpath:/contracts/orders.json`. 생략하면 라우트에서 문서를 생성합니다. |
+| `vaxcer.openapi.source` | 없음 | 원본 그대로 제공할 클래스패스 JSON 문서. 예: `classpath:/contracts/orders.json`. 생략하면 시작 시 라우트에서 문서를 생성하고 문서 편집 코드를 적용합니다. |
+| `vaxcer.openapi.spec-version` | `3.1.0` | 생성할 문서의 `openapi` 값. `"3.1.0"`, `"3.2.0"`, `"3.2.1"`을 지원합니다. 라우트에서 문서를 생성할 때 다른 값을 지정하면 앱이 시작되지 않습니다. `source`로 파일을 제공할 때는 이 설정을 읽지 않습니다. |
 | `vaxcer.openapi.title` | `API` | 생성한 문서의 `info.title`과 Swagger UI의 브라우저 탭 제목 |
-| `vaxcer.openapi.version` | `1.0.0` | `info.version` |
+| `vaxcer.openapi.version` | `1.0.0` | `info.version`에 넣을 앱의 API 버전 |
 | `vaxcer.openapi.description` | 없음 | `info.description` |
 | `vaxcer.openapi.servers` | `[]` | `servers`에 넣을 URL 목록 |
 | `vaxcer.openapi.ui` | `false` | Swagger UI 페이지 등록 여부 |

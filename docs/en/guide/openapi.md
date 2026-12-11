@@ -1,25 +1,30 @@
 ---
-description: Serve a classpath JSON contract or generate an OpenAPI 3.1 document from routes and view it in Swagger UI
+description: Serve a classpath JSON contract or generate an OpenAPI 3.1 or 3.2 document from routes and view it in Swagger UI
 ---
 
 # OpenAPI documents
 
-Add the `vaxcer-openapi` dependency and set `enabled = true`. On the first request for the document, the module generates an OpenAPI 3.1 document from the registered routes. Add controller annotations to describe operations and give examples.
+Add the `vaxcer-openapi` dependency and set `enabled = true`. At startup, the module generates the document from the registered routes and caches it for subsequent requests.
 
 ```kotlin
 implementation("io.github.vaxcer:vaxcer-openapi:1.4.0-SNAPSHOT")
 ```
 
+Set `spec-version` in `application.toml` to `"3.1.0"` (the default), `"3.2.0"`, or `"3.2.1"`. Both 3.2 versions support the same features. Use `version` for your application's API version.
+
 ```toml
 [vaxcer.openapi]
 enabled = true
+spec-version = "3.2.1"
 title = "Orders API"
 version = "1.4.0"
 servers = ["https://api.example.com"]
 ui = true
 ```
 
-The document is at `GET /openapi.json`. With `ui = true`, Swagger UI is at `GET /swagger-ui`.
+With these settings, `GET /openapi.json` returns `"3.2.1"` in `openapi` and `"1.4.0"` in `info.version`. Swagger UI is at `GET /swagger-ui`.
+
+When Vaxcer omits 3.2-only entries from a 3.1.0 document, it logs their locations in one `WARN` before the server starts listening. For example, a registered `QUERY` route still handles requests when the 3.1.0 document omits its operation. Set `spec-version` to `"3.2.0"` or `"3.2.1"` to include it.
 
 ## Serve an existing JSON contract
 
@@ -33,7 +38,9 @@ path = "/v3/api-docs"
 ui = true
 ```
 
-`GET /v3/api-docs` returns the file unchanged with `Content-Type: application/json`. Swagger UI loads the same URL. Edit the JSON file to change the API title, version, servers, or security schemes. A reference such as `"$ref": "orders-path.json"` resolves to `/v3/orders-path.json`. Serve the referenced file at that path.
+`GET /v3/api-docs` returns the file unchanged with `Content-Type: application/json`. Swagger UI loads the same URL. Setting `source` bypasses `spec-version`, document customizers, and version filtering. Edit the JSON file to change the API title, version, servers, or security schemes.
+
+Clients resolve relative references. For example, if a 3.2 document has no `$self`, a `"$ref": "orders-path.json"` under `paths` resolves to `/v3/orders-path.json`. If the document sets `$self`, clients use that URI as the base. Serve the referenced file where clients will look for it. [OpenAPI base URI rules](https://spec.openapis.org/oas/v3.2.1.html#establishing-the-base-uri)
 
 Vaxcer reads the file once during startup and checks that it contains a single JSON object. A missing file or invalid JSON stops startup. For a native image, include the resource in the application's reachability metadata. Omit `source` to generate the document from the registered routes.
 
@@ -47,7 +54,11 @@ Vaxcer reads the file once during startup and checks that it contains a single J
 | Return type | Response schema. For `ResponseEntity<T>`, `Flow<T>`, and similar types, the schema uses `T`. `@ResponseStatus` sets the status code. |
 | Data classes | `components.schemas`, with Jackson `@JsonProperty` and `@JsonIgnore`, nullability, enums, and generic type arguments |
 
-A controller function gets the `operationId` `Controller.function` and a tag with the controller name. A lambda route contributes only its path variables.
+In both 3.2 versions, `itemSchema` describes each item in an NDJSON request or response and each event in an SSE response. A route registered with `HttpMethod.QUERY` appears as `query`. A `CONNECT` route appears under `additionalOperations.CONNECT`.
+
+For a `Flow<T>` response, the document includes the default media type and the SSE and NDJSON formats available through the `Accept` header. A `Flow<ServerSentEvent<T>>` response always uses SSE.
+
+A controller function gets the `operationId` `Controller.function` and a tag with the controller name. A lambda route contributes only its path variables automatically.
 
 ## Descriptions and examples
 
@@ -67,7 +78,16 @@ data class Problem(val message: String)
 class OrderController(private val orders: OrderService) {
     @GetMapping("/{id}")
     @ApiOperation(summary = "Get an order", description = "Returns cancelled orders too.", tags = ["orders"])
-    @ApiResponse(status = 404, description = "No such order", type = Problem::class)
+    @ApiResponse(
+        status = 404,
+        description = "No such order",
+        headers = [ApiHeader(name = "X-Request-ID", description = "Request identifier")],
+        content = [ApiContent(
+            mediaType = "application/problem+json",
+            type = Problem::class,
+            examples = [ApiExample(name = "missing", value = """{"message":"Order not found"}""")],
+        )],
+    )
     fun get(@PathVariable @Schema(description = "Order number", example = "A-1001") id: String): Order = orders.get(id)
 
     @Deprecated("Use PUT /orders/{id}")
@@ -79,11 +99,46 @@ class OrderController(private val orders: OrderService) {
 | Annotation | Target | Document content |
 |---|---|---|
 | `@ApiOperation` | Controller function | `summary` and `description`. `tags` replace the default tag, the controller name. |
-| `@ApiResponse` | Controller function | One response. Repeat it for each status. `type` is the JSON body type, and the default `Unit::class` means no body. A response for the function's own status replaces the one built from the return type. |
+| `@ApiResponse` | Controller function | One response per status. `type` declares an `application/json` body. Use `content` for media types and named examples, and `headers` for response headers. For the same status, the annotation replaces the entire inferred response. Omit both `type` and `content` for a response without a body. |
 | `@Schema` | Class, property, field, constructor parameter, handler parameter | A class contributes its `description`. Property examples appear in `examples`. Path, query, header, and cookie parameter examples appear in `example`. |
 | `@Deprecated` | Controller function | `deprecated: true` |
 
 Write `example` as a string. If the schema type is integer, number, or boolean, the value is converted to that type. If it cannot be converted, it stays a string. For a primary constructor property, use `@param:Schema`, `@property:Schema`, or `@field:Schema`.
+
+Use `@Schema(description = "...")` on a `@RequestBody` parameter to describe the whole request body. Each `ApiExample.value` contains one JSON value. For example, write a JSON string in Kotlin as `value = "\"missing\""`. If the example cannot be parsed as JSON, startup fails. An explicit `ApiContent` for `application/json` takes precedence over the `@ApiResponse` `type` shorthand.
+
+The example's `@ApiResponse` documents the 404 response. Configure the application's error handler to return `application/problem+json` and the documented body when it cannot find an order. [Exception handling](./errors)
+
+The generator reads default-group Jakarta Validation constraints on DTO properties and handler parameters. It maps numeric bounds and signs, `@Size` for strings, arrays, or maps, and simple portable `@Pattern` expressions without flags. For sealed types with Jackson name-based type IDs stored in a property, it generates `oneOf` and `discriminator` when it can resolve the subtype names. Use a document customizer for other validation groups, serialization rules, or schema keywords.
+
+## Edit the generated document in Kotlin
+
+Register an `OpenApiDocumentCustomizer` as a Vaxel. This example uses `@Service` in a package processed by Vaxcer KSP. If several customizers edit the same field, use `@Order` to set their order. Lower values run first.
+
+```kotlin
+import io.vaxcer.core.Order as CustomizerOrder
+import io.vaxcer.core.Service
+import io.vaxcer.openapi.OpenApiDocument
+import io.vaxcer.openapi.OpenApiDocumentCustomizer
+
+@Service
+@CustomizerOrder(10)
+class OrdersDocumentation : OpenApiDocumentCustomizer {
+    override fun customize(document: OpenApiDocument) {
+        document.merge("info", fields = mapOf("contact" to mapOf("name" to "Orders team")))
+        document.operation("/orders/{id}", "GET", mapOf("operationId" to "getOrder"))
+        document.schema("Order", mapOf("additionalProperties" to false))
+        if (document.specVersion != "3.1.0") {
+            document.append("tags", value = mapOf("name" to "store"))
+            document.append("tags", value = mapOf("name" to "orders", "parent" to "store"))
+        }
+    }
+}
+```
+
+Read a copy of any value with `document["paths", "/orders/{id}", "get"]`. Each path segment selects an object key or a zero-based index in an existing array. For example, `"200"` under `responses` selects the status code, and `"0"` under `parameters` selects the first parameter. Pass the exact HTTP method name to `operation`, including its case, as in `"GET"`. Use `merge` for any OpenAPI field, including `webhooks`, callbacks, and security schemes. It merges nested maps and replaces lists, scalar values, and nulls. Use `append` to add one item to an array, `replace` to replace a value, or `remove` to delete one.
+
+To supply the entire document from Kotlin, call `replace(value = mapOf(...))`. If you omit the root `openapi` field, Vaxcer fills it with the configured `spec-version`. If you supply a different value, startup fails.
 
 ## Security schemes
 
@@ -102,7 +157,8 @@ bearer-auth = true    # false leaves the scheme out even with the security modul
 
 ## Limitations
 
-- The route-based generator runs once, on the first request, with reflection. In a native image, the module provides reflection metadata for its settings classes and annotations, and [KSP](./ksp) generates metadata for controllers and their parameter and return types. Without KSP, register controller types yourself.
+- For a contract that targets both 3.1 and 3.2, use absolute URIs for external references that depend on the 3.2 `$self` base URI, or set them per version in the customizer. When preparing 3.1 output, Vaxcer can inline a reusable media type from the same document. An external media type reference leaves the media type without a schema.
+- The route-based generator uses reflection. In a native image, the module provides reflection metadata for its settings classes and annotations, and [KSP](./ksp) generates metadata for controllers and their parameter and return types. Without KSP, register controller types yourself.
 - For a controller function with parameters, the document lists a 400 response alongside the normal response. Describe error body schemas with `@ApiResponse`.
 - Swagger UI loads its scripts from the jsDelivr CDN. If the CDN is unreachable, read the JSON document directly at the configured `vaxcer.openapi.path`.
 - With the security module enabled, add access rules for both paths. Decide whether to expose the document in production.

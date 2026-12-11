@@ -185,9 +185,10 @@ When you set `source`, the JSON file supplies the document content. In this mode
 |---|---|---|
 | `vaxcer.openapi.enabled` | `false` | Register the [OpenAPI document](../guide/openapi) path |
 | `vaxcer.openapi.path` | `/openapi.json` | Document path |
-| `vaxcer.openapi.source` | None | Classpath JSON document, such as `classpath:/contracts/orders.json`. Omit to generate the document from routes. |
+| `vaxcer.openapi.source` | None | Classpath JSON document, such as `classpath:/contracts/orders.json`. Vaxcer serves the file as supplied. Omit to generate and customize the document at startup. |
+| `vaxcer.openapi.spec-version` | `3.1.0` | The `openapi` field in a generated document. Accepts `"3.1.0"`, `"3.2.0"`, or `"3.2.1"`. Any other value stops startup when generating from routes. Vaxcer skips this setting when `source` supplies the document. |
 | `vaxcer.openapi.title` | `API` | `info.title` in a generated document and the browser tab title for Swagger UI |
-| `vaxcer.openapi.version` | `1.0.0` | `info.version` |
+| `vaxcer.openapi.version` | `1.0.0` | Application API version in `info.version` |
 | `vaxcer.openapi.description` | None | `info.description` |
 | `vaxcer.openapi.servers` | `[]` | URLs for `servers` |
 | `vaxcer.openapi.ui` | `false` | Register the Swagger UI page |
