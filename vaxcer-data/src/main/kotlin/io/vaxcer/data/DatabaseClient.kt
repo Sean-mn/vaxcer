@@ -10,6 +10,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.fold
@@ -22,6 +23,7 @@ import kotlinx.coroutines.reactive.awaitSingle
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.reflect.KClass
 import kotlin.reflect.KProperty1
 
@@ -82,21 +84,56 @@ public class DatabaseClient(public val database: Database) {
         block: suspend CoroutineScope.() -> T,
     ): T {
         if (currentTransactionConnection() != null) return coroutineScope(block)
+        return withConnection { runTransaction(it, isolation, readOnly, callerOwnsConnection = false, block) }
+    }
 
-        val connection = database.connectionFactory.create().awaitSingle()
-        try {
-            connection.beginTransaction(definition(isolation, readOnly)).awaitFirstOrNull()
+    /**
+     * Runs a transaction on a caller-supplied [connection] from this database. The caller retains the connection.
+     * Supply an idle connection in auto-commit mode and use it sequentially. After commit or rollback,
+     * this method restores auto-commit mode. Nested calls join the transaction on the same connection.
+     * Use [withTransactionConnection] when the caller already began a transaction.
+     */
+    public suspend fun <T> transactional(
+        connection: Connection,
+        isolation: IsolationLevel? = null,
+        readOnly: Boolean = false,
+        block: suspend CoroutineScope.() -> T,
+    ): T {
+        val current = currentTransactionConnection()
+        if (current === connection) return coroutineScope(block)
+        check(current == null) { "A different transaction is already active for this database" }
+        check(connection.isAutoCommit) { "The supplied connection must be in auto-commit mode. Use withTransactionConnection for an active transaction" }
+        return runTransaction(connection, isolation, readOnly, callerOwnsConnection = true, block)
+    }
+
+    private suspend fun <T> runTransaction(
+        connection: Connection,
+        isolation: IsolationLevel?,
+        readOnly: Boolean,
+        callerOwnsConnection: Boolean,
+        block: suspend CoroutineScope.() -> T,
+    ): T {
+        currentCoroutineContext().ensureActive()
+        // Finish an in-flight operation before handing a borrowed session back to its caller.
+        val driverContext = if (callerOwnsConnection) NonCancellable else EmptyCoroutineContext
+        val outcome = runCatching {
+            withContext(driverContext) { connection.beginTransaction(definition(isolation, readOnly)).awaitFirstOrNull() }
             val result = withTransactionConnection(connection, block)
-            connection.commitTransaction().awaitFirstOrNull()
-            return result
-        } catch (e: Throwable) {
-            withContext(NonCancellable) {
-                runCatching { connection.rollbackTransaction().awaitFirstOrNull() }.onFailure { e.addSuppressed(it) }
-            }
-            throw e
-        } finally {
-            withContext(NonCancellable) { runCatching { connection.close().awaitFirstOrNull() } }
+            currentCoroutineContext().ensureActive()
+            withContext(driverContext) { connection.commitTransaction().awaitFirstOrNull() }
+            result
         }
+        val failure = outcome.exceptionOrNull()
+        withContext(NonCancellable) {
+            try {
+                if (failure != null) connection.rollbackTransaction().awaitFirstOrNull()
+                if (callerOwnsConnection && !connection.isAutoCommit) connection.setAutoCommit(true).awaitFirstOrNull()
+            } catch (cleanup: Throwable) {
+                if (failure == null) throw cleanup
+                failure.addSuppressed(cleanup)
+            }
+        }
+        return outcome.getOrThrow()
     }
 
     /**

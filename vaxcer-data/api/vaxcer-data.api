@@ -30,7 +30,9 @@ public final class io/vaxcer/data/DatabaseClient {
 	public final fun getDatabase ()Lio/vaxcer/data/Database;
 	public final fun getDialect ()Lio/vaxcer/data/Dialect;
 	public final fun sql (Ljava/lang/String;)Lio/vaxcer/data/Query;
+	public final fun transactional (Lio/r2dbc/spi/Connection;Lio/r2dbc/spi/IsolationLevel;ZLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun transactional (Lio/r2dbc/spi/IsolationLevel;ZLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun transactional$default (Lio/vaxcer/data/DatabaseClient;Lio/r2dbc/spi/Connection;Lio/r2dbc/spi/IsolationLevel;ZLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun transactional$default (Lio/vaxcer/data/DatabaseClient;Lio/r2dbc/spi/IsolationLevel;ZLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun withConnection (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun withTransactionConnection (Lio/r2dbc/spi/Connection;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

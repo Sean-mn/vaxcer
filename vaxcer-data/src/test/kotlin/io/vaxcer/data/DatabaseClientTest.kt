@@ -8,6 +8,7 @@ import io.mockk.verifySequence
 import io.r2dbc.spi.Connection
 import io.r2dbc.spi.ConnectionFactory
 import io.r2dbc.spi.TransactionDefinition
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -117,6 +118,97 @@ class DatabaseClientTest {
                 connection.close()
             }
         }
+
+        @Nested
+        @DisplayName("When the caller keeps the connection")
+        inner class BorrowedConnection {
+            @Test
+            fun `it runs successive transactions on the same session and restores auto-commit`() = runBlocking {
+                every { connection.isAutoCommit } returnsMany listOf(true, false, true, false)
+                every { connection.setAutoCommit(true) } returns completed
+
+                repeat(2) {
+                    val result = client.transactional(connection) {
+                        client.transactional(connection) {
+                            client.withConnection { session ->
+                                assertSame(connection, session)
+                                "saved"
+                            }
+                        }
+                    }
+                    assertEquals("saved", result)
+                    assertNull(client.currentTransactionConnection())
+                }
+
+                verify { factory wasNot Called }
+                verifySequence {
+                    repeat(2) {
+                        connection.isAutoCommit
+                        connection.beginTransaction(any<TransactionDefinition>())
+                        connection.commitTransaction()
+                        connection.isAutoCommit
+                        connection.setAutoCommit(true)
+                    }
+                }
+            }
+
+            @Test
+            fun `it rolls back on cancellation and keeps the connection open`() = runBlocking {
+                every { connection.isAutoCommit } returns true
+                val job = launch {
+                    client.transactional(connection) {
+                        cancel()
+                        awaitCancellation()
+                    }
+                }
+                job.join()
+
+                assertTrue(job.isCancelled)
+                verifySequence {
+                    connection.isAutoCommit
+                    connection.beginTransaction(any<TransactionDefinition>())
+                    connection.rollbackTransaction()
+                    connection.isAutoCommit
+                }
+            }
+
+            @Test
+            fun `it completes an in-flight commit before returning the connection on cancellation`() = runBlocking {
+                every { connection.isAutoCommit } returns true
+                val committing = CompletableDeferred<Unit>()
+                val finish = CompletableDeferred<Unit>()
+                var committed = false
+                every { connection.commitTransaction() } returns flow<Void> {
+                    committing.complete(Unit)
+                    finish.await()
+                    committed = true
+                }.asPublisher()
+
+                val job = launch { client.transactional(connection) {} }
+                committing.await()
+                job.cancel()
+                finish.complete(Unit)
+                job.join()
+
+                assertTrue(committed)
+                verifySequence {
+                    connection.isAutoCommit
+                    connection.beginTransaction(any<TransactionDefinition>())
+                    connection.commitTransaction()
+                    connection.isAutoCommit
+                }
+            }
+
+            @Test
+            fun `it leaves an unbound connection in manual commit mode to its owner`() = runBlocking {
+                every { connection.isAutoCommit } returns false
+
+                assertFailsWith<IllegalStateException> {
+                    client.transactional(connection) { fail("Unexpected transaction on a busy connection") }
+                }
+                verifySequence { connection.isAutoCommit }
+            }
+        }
     }
 
     @Nested
@@ -125,7 +217,9 @@ class DatabaseClientTest {
         @Test
         fun `it reuses the connection and leaves commit and close to the caller`() = runBlocking {
             client.withTransactionConnection(connection) {
-                client.transactional { assertSame(connection, client.currentTransactionConnection()) }
+                client.transactional(connection) {
+                    client.transactional { assertSame(connection, client.currentTransactionConnection()) }
+                }
             }
 
             assertNull(client.currentTransactionConnection())
@@ -139,8 +233,12 @@ class DatabaseClientTest {
                 assertFailsWith<IllegalStateException> {
                     client.withTransactionConnection(other) { fail("Unexpected transaction replacement") }
                 }
+                assertFailsWith<IllegalStateException> {
+                    client.transactional(other) { fail("Unexpected transaction on a second connection") }
+                }
                 assertSame(connection, client.currentTransactionConnection())
             }
+            verify { other wasNot Called }
         }
     }
 }
