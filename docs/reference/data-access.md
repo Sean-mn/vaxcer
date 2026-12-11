@@ -45,11 +45,13 @@ class BookRepository(db: DatabaseClient) {
 - `update`는 ID로 행을 찾아 키를 제외한 매핑 열을 모두 수정합니다. `null`도 저장합니다. `update`와 `deleteById`의 반환값은 드라이버가 보고한 변경 행 수입니다.
 - `updateById`는 지정한 열 하나만 수정합니다. `books.updateById(id, Book::subtitle, null)`처럼 값을 지울 수 있습니다.
 
+복합 기본 키는 `table`에 `primaryKey = listOf(Model::firstKey, Model::secondKey)`로 지정하세요. 이 매핑은 조회를 지원하고 페이지 정렬값이 같으면 모든 키 열로 순서를 정합니다. PostgreSQL의 `upsertReturning`은 전달한 값을 삽입하거나 지정한 열을 갱신하고 같은 문장에서 매핑한 행을 반환합니다. [복합 키 upsert](../guide/data/postgresql/vaxcer#upsert)
+
 ### 조회와 정렬 {#filtering}
 
 - `find`에서 여러 `where` 조건은 `AND`로 묶습니다. `null` 조건은 `IS NULL`로 변환합니다.
 - `orderBy`는 호출 순서대로 적용합니다. 내림차순은 `SortOrder.DESC`로 지정하세요. `limit`을 쓸 때 정렬 조건에 기본 키가 없으면 마지막에 기본 키를 추가합니다. 다른 정렬값이 같은 행도 순서가 정해집니다.
-- `findAll`과 `find`는 `Flow`를 반환합니다. 트랜잭션 안에서 읽으려면 블록 안에서 수집하세요. 복합 키 작업에는 직접 SQL이나 외부 ORM을 쓸 수 있습니다.
+- `findAll`과 `find`는 `Flow`를 반환합니다. 트랜잭션 안에서 읽으려면 블록 안에서 수집하세요.
 
 테이블과 제약 조건은 앱이 사용하는 마이그레이션으로 만드세요. 네이티브 이미지를 빌드할 때 리플렉션으로만 접근하는 모델은 주 생성자와 프로퍼티의 리플렉션 메타데이터도 등록해야 합니다. [네이티브 이미지](../guide/native-image)
 

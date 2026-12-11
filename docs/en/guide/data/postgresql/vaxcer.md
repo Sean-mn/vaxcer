@@ -45,3 +45,27 @@ suspend fun updatePayload(db: DatabaseClient, id: Long, payload: SqlJson?): Long
 ```
 
 Index `0` corresponds to `$1`. Bind each number once, even if it occurs several times. An indexed `SqlJson` binds as text, so the SQL uses an explicit `::jsonb` cast. [Indexed binding](/en/reference/data-access#indexed-bindings)
+
+## Upsert with a composite primary key {#upsert}
+
+Suppose `account_channel_notification` has a primary key on `(account_id, channel_id)`, a `jsonb` settings column and a `timestamptz` timestamp populated by a default or a BEFORE trigger. Supply only the columns you want to insert.
+
+```kotlin
+data class Notification(
+    val accountId: Long,
+    val channelId: Long,
+    val settings: SqlJson,
+    val changedAt: java.time.Instant,
+)
+
+suspend fun save(db: DatabaseClient, account: Long, channel: Long, settings: SqlJson): Notification {
+    val table = db.table("account_channel_notification", primaryKey = listOf(Notification::accountId, Notification::channelId))
+    return table.upsertReturning(update = listOf(Notification::settings)) {
+        set(Notification::accountId, account)
+        set(Notification::channelId, channel)
+        set(Notification::settings, settings)
+    }
+}
+```
+
+A second call for the same key updates `settings`. PostgreSQL returns all mapped columns, including `changedAt`, through `RETURNING`. Typed JSON properties use the table's existing codecs. To target another unique constraint, pass its properties as `conflict = listOf(...)`. Supply insert values for the conflict and update columns.

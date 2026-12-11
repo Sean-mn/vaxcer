@@ -45,11 +45,13 @@ Each primary constructor property maps to one column. For example, `displayName`
 - `update` locates a row by ID and writes all mapped columns except the key, including `null` values. `update` and `deleteById` return the number of changed rows reported by the driver.
 - `updateById` changes one column. To clear a value, pass null as in `books.updateById(id, Book::subtitle, null)`.
 
+For a composite primary key, pass `primaryKey = listOf(Model::firstKey, Model::secondKey)` to `table`. This mapping supports reads and uses all key columns to break pagination ties. On PostgreSQL, `upsertReturning` inserts the supplied values or updates the selected columns and returns the mapped row from the same statement. [Composite key upsert](../guide/data/postgresql/vaxcer#upsert)
+
 ### Filter and sort rows {#filtering}
 
 - In `find`, multiple `where` conditions are combined with `AND`. A `null` condition becomes `IS NULL`.
 - `orderBy` clauses apply in call order. Use `SortOrder.DESC` for descending order. With `limit`, vaxcer appends the primary key to the sort order if it is missing. This breaks ties between rows with equal sort values.
-- `findAll` and `find` return a `Flow`. Collect it inside the transaction block if the read must use that transaction. For composite keys, use SQL or an external ORM.
+- `findAll` and `find` return a `Flow`. Collect it inside the transaction block if the read must use that transaction.
 
 Create tables and constraints through your application's migrations. For native images, register reflection metadata for the primary constructor and properties of models accessed only through reflection. [Native images](../guide/native-image)
 

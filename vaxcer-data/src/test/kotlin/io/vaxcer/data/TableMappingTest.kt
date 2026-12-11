@@ -11,6 +11,49 @@ class TableMappingTest {
         val label get() = title.uppercase()
     }
 
+    private data class Subscription(val accountId: Long, val channelId: Long, val settings: SqlJson, val changedAt: Long)
+
+    @Test
+    fun `when upserting a composite key then writes omit generated columns and return the full mapped projection`() {
+        val keys = listOf(Subscription::accountId, Subscription::channelId)
+        val mapping = TableMapping(
+            Dialect.POSTGRESQL, "subscription", Subscription::class, keys, mapOf(Subscription::settings to "options"),
+        )
+        val insert = InsertValues(mapping).apply {
+            set(Subscription::accountId, 4L)
+            set(Subscription::channelId, 9L)
+            set(Subscription::settings, SqlJson("{}"))
+        }
+        val sql = insert.upsertSql(listOf(Subscription::settings), keys)
+        assertEquals(
+            """INSERT INTO "subscription" AS target ("account_id", "channel_id", "options") VALUES (:p0, :p1, :p2) """ +
+                """ON CONFLICT ("account_id", "channel_id") DO UPDATE SET "options" = EXCLUDED."options" """ +
+                """RETURNING "account_id" AS "accountId", "channel_id" AS "channelId", "options" AS "settings", "changed_at" AS "changedAt"""",
+            sql,
+        )
+        val page = TableSelect(mapping).apply { limit(2) }
+        assertEquals("""${mapping.selectAll} ORDER BY "account_id" ASC, "channel_id" ASC LIMIT :limit OFFSET :offset""", page.sql())
+    }
+
+    @Test
+    fun `when upsert columns are missing duplicated or change a key then the write is rejected`() {
+        val keys = listOf(Book::bookId)
+        for (dialect in Dialect.entries) {
+            val mapping = TableMapping(dialect, "books", Book::class, keys, emptyMap())
+            val insert = InsertValues(mapping).apply {
+                set(Book::bookId, 1L)
+                set(Book::title, "sample")
+            }
+            if (dialect != Dialect.POSTGRESQL) {
+                assertFailsWith<IllegalArgumentException> { insert.upsertSql(listOf(Book::title), keys) }
+            }
+            assertFailsWith<IllegalArgumentException> { insert.set(Book::title, "duplicate") }
+            assertFailsWith<IllegalArgumentException> { insert.upsertSql(listOf(Book::ISBNCode), keys) }
+            assertFailsWith<IllegalArgumentException> { insert.upsertSql(listOf(Book::bookId), keys) }
+            assertFailsWith<IllegalArgumentException> { insert.upsertSql(listOf(Book::title), listOf(Book::ISBNCode)) }
+        }
+    }
+
     @Test
     fun `when a table uses a mapped key then CRUD statements quote its identifiers for the dialect`() {
         for (dialect in Dialect.entries) {
