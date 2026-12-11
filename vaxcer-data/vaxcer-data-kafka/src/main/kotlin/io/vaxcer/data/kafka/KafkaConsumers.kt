@@ -13,10 +13,12 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.future.await
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import org.apache.kafka.clients.admin.Admin
 import org.apache.kafka.clients.consumer.CloseOptions
 import org.apache.kafka.clients.consumer.Consumer
 import org.apache.kafka.clients.consumer.KafkaConsumer
@@ -44,6 +46,7 @@ internal class KafkaConsumers(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val jobs = mutableListOf<Job>()
     private val clients = ConcurrentHashMap.newKeySet<Consumer<ByteArray, ByteArray>>()
+    private val admin = lazy { Admin.create(properties.adminSettings()) }
     @Volatile private var stopping = false
 
     init {
@@ -66,7 +69,10 @@ internal class KafkaConsumers(
                         next = null
                         AutoCloseable { close(client) }.use {
                             val lag = if (lagObservers.isEmpty()) null else KafkaLag(client, sub, lagObservers)
-                            KafkaPollLoop(client, sub, observers, lag, properties.retryBackoff).run { stopping }
+                            KafkaPollLoop(client, sub, observers, lag, properties.retryBackoff, topicId = {
+                                admin.value.describeTopics(listOf(sub.topic)).topicNameValues().getValue(sub.topic)
+                                    .toCompletionStage().await().topicId()
+                            }).run { stopping }
                         }
                     } catch (e: Exception) {
                         currentCoroutineContext().ensureActive()
@@ -116,6 +122,7 @@ internal class KafkaConsumers(
         }
         scope.cancel()
         clients.forEach(::close)
+        if (admin.isInitialized()) admin.value.close(properties.shutdownTimeout.toJavaDuration())
     }
 
     private companion object {
