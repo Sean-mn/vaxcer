@@ -61,8 +61,8 @@ suspend fun ingest(@RequestBody @Valid events: Flow<Event>): Int {
 ```
 
 - When reading NDJSON as a `Flow<T>`, omit the `Content-Type` header or set it to `application/x-ndjson`, `application/jsonl`, or `application/json-lines`. Other values produce a 415 response.
-- If a line contains invalid JSON, the server returns 400 and includes the line number in the message. If `@Valid` validation fails, the field path starts with the line number, as in `[3].name`.
-- The maximum line size is 10 MB.
+- The server numbers nonblank lines starting at 1. If the third record contains invalid JSON, the default error response is HTTP 400 with `Request body line 3` in the message. If the JSON is valid but [field validation](./validation) fails, the field path includes the same number, for example `[3].name`.
+- The server returns 413 if the buffer for an unfinished line exceeds 10 MiB.
 - You can collect the body only once.
 - To read a small body in one call, use `stream.readAll(maxBytes)`. The server returns 413 if the body exceeds the specified limit.
 
@@ -70,12 +70,12 @@ In a lambda route, enable streaming before reading the body, as in `post(path, s
 
 ### Backpressure
 
-The server pauses socket reads when buffered request data exceeds 1 MB. It resumes when the handler has consumed enough data to bring the buffer below 256 KB.
+The server pauses socket reads when buffered request data exceeds 1 MiB. It resumes when the handler has consumed enough data to bring the buffer below 256 KiB.
 
 ### Respond before reading the entire body
 
-If at most 2 MB remains, the server drains the body and keeps the connection open. If `Content-Length` indicates that more than 2 MB remains, the server sends the response and closes the connection.
+If at most 2 MiB remains, the server drains the body and keeps the connection open. If `Content-Length` indicates that more than 2 MiB remains, the server sends the response and closes the connection.
 
-With chunked transfer, the server closes the connection if it receives more than 2 MB of additional data or the transfer does not finish within five seconds.
+With chunked transfer, the server closes the connection if it receives more than 2 MiB of additional data or the transfer does not finish within five seconds.
 
 If the client disconnects during an upload, the body reader throws an `IOException`. The server also supports `Expect: 100-continue`.
