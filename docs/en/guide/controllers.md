@@ -51,7 +51,7 @@ class OrderController(private val orders: OrderService) {
 | `@RequestParam q: String` | Query parameter `q`. Declare `List<T>` to receive all values with that name. |
 | `@RequestHeader(header = HttpHeader.AUTHORIZATION) token: String` | The `Authorization` header |
 | `@RequestHeader("X-Tenant") tenant: String` | Header with the specified name |
-| `@RequestBody body: T` | JSON body decoded by Jackson. Add `@Valid` to validate it. |
+| `@RequestBody body: T` | JSON body decoded by Jackson. Add `@Valid` for [request body validation](./validation). |
 | `@CookieValue session: String` | The `session` cookie. Use `@CookieValue("sid")` to bind a different name. |
 | `@FormField name: String` | A form field. See [Forms and file uploads](#forms-and-file-uploads). |
 | `@FormField file: FilePart` | An uploaded file. Declare `List<FilePart>` to receive all files with that name. |
@@ -117,6 +117,8 @@ suspend fun create(@RequestBody request: CreateOrder): ResponseEntity<Order> {
 Create a `ResponseEntity` with `ok(body)`, `created(location, body)`, `noContent()`, or `status(status, body)`. Call `header(name, value)` to add a header.
 
 ## JSON
+
+To read JSON without a data class, declare `@RequestBody body: ObjectNode` for an object or `@RequestBody body: ArrayNode` for an array. Both types are in `tools.jackson.databind.node`. Use `tools.jackson.databind.JsonNode` if the body can also be a scalar, such as a string or a number. Return the node directly to send it as JSON.
 
 The default JSON mapper is Jackson 3's `JsonMapper` with the Kotlin module. It handles data class constructor defaults and nullable types. To customize it, register your own `JsonMapper` Vaxel.
 

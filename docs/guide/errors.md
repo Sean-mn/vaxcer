@@ -1,8 +1,8 @@
 ---
-description: HTTP 오류 응답, 예외 핸들러 선택 순서, 요청 본문 검증
+description: HTTP 오류 응답, 예외 핸들러 선택 순서
 ---
 
-# 예외 처리와 검증
+# 예외 처리 {#예외-처리와-검증}
 
 ## 기본 오류 응답 {#기본-에러-응답}
 
@@ -54,22 +54,4 @@ class ApiErrors {
 
 ## 검증
 
-요청 본문을 검증하려면 `org.hibernate.validator:hibernate-validator`를 추가하고 `@RequestBody` 파라미터에 `@Valid`를 붙이세요. 검증기를 설정하지 않고 `@Valid`를 사용하면 앱이 시작할 때 오류가 발생합니다.
-
-```kotlin
-data class CreateUser(
-    @field:NotBlank val name: String,
-    @field:Email val email: String,
-    @field:Min(0) val age: Int,
-)
-
-@PostMapping("/users")
-suspend fun create(@RequestBody @Valid request: CreateUser): User = users.create(request)
-```
-
-Kotlin 프로퍼티를 검증하려면 제약 어노테이션에 `@field:`를 붙이세요. 검증에 실패하면 응답 본문에 필드별 오류가 표시됩니다.
-
-```json
-{"status":400,"error":"Bad Request","message":"Request validation failed","path":"/users",
- "errors":[{"field":"email","message":"must be a well-formed email address"}]}
-```
+요청 필드의 제약 조건을 선언하고 필드별 오류를 확인하려면 [요청 본문 검증](./validation)을 참조하세요.

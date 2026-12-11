@@ -20,7 +20,8 @@ function sidebar(locale: 'ko' | 'en'): DefaultTheme.SidebarItem[] {
       text: label('웹', 'Web'),
       items: [
         page('/guide/controllers', '컨트롤러', 'Controllers'),
-        page('/guide/errors', '예외 처리와 검증', 'Exception handling and validation'),
+        page('/guide/validation', '요청 본문 검증', 'Request body validation'),
+        page('/guide/errors', '예외 처리', 'Exception handling'),
         page('/guide/filters', '필터, 인터셉터, CORS', 'Filters, interceptors, and CORS'),
         page('/guide/streaming', '스트리밍', 'Streaming'),
         page('/guide/websocket', 'WebSocket', 'WebSocket'),

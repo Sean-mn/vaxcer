@@ -51,7 +51,7 @@ class OrderController(private val orders: OrderService) {
 | `@RequestParam q: String` | 쿼리 파라미터 `q`. `List<T>`로 선언하면 같은 이름의 값을 모두 받습니다 |
 | `@RequestHeader(header = HttpHeader.AUTHORIZATION) token: String` | `Authorization` 헤더 |
 | `@RequestHeader("X-Tenant") tenant: String` | 직접 지정한 이름의 헤더 |
-| `@RequestBody body: T` | JSON 본문 (Jackson). `@Valid`를 붙이면 검증 |
+| `@RequestBody body: T` | JSON 본문 (Jackson). [요청 본문 검증](./validation)에는 `@Valid` 사용 |
 | `@CookieValue session: String` | 쿠키 `session`. 이름을 바꾸려면 `@CookieValue("sid")` |
 | `@FormField name: String` | 폼 필드. [폼과 파일 업로드](#폼과-파일-업로드) 참고 |
 | `@FormField file: FilePart` | 업로드한 파일. `List<FilePart>`로 선언하면 같은 이름의 파일을 모두 받습니다 |
@@ -117,6 +117,8 @@ suspend fun create(@RequestBody request: CreateOrder): ResponseEntity<Order> {
 `ResponseEntity`는 `ok(body)`, `created(location, body)`, `noContent()`, `status(status, body)`로 만듭니다. 헤더는 `header(name, value)`로 추가합니다.
 
 ## JSON
+
+데이터 클래스를 선언하지 않고 JSON을 읽으려면 객체는 `@RequestBody body: ObjectNode`로, 배열은 `@RequestBody body: ArrayNode`로 받으세요. 두 타입은 `tools.jackson.databind.node` 패키지에 있습니다. 문자열이나 숫자 같은 값도 받으려면 `tools.jackson.databind.JsonNode`를 사용하세요. 노드를 그대로 반환하면 JSON 응답이 됩니다.
 
 기본 JSON 매퍼는 Jackson 3의 `JsonMapper`입니다. Kotlin 모듈이 포함되어 있어 데이터 클래스의 생성자 기본값과 `null`을 허용하는 타입을 처리합니다. 매퍼 설정을 바꾸려면 `JsonMapper` Vaxel을 직접 등록하세요.
 

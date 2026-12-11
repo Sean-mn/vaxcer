@@ -1,8 +1,8 @@
 ---
-description: HTTP error responses, exception handler resolution, and request body validation
+description: HTTP error responses and exception handler resolution
 ---
 
-# Exception handling and validation
+# Exception handling {#exception-handling-and-validation}
 
 ## Default error response
 
@@ -54,22 +54,4 @@ class ApiErrors {
 
 ## Validation
 
-Add `org.hibernate.validator:hibernate-validator` and annotate the `@RequestBody` parameter with `@Valid` to validate the body. Startup fails if you use `@Valid` without a configured validator.
-
-```kotlin
-data class CreateUser(
-    @field:NotBlank val name: String,
-    @field:Email val email: String,
-    @field:Min(0) val age: Int,
-)
-
-@PostMapping("/users")
-suspend fun create(@RequestBody @Valid request: CreateUser): User = users.create(request)
-```
-
-For constraints on Kotlin properties, use the `@field:` annotation target. The response lists errors by field when validation fails.
-
-```json
-{"status":400,"error":"Bad Request","message":"Request validation failed","path":"/users",
- "errors":[{"field":"email","message":"must be a well-formed email address"}]}
-```
+See [Request body validation](./validation) to declare constraints on request fields and read field errors.

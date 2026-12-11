@@ -1,0 +1,77 @@
+---
+description: Hibernate Validator로 Kotlin 요청 객체를 검증하고 HTTP 400 응답에서 필드별 오류 확인하기
+---
+
+# 요청 본문 검증
+
+`@RequestBody` 파라미터에 Jakarta Validation의 `@Valid`를 붙이면 vaxcer가 JSON을 Kotlin 객체로 읽은 뒤 필드를 검증합니다. 제약 조건을 위반하면 컨트롤러를 호출하기 전에 HTTP 400으로 응답합니다.
+
+## Hibernate Validator 추가
+
+앱의 `build.gradle.kts`에 다음 의존성을 추가하세요. Hibernate Validator가 Jakarta Validation API를 함께 가져옵니다. `runVaxcer`는 클래스패스에서 Hibernate Validator를 찾으면 본문 검증기를 등록합니다. [Hibernate Validator 9.2](https://hibernate.org/validator/releases/9.2/)
+
+```kotlin
+dependencies {
+    implementation("org.hibernate.validator:hibernate-validator:9.2.0.Final")
+}
+```
+
+## Kotlin 요청 객체 검증
+
+컨트롤러를 앱 클래스와 같은 패키지 또는 하위 패키지에 두세요. Kotlin 데이터 클래스에서는 `@field:`로 필드에 제약 조건을 붙이세요. 중첩 객체의 필드까지 검사하려면 그 객체를 담은 프로퍼티에 `@field:Valid`를 붙이세요.
+
+```kotlin
+package com.example
+
+import io.vaxcer.web.annotation.PostMapping
+import io.vaxcer.web.annotation.RequestBody
+import io.vaxcer.web.annotation.RestController
+import jakarta.validation.Valid
+import jakarta.validation.constraints.Email
+import jakarta.validation.constraints.Min
+import jakarta.validation.constraints.NotBlank
+
+data class CreateUser(
+    @field:NotBlank val name: String,
+    @field:Email(message = "Enter a valid email address") val email: String,
+    @field:Min(0) val age: Int,
+)
+
+@RestController
+class UserPreviewController {
+    @PostMapping("/users/preview")
+    fun preview(@RequestBody @Valid request: CreateUser): CreateUser = request
+}
+```
+
+앱을 시작한 뒤 잘못된 이메일 주소로 요청을 보내세요.
+
+```sh
+curl -i http://localhost:8080/users/preview \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Ada","email":"invalid","age":30}'
+```
+
+기본 오류 핸들러는 HTTP 400과 함께 각 오류의 필드 경로와 메시지를 반환합니다.
+
+```json
+{
+  "status": 400,
+  "error": "Bad Request",
+  "message": "Request validation failed",
+  "path": "/users/preview",
+  "errors": [{"field": "email", "message": "Enter a valid email address"}]
+}
+```
+
+JSON 문법이 잘못되면 객체를 읽는 단계에서 HTTP 400을 반환합니다. 이 경우 검증 단계에 도달하지 않아 응답에 `errors` 배열이 없습니다.
+
+## 검증기 선택
+
+- 앱에 등록한 `jakarta.validation.Validator` Vaxel이 있으면 Hibernate Validator 연동에서 그 인스턴스를 사용합니다.
+- 검증 규칙을 직접 구현하려면 `io.vaxcer.web.validation.BodyValidator`를 Vaxel로 등록하세요. `validate(value)`에서 통과하면 빈 목록을, 실패하면 `FieldError(field, message)` 목록을 반환하세요. 이때도 `@Valid`를 쓰려면 앱에 Jakarta Validation API가 필요합니다.
+- JSON 요청 파라미터에 `@Valid`를 붙였는데 본문 검증기가 없으면 라우트 등록 중 오류가 발생해 앱이 시작되지 않습니다.
+
+## NDJSON 스트림 검증
+
+`@RequestBody @Valid events: Flow<Event>`를 쓰면 핸들러가 먼저 실행됩니다. 각 레코드는 핸들러에 전달되기 직전에 검증합니다. 세 번째 레코드가 검증에 실패했을 때는 핸들러가 앞의 두 레코드를 이미 처리했을 수 있습니다. 오류 경로 `[3].name`은 빈 줄을 제외한 세 번째 줄의 `name` 필드를 가리킵니다. [스트리밍 요청 본문](./streaming) · [오류 응답 변경](./errors)
