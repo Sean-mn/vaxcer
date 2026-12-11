@@ -44,6 +44,14 @@ public class DatabaseClient(public val database: Database) {
 
     public fun sql(sql: String): Query = Query(this, sql)
 
+    /** Maps a table with one or more primary key columns. */
+    public inline fun <reified T : Any> table(
+        name: String,
+        primaryKey: List<KProperty1<T, *>>,
+        columns: Map<out KProperty1<T, *>, String> = emptyMap(),
+        configure: JsonColumns<T>.() -> Unit = {},
+    ): MappedTable<T> = MappedTable(this, T::class, name, primaryKey, columns, JsonColumns<T>().apply(configure))
+
     /** Maps a data class to a table for single-key CRUD. Column overrides use references to constructor properties. */
     public inline fun <reified T : Any, reified ID : Any> table(
         name: String,

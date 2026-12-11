@@ -8,7 +8,7 @@ public enum class SortOrder { ASC, DESC }
 /** Builds a SELECT with mapped conditions, ordering, and pagination. */
 public class TableSelect<T : Any> internal constructor(mapping: TableMapping<T>, database: Database? = null) :
     TableWhere<T>(mapping, database) {
-    private val page = SelectPage(mapping.idColumn)
+    private val page = SelectPage(*mapping.keys.map { it.sql }.toTypedArray())
 
     /** Adds a sort column. Earlier columns have higher precedence. */
     public fun orderBy(property: KProperty1<T, *>, order: SortOrder = SortOrder.ASC) {
