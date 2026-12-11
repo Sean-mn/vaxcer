@@ -12,7 +12,7 @@ vaxcer is a non-blocking Kotlin web framework built on Netty. Use annotations to
 
 == Install
 
-vaxcer 1.3.0 requires Java 25 or later. Use JDK 25 to build the framework from source. https://central.sonatype.com/artifact/io.github.vaxcer/vaxcer[Maven Central]
+vaxcer 1.3.0 requires Java 25 or later. https://central.sonatype.com/artifact/io.github.vaxcer/vaxcer[Maven Central]
 
 [source,kotlin]
 ----
@@ -65,20 +65,9 @@ $ curl -s http://localhost:8080/hello/Ada
 
 The link:samples/hello[sample application] also shows constructor injection and a lambda route. Apps started with `runVaxcer` serve `/health` by default. Read the guides and configuration reference in https://vaxcer.github.io/vaxcer/en/[English] or https://vaxcer.github.io/vaxcer/[한국어].
 
-== Build from source
+== Contributing
 
-Use JDK 25. `./gradlew build` runs the tests and checks the public ABI of each library module against its `api/*.api` dump.
-
-After an intended public API change, update the dumps and commit them with the change:
-
-[source,console]
-----
-$ ./gradlew updateKotlinAbi
-----
-
-== Code of conduct
-
-See the link:CODE_OF_CONDUCT.md[Contributor Code of Conduct] for community standards and how to report a concern.
+See the link:CONTRIBUTING.md[contributor guide] to build vaxcer from source, run the tests, and submit a change.
 
 == Security and license
 
