@@ -8,7 +8,7 @@ Add Jakarta Validation's `@Valid` to an `@RequestBody` parameter to validate its
 
 ## Add Hibernate Validator
 
-Add the dependency to your application's `build.gradle.kts`. Hibernate Validator includes the Jakarta Validation API as a dependency. When `runVaxcer` finds Hibernate Validator on the classpath, it registers a body validator. [Hibernate Validator 9.2](https://hibernate.org/validator/releases/9.2/)
+Add the dependency to your application's `build.gradle.kts`. Hibernate Validator includes the Jakarta Validation API as a dependency. When `runVaxcer` finds Hibernate Validator on the classpath, it registers a shared `jakarta.validation.Validator` for services and HTTP handlers. On shutdown, the Vaxcer container closes the default factory it created. [Hibernate Validator 9.2](https://hibernate.org/validator/releases/9.2/)
 
 ```kotlin
 dependencies {
@@ -68,7 +68,7 @@ Malformed JSON produces HTTP 400 during decoding. That response omits the `error
 
 ## Choose a validator
 
-- If the application registers a `jakarta.validation.Validator` Vaxel, the Hibernate Validator adapter uses that instance.
+- Inject `jakarta.validation.Validator` into a service constructor to use the same rules as the default HTTP adapter. An application-supplied `Validator` takes precedence. During Hibernate Validator setup, vaxcer also accepts an application-provided `ValidatorFactory` and obtains the validator from it.
 - To implement your own rules, register an `io.vaxcer.web.validation.BodyValidator` Vaxel. Return an empty list from `validate(value)` on success or a list of `FieldError(field, message)` values on failure. The application still needs the Jakarta Validation API for the `@Valid` annotation.
 - If a JSON request parameter has `@Valid` and no body validator is available, the application fails to start when it registers the route.
 

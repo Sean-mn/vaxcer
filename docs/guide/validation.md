@@ -8,7 +8,7 @@ description: Hibernate Validator로 Kotlin 요청 객체를 검증하고 HTTP 40
 
 ## Hibernate Validator 추가
 
-앱의 `build.gradle.kts`에 다음 의존성을 추가하세요. Hibernate Validator가 Jakarta Validation API를 함께 가져옵니다. `runVaxcer`는 클래스패스에서 Hibernate Validator를 찾으면 본문 검증기를 등록합니다. [Hibernate Validator 9.2](https://hibernate.org/validator/releases/9.2/)
+앱의 `build.gradle.kts`에 다음 의존성을 추가하세요. Hibernate Validator가 Jakarta Validation API를 함께 가져옵니다. `runVaxcer`는 클래스패스에서 Hibernate Validator를 찾으면 서비스와 HTTP 핸들러가 함께 사용하는 `jakarta.validation.Validator`를 등록합니다. Vaxcer 컨테이너는 종료할 때 직접 생성한 기본 팩터리를 닫습니다. [Hibernate Validator 9.2](https://hibernate.org/validator/releases/9.2/)
 
 ```kotlin
 dependencies {
@@ -68,7 +68,7 @@ JSON 문법이 잘못되면 객체를 읽는 단계에서 HTTP 400을 반환합�
 
 ## 검증기 선택
 
-- 앱에 등록한 `jakarta.validation.Validator` Vaxel이 있으면 Hibernate Validator 연동에서 그 인스턴스를 사용합니다.
+- 서비스 생성자에 `jakarta.validation.Validator`를 주입하면 기본 HTTP 어댑터와 같은 규칙을 사용합니다. 앱이 `Validator`를 등록하면 해당 인스턴스가 우선합니다. Hibernate Validator를 사용할 때 앱이 `ValidatorFactory`만 등록하면 그 팩터리에서 검증기를 가져옵니다.
 - 검증 규칙을 직접 구현하려면 `io.vaxcer.web.validation.BodyValidator`를 Vaxel로 등록하세요. `validate(value)`에서 통과하면 빈 목록을, 실패하면 `FieldError(field, message)` 목록을 반환하세요. 이때도 `@Valid`를 쓰려면 앱에 Jakarta Validation API가 필요합니다.
 - JSON 요청 파라미터에 `@Valid`를 붙였는데 본문 검증기가 없으면 라우트 등록 중 오류가 발생해 앱이 시작되지 않습니다.
 
