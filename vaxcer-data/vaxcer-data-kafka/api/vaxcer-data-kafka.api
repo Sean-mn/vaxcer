@@ -1,15 +1,17 @@
-public final class io/vaxcer/data/kafka/InvalidKafkaCheckpointException : java/lang/IllegalStateException {
+public class io/vaxcer/data/kafka/InvalidKafkaCheckpointException : java/lang/IllegalStateException {
 	public fun <init> (Ljava/lang/String;)V
 }
 
 public abstract interface class io/vaxcer/data/kafka/KafkaCheckpointSubscription : io/vaxcer/data/kafka/KafkaSubscription {
 	public fun getCommitOffsetsToKafka ()Z
 	public abstract fun nextOffset (Lorg/apache/kafka/common/TopicPartition;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun nextOffsets (Ljava/util/Collection;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class io/vaxcer/data/kafka/KafkaCheckpointSubscription$DefaultImpls {
 	public static fun getCommitOffsetsToKafka (Lio/vaxcer/data/kafka/KafkaCheckpointSubscription;)Z
 	public static fun getRebalanceListener (Lio/vaxcer/data/kafka/KafkaCheckpointSubscription;)Lorg/apache/kafka/clients/consumer/ConsumerRebalanceListener;
+	public static fun nextOffsets (Lio/vaxcer/data/kafka/KafkaCheckpointSubscription;Ljava/util/Collection;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class io/vaxcer/data/kafka/KafkaModule : io/vaxcer/core/VaxcerModule {

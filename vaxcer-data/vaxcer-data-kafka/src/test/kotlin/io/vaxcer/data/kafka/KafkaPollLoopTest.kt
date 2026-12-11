@@ -9,6 +9,7 @@ import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.clients.consumer.MockConsumer
 import org.apache.kafka.clients.consumer.OffsetAndMetadata
 import org.apache.kafka.common.TopicPartition
+import org.apache.kafka.common.Uuid
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -215,6 +216,36 @@ class KafkaPollLoopTest {
         assertSame(failure, fatalConsumerError(IllegalStateException("Rebalance callback failed", failure)))
         assertNull(fatalConsumerError(IllegalStateException("Checkpoint store unavailable")))
         assertEquals(previous, consumer.committed(setOf(partition)))
+    }
+
+    @Test
+    fun `when the broker topic ID changes between assignments then an overlapping offset is not restored or mirrored`() {
+        val stored = Uuid.randomUuid()
+        var current = stored
+        val listener = subscription {}
+        val sub = object : KafkaCheckpointSubscription, KafkaSubscription by listener {
+            override val commitOffsetsToKafka = true
+            override suspend fun nextOffset(partition: TopicPartition): Long = error("Topic ID required")
+            override suspend fun nextOffsets(partitions: Collection<TopicPartition>, topicId: suspend () -> Uuid): Map<TopicPartition, Long?> {
+                if (topicId() != stored) throw InvalidKafkaCheckpointException("Topic ID mismatch")
+                return partitions.associateWith { 10L }
+            }
+        }
+        val partitions = listOf(partition)
+        consumer.assign(partitions)
+        consumer.updateBeginningOffsets(mapOf(partition to 0L))
+        consumer.updateEndOffsets(mapOf(partition to 20L))
+        val loop = KafkaPollLoop(consumer, sub, emptyList(), topicId = { current })
+        loop.onPartitionsAssigned(partitions)
+        assertEquals(10L, consumer.position(partition))
+
+        current = Uuid.randomUuid()
+        consumer.seek(partition, 0L)
+        val previous = mapOf(partition to OffsetAndMetadata(0L))
+        consumer.commitSync(previous)
+        assertFailsWith<InvalidKafkaCheckpointException> { loop.onPartitionsAssigned(partitions) }
+        assertEquals(0L, consumer.position(partition))
+        assertEquals(previous, consumer.committed(partitions.toSet()))
     }
 
     @Test
