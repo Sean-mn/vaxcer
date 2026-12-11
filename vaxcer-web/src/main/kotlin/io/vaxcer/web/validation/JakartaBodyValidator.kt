@@ -2,6 +2,7 @@ package io.vaxcer.web.validation
 
 import jakarta.validation.MessageInterpolator
 import jakarta.validation.Validation
+import jakarta.validation.ValidationException
 import jakarta.validation.Validator
 import jakarta.validation.ValidatorFactory
 import java.util.concurrent.atomic.AtomicReference
@@ -33,11 +34,14 @@ public class JakartaBodyValidator private constructor(
         public fun createDefaultValidator(): Validator = newManagedValidator()
 
         private fun newManagedValidator(): ManagedValidator {
-            val configuration = Validation.byDefaultProvider().configure()
-            if (!isPresent("jakarta.el.ExpressionFactory")) {
-                parameterInterpolator()?.let { configuration.messageInterpolator(it) }
+            val factory = try {
+                Validation.buildDefaultValidatorFactory()
+            } catch (failure: ValidationException) {
+                // Hibernate reports HV000183 when its default interpolator cannot load an EL provider.
+                if (failure.message?.startsWith("HV000183:") != true) throw failure
+                val fallback = parameterInterpolator() ?: throw failure
+                Validation.byDefaultProvider().configure().messageInterpolator(fallback).buildValidatorFactory()
             }
-            val factory = configuration.buildValidatorFactory()
             return try {
                 ManagedValidator(factory.validator, factory)
             } catch (failure: Throwable) {
@@ -54,9 +58,6 @@ public class JakartaBodyValidator private constructor(
             Class.forName("org.hibernate.validator.messageinterpolation.ParameterMessageInterpolator")
                 .getDeclaredConstructor().newInstance() as MessageInterpolator
         }.getOrNull()
-
-        private fun isPresent(className: String): Boolean =
-            runCatching { Class.forName(className, false, JakartaBodyValidator::class.java.classLoader) }.isSuccess
     }
 
     internal class ManagedValidator(validator: Validator, factory: ValidatorFactory) : Validator by validator, AutoCloseable {
