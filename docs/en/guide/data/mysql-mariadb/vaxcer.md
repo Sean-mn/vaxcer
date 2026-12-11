@@ -68,4 +68,6 @@ suspend fun clearPayload(db: DatabaseClient, id: Long) {
 }
 ```
 
-`forUpdate()` emits `FOR UPDATE`. To allow another transaction to take a shared lock on the same row, use `forShare()`. It emits `LOCK IN SHARE MODE` on MySQL and MariaDB.
+The example locks the row with `FOR UPDATE` and clears `payload` to SQL `NULL`. If no row has that ID, `single()` throws `NoSuchElementException`.
+
+Use `forShare()` when readers need to prevent changes to a row while allowing other transactions to take a shared lock. On MySQL and MariaDB it emits `LOCK IN SHARE MODE`.

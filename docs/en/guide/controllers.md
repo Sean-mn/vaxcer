@@ -51,7 +51,8 @@ class OrderController(private val orders: OrderService) {
 | `@RequestParam q: String` | Query parameter `q`. Declare `List<T>` to receive all values with that name. |
 | `@RequestHeader(header = HttpHeader.AUTHORIZATION) token: String` | The `Authorization` header |
 | `@RequestHeader("X-Tenant") tenant: String` | Header with the specified name |
-| `@RequestBody body: T` | JSON body decoded by Jackson. Add `@Valid` for [request body validation](./validation). |
+| `@RequestBody body: CreateOrder` | Jackson decodes JSON into the DTO. Add `@Valid` to validate its fields. |
+| `@RequestBody body: String` or `ByteArray` | The body as text or bytes, respectively. |
 | `@CookieValue session: String` | The `session` cookie. Use `@CookieValue("sid")` to bind a different name. |
 | `@FormField name: String` | A form field. See [Forms and file uploads](#forms-and-file-uploads). |
 | `@FormField file: FilePart` | An uploaded file. Declare `List<FilePart>` to receive all files with that name. |
@@ -61,11 +62,9 @@ class OrderController(private val orders: OrderService) {
 | `ctx: RequestContext` | [Request context](./execution-model#request-context) |
 | Unannotated scalar parameter | Query parameter with the same name |
 
-When a request omits a value, vaxcer applies these rules in order.
+When a request omits a single value, the handler receives its Kotlin default, or `null` for a nullable parameter with no default. A missing required value produces HTTP 400. If you put `@NotNull` on a validated parameter, validation runs before Kotlin supplies the default. [HTTP parameter validation](./validation#validate-path-and-query-parameters)
 
-- Use the declared parameter default, if present.
-- If there is no default and the type is nullable, pass `null`.
-- For any other required parameter, return 400.
+For a query, header, or form parameter of type `List<T>` or `Set<T>` with no default, omitting all values gives the handler an empty collection. A nullable collection with no default receives `null`.
 
 Startup fails if the default rules cannot bind an unannotated complex type. To [read a large request body incrementally](./streaming#request-body), use `Flow` or `RequestBodyStream`.
 

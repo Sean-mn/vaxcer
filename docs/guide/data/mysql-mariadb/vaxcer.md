@@ -68,4 +68,6 @@ suspend fun clearPayload(db: DatabaseClient, id: Long) {
 }
 ```
 
-`forUpdate()`는 `FOR UPDATE`를 사용합니다. 다른 트랜잭션이 같은 행에 공유 잠금을 얻을 수 있어야 한다면 `forShare()`를 사용하세요. MySQL과 MariaDB에서 이 호출은 `LOCK IN SHARE MODE`를 추가합니다.
+이 예제는 `FOR UPDATE`로 행을 잠그고 `payload`를 SQL `NULL`로 바꿉니다. 해당 ID의 행이 없으면 `single()`에서 `NoSuchElementException`이 발생합니다.
+
+행을 읽는 동안 다른 트랜잭션의 변경을 막고 여러 트랜잭션이 공유 잠금을 얻을 수 있게 하려면 `forShare()`를 사용하세요. MySQL과 MariaDB에서는 `LOCK IN SHARE MODE`로 실행합니다.
