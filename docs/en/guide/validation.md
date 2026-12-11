@@ -8,7 +8,7 @@ Add Jakarta Validation's `@Valid` to an `@RequestBody` parameter to validate its
 
 ## Add Hibernate Validator
 
-Add the dependency to your application's `build.gradle.kts`. Hibernate Validator includes the Jakarta Validation API as a dependency. When `runVaxcer` finds Hibernate Validator on the classpath, it registers a shared `jakarta.validation.Validator` for services and HTTP handlers. The application closes the default factory on shutdown. [Hibernate Validator 9.2](https://hibernate.org/validator/releases/9.2/)
+Add the dependency to your application's `build.gradle.kts`. Hibernate Validator includes the Jakarta Validation API as a dependency. When `runVaxcer` finds Hibernate Validator on the classpath, it registers a shared `jakarta.validation.Validator` for services and HTTP handlers. On shutdown, the Vaxcer container closes the default factory it created. [Hibernate Validator 9.2](https://hibernate.org/validator/releases/9.2/)
 
 ```kotlin
 dependencies {
