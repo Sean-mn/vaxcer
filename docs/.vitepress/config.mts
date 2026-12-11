@@ -1,5 +1,6 @@
 import { defineConfig, type DefaultTheme } from 'vitepress'
 import llmstxt from 'vitepress-plugin-llms'
+import { resolveExportedMarkdownLinks } from './markdown-links.mts'
 
 function sidebar(locale: 'ko' | 'en'): DefaultTheme.SidebarItem[] {
   const label = (ko: string, en: string) => locale === 'ko' ? ko : en
@@ -83,7 +84,8 @@ function sidebar(locale: 'ko' | 'en'): DefaultTheme.SidebarItem[] {
   ]
 }
 
-const llmsLink = { text: 'llms.txt', link: 'https://vaxcer.github.io/vaxcer/llms.txt' }
+const docsOrigin = 'https://vaxcer.github.io'
+const llmsLink = { text: 'llms.txt', link: docsOrigin + '/vaxcer/llms.txt' }
 const editPattern = 'https://github.com/vaxcer/vaxcer/edit/main/docs/:path'
 const koreanSidebar = sidebar('ko')
 const englishSidebar = sidebar('en')
@@ -103,9 +105,10 @@ export default defineConfig({
   head: [['link', { rel: 'icon', type: 'image/svg+xml', href: '/vaxcer/brand/vaxcer-icon.svg' }]],
   cleanUrls: true,
   lastUpdated: true,
+  buildEnd: config => resolveExportedMarkdownLinks(config, docsOrigin),
   vite: {
     plugins: [llmstxt({
-      domain: 'https://vaxcer.github.io',
+      domain: docsOrigin,
       sidebar: [
         { text: '한국어', items: pageLinks(koreanSidebar) },
         { text: 'English', items: [{ text: 'Documentation', link: '/en' }, ...pageLinks(englishSidebar)] },
