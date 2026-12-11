@@ -8,11 +8,21 @@ internal class NamedSql(val sql: String, private val dialect: Dialect) {
     private val names = parameters.mapTo(LinkedHashSet()) { it.name }
 
     sealed interface Binding {
+        val isJson: Boolean
+
         class Value(value: Any, val expandCollections: Boolean = true) : Binding {
-            val value: Any = if (value is Enum<*>) value.name else value
+            override val isJson: Boolean = value is SqlJson
+            val value: Any = when (value) {
+                is Enum<*> -> value.name
+                is SqlJson -> value.text
+                else -> value
+            }
         }
 
-        data class Null(val type: Class<*>) : Binding
+        class Null(type: Class<*>) : Binding {
+            override val isJson: Boolean = type == SqlJson::class.java
+            val type: Class<*> = if (isJson || type.isEnum) String::class.java else type
+        }
     }
 
     class Rendered(val sql: String, val arguments: List<Binding>)
@@ -43,16 +53,9 @@ internal class NamedSql(val sql: String, private val dialect: Dialect) {
 
     private fun appendArgument(binding: Binding, arguments: MutableList<Binding>): String {
         val marker = dialect.placeholder(arguments.size)
-        when {
-            binding is Binding.Value && binding.value is SqlJson -> arguments += Binding.Value(binding.value.text)
-            binding is Binding.Null && binding.type == SqlJson::class.java -> arguments += Binding.Null(String::class.java)
-            else -> {
-                arguments += binding
-                return marker
-            }
-        }
+        arguments += binding
         // PostgreSQL receives JSON text as VARCHAR and needs a cast to parse it as a document.
-        return if (dialect == Dialect.POSTGRESQL) "CAST($marker AS json)" else marker
+        return if (binding.isJson && dialect == Dialect.POSTGRESQL) "CAST($marker AS json)" else marker
     }
 
     private fun expand(binding: Binding): List<Binding> {

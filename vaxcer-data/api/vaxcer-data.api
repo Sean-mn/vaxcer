@@ -142,7 +142,9 @@ public final class io/vaxcer/data/PoolProperties {
 }
 
 public final class io/vaxcer/data/Query {
+	public final fun bind (ILjava/lang/Object;)Lio/vaxcer/data/Query;
 	public final fun bind (Ljava/lang/String;Ljava/lang/Object;)Lio/vaxcer/data/Query;
+	public final fun bindNull (ILkotlin/reflect/KClass;)Lio/vaxcer/data/Query;
 	public final fun bindNull (Ljava/lang/String;Lkotlin/reflect/KClass;)Lio/vaxcer/data/Query;
 	public final fun execute (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun executeReturningKey (Ljava/lang/String;Lkotlin/reflect/KClass;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

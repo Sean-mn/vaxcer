@@ -1,0 +1,58 @@
+package io.vaxcer.data
+
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verifySequence
+import io.r2dbc.spi.Connection
+import io.r2dbc.spi.Result
+import io.r2dbc.spi.Statement
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.reactive.asPublisher
+import kotlinx.coroutines.runBlocking
+import org.junit.jupiter.api.Test
+import kotlin.test.assertFailsWith
+
+class QueryTest {
+    private val client = DatabaseClient(mockk<Database>())
+
+    @Test
+    fun `when native markers are bound by index then the driver receives unchanged SQL and individual values`() = runBlocking {
+        val sql = "select items[lower_bound:upper_bound], \$1, \$1, \$2, \$3::jsonb, \$4::jsonb, \$5, \$6 from t"
+        val tags = arrayOf("one", "two")
+        val statement = mockk<Statement> {
+            every { bind(any<Int>(), any()) } returns this
+            every { bindNull(any<Int>(), any()) } returns this
+            every { execute() } returns emptyFlow<Result>().asPublisher()
+        }
+        val connection = mockk<Connection> { every { createStatement(sql) } returns statement }
+
+        client.withTransactionConnection(connection) {
+            client.sql(sql)
+                .bindNullable<Dialect>(5, null)
+                .bindNullable<Int>(4, null)
+                .bindNull(3, SqlJson::class)
+                .bind(2, SqlJson("null"))
+                .bind(1, tags)
+                .bindNullable(0, Dialect.POSTGRESQL)
+                .execute()
+        }
+
+        verifySequence {
+            connection.createStatement(sql)
+            statement.bindNull(5, String::class.java)
+            statement.bindNull(4, Int::class.javaObjectType)
+            statement.bindNull(3, String::class.java)
+            statement.bind(2, "null")
+            statement.bind(1, tags)
+            statement.bind(0, "POSTGRESQL")
+            statement.execute()
+        }
+    }
+
+    @Test
+    fun `when a query uses both binding styles or a negative index then binding fails`() {
+        assertFailsWith<IllegalArgumentException> { client.sql("select :x").bind("x", 1).bindNull(0, Int::class) }
+        assertFailsWith<IllegalArgumentException> { client.sql("select ?").bindNullable<Int>(0, null).bind("x", 1) }
+        assertFailsWith<IllegalArgumentException> { client.sql("select ?").bind(-1, 1) }
+    }
+}

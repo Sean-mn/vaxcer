@@ -42,7 +42,7 @@ import kotlin.reflect.KProperty1
 public class DatabaseClient(public val database: Database) {
     public val dialect: Dialect get() = database.dialect
 
-    public fun sql(sql: String): Query = Query(this, NamedSql(sql, dialect))
+    public fun sql(sql: String): Query = Query(this, sql)
 
     /** Maps a data class to a table for single-key CRUD. Column overrides use references to constructor properties. */
     public inline fun <reified T : Any, reified ID : Any> table(
@@ -169,29 +169,49 @@ public class DatabaseClient(public val database: Database) {
 /** SQL and parameter bindings for a single execution. */
 public class Query internal constructor(
     private val client: DatabaseClient,
-    private val named: NamedSql,
+    private val sql: String,
 ) {
-    private val bindings = LinkedHashMap<String, NamedSql.Binding>()
+    private val named by lazy { NamedSql(sql, client.dialect) }
+    private val namedBindings = LinkedHashMap<String, NamedSql.Binding>()
+    private val indexedBindings = LinkedHashMap<Int, NamedSql.Binding>()
 
     /** Binds a value. Collections expand into placeholders for `IN (:ids)`. Enums bind by name. */
-    public fun bind(name: String, value: Any): Query = apply {
-        bindings[name] = NamedSql.Binding.Value(value)
-    }
+    public fun bind(name: String, value: Any): Query = bindNamed(name, NamedSql.Binding.Value(value))
+
+    /**
+     * Binds one driver-native marker at a zero-based [index]. The driver receives the original SQL and each array
+     * as a single argument. Enums bind by name and [SqlJson] binds as text. Specify any JSON cast in the SQL.
+     */
+    public fun bind(index: Int, value: Any): Query = bindIndexed(index, NamedSql.Binding.Value(value))
 
     /** Binds one column value, including a driver-supported SQL array. */
-    internal fun bindColumn(name: String, value: Any?, type: KClass<*>): Query = apply {
-        if (value == null) bindNull(name, type)
-        else bindings[name] = NamedSql.Binding.Value(value, expandCollections = false)
-    }
+    internal fun bindColumn(name: String, value: Any?, type: KClass<*>): Query =
+        if (value == null) bindNull(name, type) else bindNamed(name, NamedSql.Binding.Value(value, expandCollections = false))
 
     /** Binds SQL NULL with the [type] the driver needs. */
-    public fun bindNull(name: String, type: KClass<*>): Query = apply {
-        bindings[name] = NamedSql.Binding.Null(if (type.java.isEnum) String::class.java else type.javaObjectType)
-    }
+    public fun bindNull(name: String, type: KClass<*>): Query = bindNamed(name, NamedSql.Binding.Null(type.javaObjectType))
+
+    /** Binds a typed SQL NULL at a zero-based [index]. Enum and [SqlJson] types bind as strings. */
+    public fun bindNull(index: Int, type: KClass<*>): Query = bindIndexed(index, NamedSql.Binding.Null(type.javaObjectType))
 
     /** Binds a value that can be null. */
     public inline fun <reified T : Any> bindNullable(name: String, value: T?): Query =
         if (value == null) bindNull(name, T::class) else bind(name, value)
+
+    /** Binds a nullable value at a zero-based [index]. */
+    public inline fun <reified T : Any> bindNullable(index: Int, value: T?): Query =
+        if (value == null) bindNull(index, T::class) else bind(index, value)
+
+    private fun bindNamed(name: String, binding: NamedSql.Binding): Query = apply {
+        require(indexedBindings.isEmpty()) { MIXED_BINDINGS }
+        namedBindings[name] = binding
+    }
+
+    private fun bindIndexed(index: Int, binding: NamedSql.Binding): Query = apply {
+        require(index >= 0) { "SQL parameter index must be nonnegative: $index" }
+        require(namedBindings.isEmpty()) { MIXED_BINDINGS }
+        indexedBindings[index] = binding
+    }
 
     public fun <T : Any> map(mapper: RowMapper<T>): MappedQuery<T> = MappedQuery(this, mapper)
 
@@ -230,20 +250,28 @@ public class Query internal constructor(
     }
 
     private fun statement(connection: Connection): Statement {
-        val rendered = named.render(bindings)
-        val statement = connection.createStatement(rendered.sql)
-        rendered.arguments.forEachIndexed { index, binding ->
-            when (binding) {
-                is NamedSql.Binding.Value -> statement.bind(index, binding.value)
-                is NamedSql.Binding.Null -> statement.bindNull(index, binding.type)
+        if (indexedBindings.isNotEmpty()) {
+            return connection.createStatement(sql).apply {
+                indexedBindings.forEach { (index, binding) -> bindArgument(index, binding) }
             }
         }
-        return statement
+        val rendered = named.render(namedBindings)
+        return connection.createStatement(rendered.sql).apply {
+            rendered.arguments.forEachIndexed { index, binding -> bindArgument(index, binding) }
+        }
     }
 
-    override fun toString(): String = named.sql
+    private fun Statement.bindArgument(index: Int, binding: NamedSql.Binding) {
+        when (binding) {
+            is NamedSql.Binding.Value -> bind(index, binding.value)
+            is NamedSql.Binding.Null -> bindNull(index, binding.type)
+        }
+    }
+
+    override fun toString(): String = sql
 
     private companion object {
+        const val MIXED_BINDINGS = "Use either named or indexed SQL parameter bindings in a query"
         val NO_KEY = Any()
     }
 }
