@@ -27,6 +27,8 @@ internal class BoundParameterValidation(
 }
 
 internal class JakartaParameterValidation(private val validator: Validator) {
+    val bodyValidator: BodyValidator = JakartaBodyValidator(validator)
+
     fun bind(
         controller: Any,
         method: Method,

@@ -94,7 +94,7 @@ class OrderController {
 
 With `@RequestHeader("X-Revision") @Positive revision: Int`, a header value of `0` produces an error for `X-Revision`. With `@RequestBody @Size(min = 2) text: String`, a one-character body produces an error for `text`. The binder checks constraints declared on the method parameters, including inherited declarations. Handle cross-parameter constraints in the application.
 
-Use `@Valid` to check the fields of a body DTO. A controller that implements an interface also honors `@Valid` on the interface’s body parameter. When the same body parameter has both `@Valid` and a direct constraint, Jakarta checks the parameter and the DTO fields in one pass. If you register a separate `BodyValidator`, it also runs before the Jakarta check.
+Use `@Valid` to check the fields of a body DTO. You can declare `@Valid` on the interface’s body parameter. The same validation applies when a custom `ArgumentResolver` supplies the body. When the same body parameter has both `@Valid` and a direct constraint, Jakarta checks the parameter and the DTO fields in one pass. If you register a separate `BodyValidator`, it also runs before the Jakarta check.
 
 ## Choose a validator
 

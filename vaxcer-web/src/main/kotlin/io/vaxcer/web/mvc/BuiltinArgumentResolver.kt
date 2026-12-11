@@ -23,9 +23,6 @@ import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import io.vaxcer.web.json.JsonCodec
-import io.vaxcer.web.validation.BodyValidator
-import io.vaxcer.web.validation.FieldError
-import io.vaxcer.web.validation.ValidationException
 import kotlin.reflect.KClass
 import kotlin.reflect.jvm.javaType
 
@@ -41,14 +38,9 @@ import kotlin.reflect.jvm.javaType
  */
 internal class BuiltinArgumentResolver(
     private val codec: JsonCodec,
-    private val validator: BodyValidator?,
 ) {
 
-    fun binderFor(
-        parameter: MethodParameter,
-        cascadeBody: Boolean = parameter.parameter.annotations.any { it.annotationClass.qualifiedName == VALID_ANNOTATION },
-        executableValidatesBody: Boolean = false,
-    ): ArgumentBinder? {
+    fun binderFor(parameter: MethodParameter): ArgumentBinder? {
         val type = parameter.classifier ?: return null
 
         parameter.annotation<PathVariable>()?.let { annotation ->
@@ -73,7 +65,7 @@ internal class BuiltinArgumentResolver(
         parameter.annotation<FormField>()?.let { annotation ->
             return formField(parameter, type, annotation.name.ifBlank { parameter.name })
         }
-        if (parameter.annotation<RequestBody>() != null) return body(parameter, type, cascadeBody, executableValidatesBody)
+        if (parameter.annotation<RequestBody>() != null) return body(parameter, type)
 
         when (type) {
             HttpRequest::class -> return ArgumentBinder { it }
@@ -162,31 +154,22 @@ internal class BuiltinArgumentResolver(
         }
     }
 
-    private fun body(parameter: MethodParameter, type: KClass<*>, cascadeBody: Boolean, executableValidatesBody: Boolean): ArgumentBinder {
+    private fun body(parameter: MethodParameter, type: KClass<*>): ArgumentBinder {
         when (type) {
             RequestBodyStream::class -> return ArgumentBinder { streamOf(it) }
-            Flow::class -> return flowBody(parameter, cascadeBody)
+            Flow::class -> return flowBody(parameter)
             String::class -> return ArgumentBinder { if (it.body.isEmpty()) missing(parameter, "request body") else it.bodyAsText() }
             ByteArray::class -> return ArgumentBinder { if (it.body.isEmpty()) missing(parameter, "request body") else it.body }
         }
         val javaType = parameter.type.javaType
-        val validate = cascadeBody && !executableValidatesBody
-        if (validate && validator == null) {
-            throw IllegalStateException("$parameter: add the hibernate-validator dependency to use @Valid")
-        }
         return ArgumentBinder { request ->
             if (request.body.isEmpty()) return@ArgumentBinder missing(parameter, "request body")
             val contentType = request.headers[HttpHeaders.CONTENT_TYPE]
             if (contentType != null && !JsonCodec.isJson(contentType)) {
                 throw ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Unsupported Content-Type: $contentType")
             }
-            val value = codec.read(request.body, javaType)
-                ?: return@ArgumentBinder if (parameter.isNullable) null else throw BindingException("Request body is required")
-            if (validate) {
-                val errors = validator!!.validate(value)
-                if (errors.isNotEmpty()) throw ValidationException(errors)
-            }
-            value
+            codec.read(request.body, javaType)
+                ?: if (parameter.isNullable) null else throw BindingException("Request body is required")
         }
     }
 
@@ -203,7 +186,7 @@ internal class BuiltinArgumentResolver(
      * `Flow<String>` delivers UTF-8 lines.
      * `Flow<T>` decodes one JSON value per line (NDJSON, `application/x-ndjson`). `@Valid` validates each element.
      */
-    private fun flowBody(parameter: MethodParameter, validate: Boolean): ArgumentBinder {
+    private fun flowBody(parameter: MethodParameter): ArgumentBinder {
         val element = parameter.type.arguments.singleOrNull()?.type
             ?: throw IllegalStateException("$parameter: cannot determine the Flow element type")
         val elementClass = element.classifier as? KClass<*>
@@ -211,9 +194,6 @@ internal class BuiltinArgumentResolver(
         if (elementClass == String::class) return ArgumentBinder { request -> lines(streamOf(request)).map { it.toString(Charsets.UTF_8) } }
 
         val javaType = element.javaType
-        if (validate && validator == null) {
-            throw IllegalStateException("$parameter: add the hibernate-validator dependency to use @Valid")
-        }
         return ArgumentBinder { request ->
             val contentType = request.headers[HttpHeaders.CONTENT_TYPE]
             if (contentType != null && contentType.substringBefore(';').trim().lowercase() !in NDJSON_TYPES) {
@@ -222,16 +202,11 @@ internal class BuiltinArgumentResolver(
             var line = 0
             lines(streamOf(request)).map { bytes ->
                 line++
-                val value = try {
+                try {
                     codec.read(bytes, javaType)
                 } catch (e: BindingException) {
                     throw BindingException("Request body line $line: ${e.message}", e)
                 } ?: throw BindingException("Null JSON value on request body line $line")
-                if (validate) {
-                    val errors = validator!!.validate(value)
-                    if (errors.isNotEmpty()) throw ValidationException(errors.map { FieldError("[$line].${it.field}", it.message) })
-                }
-                value
             }
         }
     }

@@ -59,7 +59,7 @@ public class ControllerRegistrar(
         if (generated) generatedHandlerCount++
     }
 
-    private val builtinResolver = BuiltinArgumentResolver(codec, validator)
+    private val builtinResolver = BuiltinArgumentResolver(codec)
     internal var parameterValidation: JakartaParameterValidation? = null
     private val adviceHandlers = mutableListOf<ExceptionHandlerMethod>()
 
@@ -111,20 +111,22 @@ public class ControllerRegistrar(
         validatePathVariables(parameters, path, description)
 
         val declarations = httpParameterDeclarations(controller::class, checkNotNull(function.javaMethod))
-        val customBinders = parameters.map { parameter -> customResolvers.firstNotNullOfOrNull { it.binderFor(parameter) } }
         val cascadedBodies = parameters.indices.filterTo(mutableSetOf()) { index ->
             parameters[index].annotation<RequestBody>() != null && declarations.any { method ->
                 method.parameters[index].annotations.any { it.annotationClass.qualifiedName == VALID_ANNOTATION }
             }
         }
-        val binderCascades = cascadedBodies.filterTo(mutableSetOf()) { customBinders[it] == null && validator != null }
-        val validation = bindValidation(controller, declarations, parameters, binderCascades)
+        val validation = bindValidation(controller, declarations, parameters, cascadedBodies)
+        val bodyValidator = validator ?: parameterValidation?.bodyValidator
         val binders = parameters.mapIndexed { index, parameter ->
-            customBinders[index]
-                ?: builtinResolver.binderFor(parameter, index in cascadedBodies, validation?.validatesBody(index, validator) == true)
+            val binder = customResolvers.firstNotNullOfOrNull { it.binderFor(parameter) }
+                ?: builtinResolver.binderFor(parameter)
                 ?: throw IllegalStateException(
                     "Cannot bind $parameter. Annotate it with @RequestBody, @RequestParam, @PathVariable, @RequestHeader, @CookieValue, or @FormField",
                 )
+            if (index in cascadedBodies) {
+                binder.withBodyValidation(parameter, bodyValidator, validation?.validatesBody(index, bodyValidator) == true)
+            } else binder
         }.toTypedArray()
 
         val offload = classBlocking || function.hasAnnotation<Blocking>()

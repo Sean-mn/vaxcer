@@ -20,7 +20,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertSame
 
 class ParameterBindingTest {
-    private val resolver = BuiltinArgumentResolver(mockk(), null)
+    private val resolver = BuiltinArgumentResolver(mockk())
 
     @Suppress("UNUSED_PARAMETER")
     private fun cookies(@CookieValue session: String, @CookieValue("theme") color: String = "light") {}

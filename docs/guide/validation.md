@@ -94,7 +94,7 @@ class OrderController {
 
 헤더에 `@RequestHeader("X-Revision") @Positive revision: Int`를 선언하고 값 `0`을 보내면 오류 필드는 `X-Revision`입니다. 본문에 `@RequestBody @Size(min = 2) text: String`을 선언하고 한 글자를 보내면 필드는 `text`입니다. 이 바인딩은 메서드와 상위 선언의 파라미터에 붙인 제약을 검사합니다. 여러 인자의 관계를 검사하는 메서드 제약은 앱에서 처리하세요.
 
-본문의 DTO 필드만 검증할 때는 `@Valid`를 쓰세요. 컨트롤러가 인터페이스를 구현하면 인터페이스의 본문 파라미터에 선언한 `@Valid`도 적용됩니다. 같은 본문 인자에 `@Valid`와 직접 제약을 함께 붙이면 Jakarta가 인자와 DTO 필드를 한 번에 검사합니다. 별도로 등록한 `BodyValidator`가 있으면 Jakarta 검사 전에 실행합니다.
+본문의 DTO 필드만 검증할 때는 `@Valid`를 쓰세요. 인터페이스의 본문 파라미터에 선언한 `@Valid`도 적용됩니다. 사용자 정의 `ArgumentResolver`가 본문을 제공할 때도 그 값을 검증합니다. 같은 본문 인자에 `@Valid`와 직접 제약을 함께 붙이면 Jakarta가 인자와 DTO 필드를 한 번에 검사합니다. 별도로 등록한 `BodyValidator`가 있으면 Jakarta 검사 전에 실행합니다.
 
 ## 검증기 선택
 

@@ -32,6 +32,7 @@ import jakarta.validation.constraints.Positive
 import org.hibernate.validator.HibernateValidator
 import org.hibernate.validator.messageinterpolation.ParameterMessageInterpolator
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
@@ -270,12 +271,16 @@ class ControllerParameterValidationTest {
 
     interface InheritedBodyContract {
         fun post(@Positive id: Int, @Valid data: CountedBody?): Int
+        fun bodyOnly(@Valid data: CountedBody?): Int
         suspend fun records(@Valid items: Flow<CountedBody>): Int
     }
 
     class InheritedBodyController : InheritedBodyContract {
         @PostMapping("/inherited-body/{id}")
         override fun post(@PathVariable id: Int, @RequestBody data: CountedBody?): Int = data?.validations ?: 0
+
+        @PostMapping("/inherited-body")
+        override fun bodyOnly(@RequestBody data: CountedBody?): Int = data?.validations ?: 0
 
         @PostMapping("/records")
         override suspend fun records(@RequestBody items: Flow<CountedBody>): Int = items.toList().size
@@ -293,18 +298,25 @@ class ControllerParameterValidationTest {
 
     @Test
     fun `when a custom resolver binds the body then Jakarta cascades its non-null result`() = runTest {
-        var body: CountedBody? = CountedBody("")
+        var body: CountedBody? = null
         val resolver = ArgumentResolver { parameter ->
             if (parameter.name == "data") ArgumentBinder { body } else null
         }
-        val routes = ControllerRegistrar(Router(), JacksonJsonCodec(defaultJsonMapper()), listOf(resolver), validator = JakartaBodyValidator(validator))
+        val routes = ControllerRegistrar(Router(), JacksonJsonCodec(defaultJsonMapper()), listOf(resolver))
         routes.validateParametersWith(validator)
-        val handler = routes.register(InheritedBodyController()).single { it.pattern.raw == "/inherited-body/{id}" }.handler
+        val handlers = routes.register(InheritedBodyController()).associateBy { it.pattern.raw }
         val request = mixedRequest(1, 1, "null")
-        val error = assertFailsWith<ValidationException> { handler.handle(request) }
-        assertEquals("named: Supply a name", error.errors.single().toString())
-        body = null
-        assertEquals("0", handler.handle(request).body.decodeToString())
+        for (path in listOf("/inherited-body", "/inherited-body/{id}")) {
+            val handler = handlers.getValue(path).handler
+            body = CountedBody("")
+            val error = assertFailsWith<ValidationException> { handler.handle(request) }
+            assertEquals("named: Supply a name", error.errors.single().toString())
+            assertEquals(1, body.validations)
+            body = CountedBody("Ada")
+            assertEquals("1", handler.handle(request).body.decodeToString())
+            body = null
+            assertEquals("0", handler.handle(request).body.decodeToString())
+        }
     }
 
     @Test
@@ -323,6 +335,22 @@ class ControllerParameterValidationTest {
         }
         assertEquals("2", handler.handle(request).body.decodeToString())
         assertEquals(listOf("one", "two"), seen)
+    }
+
+    @Test
+    fun `when a custom resolver supplies a stream then validation reports the failing record`() = runTest {
+        val first = CountedBody("Ada")
+        val second = CountedBody("")
+        val resolver = ArgumentResolver { parameter ->
+            if (parameter.name == "items") ArgumentBinder { flowOf(first, second) } else null
+        }
+        val routes = ControllerRegistrar(Router(), JacksonJsonCodec(defaultJsonMapper()), listOf(resolver))
+        routes.validateParametersWith(validator)
+        val handler = routes.register(InheritedBodyController()).single { it.pattern.raw == "/records" }.handler
+        val error = assertFailsWith<ValidationException> { handler.handle(mixedRequest(1, 1, "null")) }
+        assertEquals("[2].named: Supply a name", error.errors.single().toString())
+        assertEquals(1, first.validations)
+        assertEquals(1, second.validations)
     }
 
     class BodyConstraints {
