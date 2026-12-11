@@ -97,6 +97,10 @@ class OrderListener(private val orders: Orders) : MessageSubscription {
 
 재할당으로 처리 중인 파티션을 반납하면 핸들러를 취소합니다. 앱 종료 시에는 진행 중인 핸들러가 `shutdown-timeout` 동안 완료되기를 기다립니다. 이 시간이 지나면 취소하고 정리를 기다립니다. 오래 실행하는 핸들러는 코루틴 취소에 응답해야 합니다.
 
+### 구독 중단 알림 {#subscription-stopped}
+
+`io.vaxcer.messaging.SubscriptionStoppedObserver`를 Vaxel로 등록하면 실행 중인 Kafka 구독이 재시도를 끝내고 중단될 때 `stopped(group, destination, cause)`를 한 번 호출합니다. 첫 레코드를 받기 전의 실패도 전달합니다. 이 콜백에서 운영자에게 알림을 보내거나 앱의 준비 상태를 갱신할 수 있습니다. 정상 종료와 일시적인 재연결은 콜백을 호출하지 않습니다. 다른 구독은 계속 실행됩니다.
+
 ### 레코드 정보와 구독 지연
 
 `KafkaSubscription`은 토픽, 파티션, 오프셋, 타임스탬프를 담은 Kafka의 `ConsumerRecord`를 전달합니다. 조회 모델과 읽은 위치를 같은 SQL 트랜잭션에 저장하려면 [Kafka로 SQL 조회 모델 갱신하기](./kafka-projection)를 참고하세요.

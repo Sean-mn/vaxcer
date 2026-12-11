@@ -97,6 +97,10 @@ The consumer reconnects after a network failure or a rebalance during a commit. 
 
 When a rebalance revokes a partition with an active handler, the consumer cancels the handler. At shutdown, it waits up to `shutdown-timeout` for the active handler to finish, then requests cancellation and waits for cleanup. Long-running handlers must respond to coroutine cancellation.
 
+### Observe a stopped subscription {#subscription-stopped}
+
+Register an `io.vaxcer.messaging.SubscriptionStoppedObserver` Vaxel to receive `stopped(group, destination, cause)` once when a running Kafka subscription stops retrying. The callback includes failures before the first record. Use it to alert an operator or update your application's readiness. Normal shutdown and temporary reconnects do not trigger this callback. Other subscriptions continue running.
+
 ### Record metadata and subscription lag
 
 `KafkaSubscription` passes a Kafka `ConsumerRecord` containing the topic, partition, offset, and timestamp. To store read model changes and the read position in one SQL transaction, see [Update a SQL read model from Kafka](./kafka-projection).
