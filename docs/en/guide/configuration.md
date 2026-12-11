@@ -57,6 +57,8 @@ password = "${DB_PASSWORD}"
 base-url = "https://${APP_HOST:localhost}:8080"
 ```
 
+To pass a password or token from code, call `literalProperties("vaxcer.data.datasource.password" to password)` inside `runVaxcer`. A value such as `a${key}b` keeps its literal text, even when another setting references it. To override an earlier call to `properties` or `literalProperties`, spell the key the same way in both calls.
+
 ## @ConfigurationProperties
 
 vaxcer passes settings under the specified prefix to a data class's primary constructor and registers the instance as a Vaxel.

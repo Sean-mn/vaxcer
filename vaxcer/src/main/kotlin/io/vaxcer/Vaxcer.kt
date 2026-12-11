@@ -136,11 +136,23 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
     internal val vaxelRegistrations = mutableListOf<VaxelContainer.() -> Unit>()
     internal val filters = mutableListOf<WebFilter>()
     private val overrides = LinkedHashMap<String, String>()
+    private val literalOverrideKeys = mutableSetOf<String>()
     private val activeProfiles = mutableListOf<String>()
 
-    /** Overrides all other property sources. Use in tests to replace configuration values. */
+    /** Overrides all other property sources. Values can contain configuration placeholders. */
     public fun properties(vararg entries: Pair<String, Any>) {
-        entries.forEach { (key, value) -> overrides[key] = value.toString() }
+        for ((key, value) in entries) {
+            overrides[key] = value.toString()
+            literalOverrideKeys.remove(key)
+        }
+    }
+
+    /** Overrides properties with values taken verbatim, such as credentials read from a secret store. */
+    public fun literalProperties(vararg entries: Pair<String, Any>) {
+        for ((key, value) in entries) {
+            overrides[key] = value.toString()
+            literalOverrideKeys.add(key)
+        }
     }
 
     /** Adds profiles to those selected by `vaxcer.profiles.active`. */
@@ -225,7 +237,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
     }
 
     internal fun resolveSettings(): Settings {
-        val environment = EnvironmentLoader(overrides = overrides, profiles = activeProfiles).load()
+        val environment = EnvironmentLoader(overrides = overrides, profiles = activeProfiles).load(literalOverrideKeys)
         return Settings(
             environment = environment,
             server = environment.bind<ServerProperties>("vaxcer.server"),

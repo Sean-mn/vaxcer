@@ -86,16 +86,38 @@ class EnvironmentLoaderTest {
         assertContains(error.message.orEmpty(), "line 2")
     }
 
-    private fun load(vararg files: Pair<String, String>): Environment {
+    @Test
+    fun `when an override is literal then direct and embedded reads preserve its value`() {
+        val literal = "prefix-\${other}-\${"
+        val key = "client.options.sasl.config"
+        val env = load(
+            "application.toml" to """alias = 'header=${'$'}{client.options.sasl.config}'""",
+            overrides = mapOf(key to literal, "other" to "expanded"),
+            literalOverrideKeys = setOf(key),
+        )
+
+        assertEquals(literal, env[key])
+        assertEquals(literal, env.property<String>(key))
+        assertEquals(listOf(literal), env.property<List<String>>(key))
+        assertEquals(mapOf("sasl.config" to literal), env.property<Map<String, String>>("client.options"))
+        assertEquals("header=$literal", env["alias"])
+    }
+
+    private fun load(
+        vararg files: Pair<String, String>,
+        overrides: Map<String, String> = emptyMap(),
+        literalOverrideKeys: Set<String> = emptySet(),
+    ): Environment {
         val resources = files.toMap()
         val loader = object : ClassLoader(null) {
             override fun getResourceAsStream(name: String): InputStream? = resources[name]?.trimIndent()?.byteInputStream()
         }
         return EnvironmentLoader(
+            overrides = overrides,
             classLoader = loader,
             workingDirectory = directory,
             systemProperties = emptyMap(),
             environmentVariables = emptyMap(),
-        ).load()
+        ).load(literalOverrideKeys)
     }
 }

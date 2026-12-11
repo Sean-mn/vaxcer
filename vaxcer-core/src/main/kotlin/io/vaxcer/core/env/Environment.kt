@@ -18,7 +18,7 @@ public class Environment internal constructor(
     public val activeProfiles: List<String>,
     private val environmentVariables: Map<String, String>,
 ) {
-    internal class Entry(val key: String, val value: String, val order: Int)
+    internal class Entry(val key: String, val value: String, val order: Int, val isLiteral: Boolean = false)
 
     private val entries = LinkedHashMap<String, Entry>()
 
@@ -31,7 +31,7 @@ public class Environment internal constructor(
                 if (canonical in entries || canonical in replacedLists) continue
                 val roots = PropertyKeys.listRoots(key)
                 if (roots.any { it in replacedLists || it in entries }) continue
-                entries[canonical] = Entry(key, value, entries.size)
+                entries[canonical] = Entry(key, value, entries.size, key in source.literalKeys)
                 definedLists += roots
             }
             replacedLists += definedLists
@@ -41,7 +41,7 @@ public class Environment internal constructor(
     internal val root: PropertyNode by lazy { PropertyNode.build(entries.values) }
 
     /** Returns the value with placeholders resolved, or null if the key is absent. */
-    public operator fun get(key: String): String? = raw(key)?.let { resolvePlaceholders(it.value, key) }
+    public operator fun get(key: String): String? = raw(key)?.let { resolve(it) }
 
     public fun getOrDefault(key: String, default: String): String = get(key) ?: default
 
@@ -88,13 +88,13 @@ public class Environment internal constructor(
 
     internal fun bindPlaceholder(key: String, type: KType): Any? {
         val property = node(key)
-        val envValue = if (property?.entry == null) placeholderText(key) else null
+        val envEntry = if (property?.entry == null) reference(key) else null
         val acceptsText = property == null || when (val target = type.classifier) {
             List::class, Collection::class, Iterable::class, Set::class -> property.indices.isEmpty()
             else -> target is KClass<*> && StringConverters.isSimple(target)
         }
-        val source = if (envValue != null && acceptsText) {
-            PropertyNode(Entry(key, envValue, 0))
+        val source = if (envEntry != null && acceptsText) {
+            PropertyNode(envEntry)
         } else property
         return PropertyBinder(this).bindOrNull(key, source, type)
     }
@@ -103,7 +103,10 @@ public class Environment internal constructor(
 
     private fun raw(key: String): Entry? = entries[PropertyKeys.canonical(key)]
 
-    private fun placeholderText(key: String): String? = raw(key)?.value ?: environmentVariables[key]
+    private fun reference(key: String): Entry? = raw(key) ?: environmentVariables[key]?.let { Entry(key, it, 0) }
+
+    internal fun resolve(entry: Entry, resolving: MutableSet<String> = HashSet()): String =
+        if (entry.isLiteral) entry.value else resolvePlaceholders(entry.value, entry.key, resolving)
 
     private fun placeholderParts(body: String): Pair<String, String?> {
         val colon = body.indexOf(':')
@@ -122,13 +125,13 @@ public class Environment internal constructor(
             }
             out.append(text, i, start)
             val end = matchingBrace(text, start + 2)
-                ?: throw ConfigurationException("Unclosed \${ in '$text'${owner?.let { " ($it)" } ?: ""}")
+                ?: throw ConfigurationException("Unclosed placeholder${owner?.let { " in property '$it'" } ?: ""}")
             val (key, default) = placeholderParts(text.substring(start + 2, end))
 
             if (!resolving.add(key)) throw ConfigurationException("Circular property reference: ${resolving.joinToString(" -> ")} -> $key")
-            val value = placeholderText(key) ?: default
+            val entry = reference(key) ?: default?.let { Entry(key, it, 0) }
                 ?: throw ConfigurationException("Unknown property '$key'${owner?.let { " (referenced by '$it')" } ?: ""}")
-            out.append(resolvePlaceholders(value, key, resolving))
+            out.append(resolve(entry, resolving))
             resolving.remove(key)
             i = end + 1
         }

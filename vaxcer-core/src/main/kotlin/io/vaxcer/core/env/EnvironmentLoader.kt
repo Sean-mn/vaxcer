@@ -28,9 +28,12 @@ public class EnvironmentLoader(
     private val systemProperties: Map<String, String> = System.getProperties().stringPropertyNames().associateWith { System.getProperty(it) },
     private val environmentVariables: Map<String, String> = System.getenv(),
 ) {
-    public fun load(): Environment {
+    public fun load(): Environment = load(emptySet())
+
+    /** Uses the values of these exact [overrides] keys verbatim, including when other properties reference them. */
+    public fun load(literalOverrideKeys: Set<String>): Environment {
         val high = listOf(
-            PropertySource("overrides", overrides),
+            PropertySource("overrides", overrides, literalOverrideKeys),
             PropertySource("system properties", systemProperties),
             PropertySource("environment variables", mapEnvironment()),
         )

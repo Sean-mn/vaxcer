@@ -24,6 +24,7 @@ public final class io/vaxcer/VaxcerBuilder {
 	public final fun getScanPackages ()Ljava/util/List;
 	public final fun getShutdownGracePeriod-FghU774 ()Lkotlin/time/Duration;
 	public final fun getTransport ()Lio/vaxcer/web/server/Transport;
+	public final fun literalProperties ([Lkotlin/Pair;)V
 	public final fun profiles ([Ljava/lang/String;)V
 	public final fun properties ([Lkotlin/Pair;)V
 	public final fun routes (Lkotlin/jvm/functions/Function1;)V

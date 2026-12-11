@@ -10,6 +10,7 @@ import io.vaxcer.core.env.Environment
 import io.vaxcer.core.env.PropertySource
 import org.junit.jupiter.api.Test
 import kotlin.reflect.KClass
+import kotlin.reflect.typeOf
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -62,6 +63,18 @@ class ConfigurationVaxelsTest {
     fun `when a required value has no source then creation reports the missing key`() {
         val e = assertFailsWith<VaxelCreationException> { container(Environment.of(), Greeter::class) }
         assertContains(e.message!!, "app.retries")
+    }
+
+    @Test
+    fun `when an embedded value cannot convert then its text is absent from the exception`() {
+        val env = Environment.of("app.password" to "private-text")
+        for (type in listOf(typeOf<Int>(), typeOf<List<Int>>())) {
+            val error = assertFailsWith<VaxelCreationException> {
+                VaxelSupport.value(env, "prefix-\${app.password}", type, optional = false, description = "port")
+            }
+            assertEquals("port: cannot convert configuration value to $type", error.message)
+            assertNull(error.cause)
+        }
     }
 
     class Region(

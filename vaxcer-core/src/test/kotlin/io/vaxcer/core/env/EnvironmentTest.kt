@@ -73,6 +73,14 @@ class EnvironmentTest {
         assertContains(assertFailsWith<ConfigurationException> { env["broken"] }.message!!, "nope")
     }
 
+    @Test
+    fun `when a placeholder is unclosed then the error reports the property key without its value`() {
+        val env = Environment.of("app.password" to "private-text\${")
+        val error = assertFailsWith<ConfigurationException> { env.property<String>("app.password") }
+
+        assertEquals("Unclosed placeholder in property 'app.password'", error.message)
+    }
+
     // ---------- Binding ----------
 
     @Test
@@ -172,8 +180,8 @@ class EnvironmentTest {
         val e = assertFailsWith<ConfigurationException> {
             Environment.of("app.name" to "x", "app.servers[0].host" to "a", "app.servers[0].port" to "eighty").bind<AppProps>("app")
         }
-        assertContains(e.message!!, "app.servers[0].port")
-        assertContains(e.message!!, "eighty")
+        assertEquals("Cannot convert property 'app.servers[0].port' to Int", e.message)
+        assertNull(e.cause)
     }
 
     @Test

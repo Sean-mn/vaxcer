@@ -42,7 +42,7 @@ internal class PropertyBinder(private val environment: Environment) {
             if (node.isEmpty) return null
             throw ConfigurationException("Property '$path' must be a scalar but has child keys")
         }
-        return environment.resolvePlaceholders(entry.value)
+        return environment.resolve(entry)
     }
 
     private fun bindCollection(path: String, node: PropertyNode, type: KType): List<Any?> {
@@ -52,7 +52,7 @@ internal class PropertyBinder(private val environment: Environment) {
             return node.indices.map { (index, child) -> bind("$path[$index]", child, elementType) }
         }
         // Accept comma-separated scalars so environment variables can supply lists.
-        val text = node.entry?.let { environment.resolvePlaceholders(it.value) }
+        val text = node.entry?.let { environment.resolve(it) }
             ?: throw ConfigurationException("Property '$path' must be a list")
         if (text.isBlank()) return emptyList()
         val elementClass = elementType.classifier as? KClass<*>
@@ -92,7 +92,7 @@ internal class PropertyBinder(private val environment: Environment) {
         }
         for ((name, child) in node.names.values) collect(name, child)
         for ((index, child) in node.indices) collect(index.toString(), child)
-        return entries.values.associate { (name, entry) -> name to environment.resolvePlaceholders(entry.value) }
+        return entries.values.associate { (name, entry) -> name to environment.resolve(entry) }
     }
 
     private fun constructObject(path: String, node: PropertyNode?, type: KClass<*>): Any {
@@ -143,9 +143,9 @@ internal class PropertyBinder(private val environment: Environment) {
     private fun convert(path: String, text: String, type: KClass<*>, converter: (String) -> Any): Any =
         try {
             converter(text)
-        } catch (e: Exception) {
-            val shown = if (text.length > 64) text.take(64) + "..." else text
-            throw ConfigurationException("Cannot convert property '$path' value '$shown' to ${type.simpleName}: ${e.message}", e)
+        } catch (_: Exception) {
+            // Converter exceptions can contain the complete input.
+            throw ConfigurationException("Cannot convert property '$path' to ${type.simpleName}")
         }
 
     private fun toKebab(name: String) = name.replace(Regex("([a-z0-9])([A-Z])"), "$1-$2").lowercase()

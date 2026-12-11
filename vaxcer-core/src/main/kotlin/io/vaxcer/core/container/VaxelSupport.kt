@@ -43,18 +43,17 @@ internal object VaxelSupport {
 
     private fun convert(text: String, type: KType, description: String): Any? {
         val classifier = type.classifier as? KClass<*> ?: throw VaxelCreationException("$description: cannot determine the type")
-        if (classifier == List::class || classifier == Set::class || classifier == Collection::class) {
-            val element = elementClass(type)?.let { StringConverters.converterFor(it) }
-                ?: throw VaxelCreationException("$description: cannot convert a string to the element type")
-            val items = text.split(',').map { it.trim() }.filter { it.isNotEmpty() }.map(element)
-            return if (classifier == Set::class) items.toSet() else items
-        }
-        val converter = StringConverters.converterFor(classifier)
-            ?: throw VaxelCreationException("$description: cannot convert a string to ${classifier.simpleName}")
+        val collection = classifier == List::class || classifier == Set::class || classifier == Collection::class
+        val target = if (collection) elementClass(type) else classifier
+        val converter = target?.let(StringConverters::converterFor)
+            ?: throw VaxelCreationException("$description: cannot convert a string to $type")
         return try {
-            converter(text)
-        } catch (e: Exception) {
-            throw VaxelCreationException("$description: cannot convert '$text' to ${classifier.simpleName}", e)
+            if (collection) {
+                val items = text.split(',').map { it.trim() }.filter { it.isNotEmpty() }.map(converter)
+                if (classifier == Set::class) items.toSet() else items
+            } else converter(text)
+        } catch (_: Exception) {
+            throw VaxelCreationException("$description: cannot convert configuration value to $type")
         }
     }
 

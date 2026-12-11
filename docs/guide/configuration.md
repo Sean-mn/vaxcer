@@ -57,6 +57,8 @@ password = "${DB_PASSWORD}"
 base-url = "https://${APP_HOST:localhost}:8080"
 ```
 
+코드로 비밀번호나 토큰을 전달하려면 `runVaxcer` 안에서 `literalProperties("vaxcer.data.datasource.password" to password)`를 호출하세요. 예를 들어 비밀번호가 `a${key}b`이면 다른 설정에서 이 키를 참조해도 `a${key}b`를 그대로 받습니다. 앞서 `properties`나 `literalProperties`로 지정한 값을 바꾸려면 두 호출에서 키를 똑같이 쓰세요.
+
 ## @ConfigurationProperties
 
 지정한 접두사로 시작하는 설정값을 데이터 클래스의 주 생성자에 전달해 Vaxel을 만듭니다.
