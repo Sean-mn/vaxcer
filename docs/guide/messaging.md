@@ -9,12 +9,12 @@ Kafka로 메시지를 주고받으려면 앱에 `vaxcer-data-kafka`를 추가하
 메시징 인터페이스만 쓰는 라이브러리는 `vaxcer-core`에 의존하면 됩니다.
 
 ```kotlin
-implementation("io.github.vaxcer:vaxcer-data-kafka:1.3.0")
+implementation("io.github.vaxcer:vaxcer-data-kafka:1.3.0-SNAPSHOT")
 ```
 
 ## 브로커 연결
 
-실행 디렉터리의 `config/application.toml`에 브로커 주소를 지정하면 Kafka 모듈이 활성화됩니다. 나머지 값은 필요한 것만 추가하세요.
+Kafka 모듈을 켜려면 실행 디렉터리의 `config/application.toml`에 `bootstrap-servers`를 지정하세요. 예제에서는 로컬 브로커의 포트가 `9092`입니다.
 
 ```toml
 [vaxcer.data.kafka]

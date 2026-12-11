@@ -65,6 +65,6 @@ class HelloController {
 </div>
 </div>
 
-이 문서는 vaxcer 1.3.0 기준입니다. 애플리케이션을 실행하려면 Java 25 이상이 필요합니다.
+가이드의 예제는 현재 소스 빌드(`1.3.0-SNAPSHOT`)를 사용합니다. 애플리케이션을 실행하려면 Java 25 이상이 필요합니다.
 
 AI 도구에서 읽을 수 있는 [문서 목록](/llms.txt)과 [전체 본문](/llms-full.txt)도 제공합니다.

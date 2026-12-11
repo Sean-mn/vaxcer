@@ -66,7 +66,7 @@ Use `withLoggingContext("orderId" to id) { ... }` to add an MDC entry for a bloc
 
 ## Transport
 
-The `vaxcer` module contains the Netty server. Create a server with `runVaxcer` or `vaxcer { }`. Starting with 1.3.0, `io.vaxcer.netty.NettyHttpServer` is internal. An app that instantiated it directly should replace its `vaxcer-transport-netty` dependency with `vaxcer` and use the `vaxcer { }` builder.
+The `vaxcer` module contains the Netty server. Create a server with `runVaxcer` or `vaxcer { }`. `io.vaxcer.netty.NettyHttpServer` is internal. An app that instantiated it directly should replace its `vaxcer-transport-netty` dependency with `vaxcer` and use the `vaxcer { }` builder.
 
 On the JVM, `vaxcer.server.transport` defaults to `auto`. It selects epoll on Linux or kqueue on macOS when available and otherwise uses NIO. `vaxcer` includes native libraries for x86_64 and aarch64 on both platforms.
 
@@ -85,7 +85,7 @@ To omit the epoll and kqueue binaries from the distribution, exclude their modul
 
 ```kotlin
 dependencies {
-    implementation("io.github.vaxcer:vaxcer:1.3.0") {
+    implementation("io.github.vaxcer:vaxcer:1.3.0-SNAPSHOT") {
         exclude(group = "io.netty", module = "netty-transport-native-epoll")
         exclude(group = "io.netty", module = "netty-transport-native-kqueue")
     }

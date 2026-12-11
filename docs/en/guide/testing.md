@@ -8,7 +8,7 @@ Add `vaxcer-test` as a test dependency to send requests to your application with
 
 ```kotlin
 dependencies {
-    testImplementation("io.github.vaxcer:vaxcer-test:1.3.0")
+    testImplementation("io.github.vaxcer:vaxcer-test:1.3.0-SNAPSHOT")
 }
 ```
 

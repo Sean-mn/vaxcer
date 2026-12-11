@@ -1,10 +1,10 @@
 ---
-description: Server, static file, health, data, metrics, tracing, OpenAPI, and security configuration keys and defaults in vaxcer 1.3.0
+description: Server, static file, health, data, metrics, tracing, OpenAPI, and security configuration keys and defaults in vaxcer
 ---
 
 # Configuration reference
 
-In vaxcer 1.3.0, all framework configuration keys start with `vaxcer.`.
+All framework configuration keys start with `vaxcer.`.
 
 ## vaxcer.server {#server}
 

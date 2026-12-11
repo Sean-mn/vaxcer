@@ -9,12 +9,12 @@ Add `vaxcer-data-kafka` to send and receive Kafka messages. The module includes 
 Libraries that only need the messaging interfaces can depend on `vaxcer-core`.
 
 ```kotlin
-implementation("io.github.vaxcer:vaxcer-data-kafka:1.3.0")
+implementation("io.github.vaxcer:vaxcer-data-kafka:1.3.0-SNAPSHOT")
 ```
 
 ## Connect to a broker
 
-Set the broker addresses in `config/application.toml` under the working directory to enable the Kafka module. Add other settings as needed.
+To enable the Kafka module, set `bootstrap-servers` in the working directory’s `config/application.toml`. This example uses a local broker on port `9092`.
 
 ```toml
 [vaxcer.data.kafka]

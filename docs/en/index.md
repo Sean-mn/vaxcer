@@ -65,6 +65,6 @@ Generate handler invocation code at compile time with [KSP](/en/guide/ksp). To d
 </div>
 </div>
 
-This documentation covers vaxcer 1.3.0. Applications require Java 25 or later.
+These guides use the source build (`1.3.0-SNAPSHOT`). Applications require Java 25 or later.
 
 The [documentation index](/llms.txt) and [full text](/llms-full.txt) include both English and Korean pages.

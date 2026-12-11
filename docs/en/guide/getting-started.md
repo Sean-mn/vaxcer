@@ -4,11 +4,17 @@ description: Install vaxcer with Gradle and send your first HTTP request
 
 # Getting started
 
-Start a vaxcer 1.3.0 server on Java 25 or later and send a request to `/greet/kim`. See [Compatibility](#compatibility) for supported tool versions.
+Start a vaxcer server from the current source on Java 25 or later and send a request to `/greet/kim`. See [Compatibility](#compatibility) for supported tool versions.
 
 ## Dependencies
 
-Install JDK 25 for this example. In a project with the Gradle Wrapper, add the following to `build.gradle.kts`.
+Install JDK 25. Place your application (with its Gradle Wrapper) and the vaxcer checkout in sibling directories. In the application’s `settings.gradle.kts`, include the checkout so Gradle builds the `1.3.0-SNAPSHOT` dependencies from source. Adjust the path if the checkout is elsewhere.
+
+```kotlin
+includeBuild("../vaxcer")
+```
+
+In the application’s `build.gradle.kts`, add the Kotlin and application plugins and the vaxcer dependency.
 
 ```kotlin
 // build.gradle.kts
@@ -23,13 +29,10 @@ kotlin { jvmToolchain(25) }
 application { mainClass.set("com.example.AppKt") }
 
 dependencies {
-    implementation("io.github.vaxcer:vaxcer:1.3.0")
+    implementation("io.github.vaxcer:vaxcer:1.3.0-SNAPSHOT")
     runtimeOnly("ch.qos.logback:logback-classic:1.6.8") // SLF4J implementation. Other providers also work.
-    testImplementation("io.github.vaxcer:vaxcer-test:1.3.0")
 }
 ```
-
-[Database access](./data), [Redis](./redis), and [KSP code generation](./ksp) each require a separate module.
 
 ## Your first application
 
@@ -79,6 +82,8 @@ curl localhost:8080/greet/kim
 ```json
 {"message":"hello, kim"}
 ```
+
+[Database access](./data), [Redis](./redis), and [KSP code generation](./ksp) each require a separate module.
 
 ## Configuration file
 
@@ -133,7 +138,7 @@ To stop the app from code, call `application.stop()`.
 
 ## Compatibility
 
-Build vaxcer 1.3.0 with JDK 25. Applications run on Java 25 or later.
+Build vaxcer with JDK 25. Applications run on Java 25 or later.
 
 | Component | Supported range | Verified versions |
 |---|---|---|

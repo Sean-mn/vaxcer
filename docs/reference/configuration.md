@@ -1,10 +1,10 @@
 ---
-description: vaxcer 1.3.0의 서버, 정적 파일, 헬스 체크, 데이터, 메트릭, 추적, OpenAPI, 보안 설정 키와 기본값
+description: vaxcer 서버, 정적 파일, 헬스 체크, 데이터, 메트릭, 추적, OpenAPI, 보안 설정 키와 기본값
 ---
 
 # 설정 레퍼런스
 
-vaxcer 1.3.0의 프레임워크 설정 키는 모두 `vaxcer.`로 시작합니다.
+프레임워크 설정 키는 모두 `vaxcer.`로 시작합니다.
 
 ## vaxcer.server {#server}
 

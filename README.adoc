@@ -3,7 +3,7 @@
 :idprefix:
 :idseparator: -
 
-image:https://img.shields.io/badge/vaxcer-1.3.0-blue[vaxcer 1.3.0,link=docs/en/guide/getting-started.md]
+image:https://img.shields.io/badge/vaxcer-1.3.0--SNAPSHOT-blue[vaxcer 1.3.0-SNAPSHOT,link=docs/en/guide/getting-started.md]
 image:https://img.shields.io/badge/Java-25%2B-9C4F24[Java 25 or later,link=docs/en/guide/getting-started.md#compatibility]
 image:https://img.shields.io/badge/Kotlin-2.4%2B-7F52FF[Kotlin 2.4 or later,link=docs/en/guide/getting-started.md#compatibility]
 image:https://img.shields.io/badge/License-MIT-green[MIT License,link=LICENSE]
@@ -12,7 +12,14 @@ vaxcer is a non-blocking Kotlin web framework built on Netty. Use annotations to
 
 == Install
 
-vaxcer 1.3.0 requires Java 25 or later. https://central.sonatype.com/artifact/io.github.vaxcer/vaxcer[Maven Central]
+Use JDK 25 to build the current source. In your Kotlin application, add the vaxcer checkout to `settings.gradle.kts`. The example assumes the checkout is in a sibling directory named `vaxcer`.
+
+[source,kotlin]
+----
+includeBuild("../vaxcer")
+----
+
+Add the framework dependency to `build.gradle.kts`.
 
 [source,kotlin]
 ----
@@ -22,11 +29,11 @@ repositories {
 }
 
 dependencies {
-    implementation("io.github.vaxcer:vaxcer:1.3.0")
+    implementation("io.github.vaxcer:vaxcer:1.3.0-SNAPSHOT")
 }
 ----
 
-To see server logs, include an SLF4J provider such as Logback in your application.
+To see server logs, include an SLF4J provider such as Logback in your application. Published releases are available on https://central.sonatype.com/artifact/io.github.vaxcer/vaxcer[Maven Central].
 
 == Handle a request
 
