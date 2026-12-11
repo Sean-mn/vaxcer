@@ -69,3 +69,19 @@ suspend fun save(db: DatabaseClient, account: Long, channel: Long, settings: Sql
 ```
 
 A second call for the same key updates `settings`. PostgreSQL returns all mapped columns, including `changedAt`, through `RETURNING`. Typed JSON properties use the table's existing codecs. To target another unique constraint, pass its properties as `conflict = listOf(...)`. Supply insert values for the conflict and update columns.
+
+## Use one PostgreSQL session across transactions {#session}
+
+Borrow a connection for the entire operation. Pass it to both `sql` and `transactional`. For example, PostgreSQL returns the same backend PID before, inside, and after each transaction.
+
+```kotlin
+db.withConnection { session ->
+    val pid = db.sql(session, "SELECT pg_backend_pid()").mapTo<Int>().one()
+    repeat(2) {
+        db.transactional(session) {
+            check(db.sql("SELECT pg_backend_pid()").mapTo<Int>().one() == pid)
+        }
+        check(db.sql(session, "SELECT pg_backend_pid()").mapTo<Int>().one() == pid)
+    }
+}
+```

@@ -69,3 +69,19 @@ suspend fun save(db: DatabaseClient, account: Long, channel: Long, settings: Sql
 ```
 
 같은 키로 다시 호출하면 `settings`를 갱신합니다. PostgreSQL은 `RETURNING`으로 `changedAt`을 포함한 전체 행을 반환합니다. 타입이 있는 JSON 프로퍼티에는 매핑에 등록한 코덱을 적용합니다. 다른 고유 제약 조건을 사용하려면 해당 프로퍼티를 `conflict = listOf(...)`로 지정하세요. 충돌 기준 열과 갱신할 열은 삽입 값에도 포함해야 합니다.
+
+## 여러 트랜잭션에서 같은 PostgreSQL 세션 사용하기 {#session}
+
+작업 전체에 쓸 연결을 한 번 빌려 `sql`과 `transactional`에 전달하세요. 아래 코드는 두 트랜잭션의 안팎에서 PostgreSQL이 같은 백엔드 PID를 반환하는지 확인합니다.
+
+```kotlin
+db.withConnection { session ->
+    val pid = db.sql(session, "SELECT pg_backend_pid()").mapTo<Int>().one()
+    repeat(2) {
+        db.transactional(session) {
+            check(db.sql("SELECT pg_backend_pid()").mapTo<Int>().one() == pid)
+        }
+        check(db.sql(session, "SELECT pg_backend_pid()").mapTo<Int>().one() == pid)
+    }
+}
+```
