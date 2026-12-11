@@ -1,5 +1,9 @@
 package io.vaxcer.data
 
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import kotlin.reflect.KClass
 import kotlin.test.assertEquals
@@ -31,8 +35,11 @@ class TableMappingTest {
                 """RETURNING "account_id" AS "accountId", "channel_id" AS "channelId", "options" AS "settings", "changed_at" AS "changedAt"""",
             sql,
         )
-        val page = TableSelect(mapping).apply { limit(2) }
-        assertEquals("""${mapping.selectAll} ORDER BY "account_id" ASC, "channel_id" ASC LIMIT :limit OFFSET :offset""", page.sql())
+        val page = TableSelect(mapping).apply {
+            limit(2)
+            forShare()
+        }
+        assertEquals("""${mapping.selectAll} ORDER BY "account_id" ASC, "channel_id" ASC LIMIT :limit OFFSET :offset FOR SHARE""", page.sql())
     }
 
     @Test
@@ -52,6 +59,23 @@ class TableMappingTest {
             assertFailsWith<IllegalArgumentException> { insert.upsertSql(listOf(Book::bookId), keys) }
             assertFailsWith<IllegalArgumentException> { insert.upsertSql(listOf(Book::title), listOf(Book::ISBNCode)) }
         }
+    }
+
+    @Test
+    fun `when a locking read is collected then the dialect selects its lock and an active transaction is required`() = runBlocking {
+        for (dialect in Dialect.entries) {
+            val mapping = TableMapping(dialect, "books", Book::class, Book::bookId, emptyMap())
+            val selection = TableSelect(mapping)
+            selection.forShare()
+            val share = if (dialect == Dialect.POSTGRESQL) "FOR SHARE" else "LOCK IN SHARE MODE"
+            assertEquals("${mapping.selectAll} $share", selection.sql())
+            assertFailsWith<IllegalArgumentException> { selection.forUpdate() }
+            assertEquals("${mapping.selectAll} FOR UPDATE", TableSelect(mapping).apply { forUpdate() }.sql())
+        }
+        val db = DatabaseClient(mockk<Database> { every { dialect } returns Dialect.POSTGRESQL })
+        val locked = db.table("books", Book::bookId).find { forUpdate() }
+        assertFailsWith<IllegalStateException> { locked.toList() }
+        Unit
     }
 
     @Test

@@ -217,6 +217,8 @@ public final class io/vaxcer/data/TableJoinKt {
 }
 
 public final class io/vaxcer/data/TableSelect : io/vaxcer/data/TableWhere {
+	public final fun forShare ()V
+	public final fun forUpdate ()V
 	public final fun limit (IJ)V
 	public static synthetic fun limit$default (Lio/vaxcer/data/TableSelect;IJILjava/lang/Object;)V
 	public final fun orderBy (Lkotlin/reflect/KProperty1;Lio/vaxcer/data/SortOrder;)V

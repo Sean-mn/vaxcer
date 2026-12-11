@@ -1,6 +1,8 @@
 package io.vaxcer.data
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlin.reflect.KClass
 import kotlin.reflect.KProperty1
 
@@ -29,7 +31,12 @@ public open class MappedTable<T : Any> @PublishedApi internal constructor(
         val selection = TableSelect(mapping, client.database).apply(configure)
         val query = client.sql(selection.sql())
         selection.bind(query::bindColumn)
-        return query.map(rowMapper).flow()
+        val rows = query.map(rowMapper).flow()
+        if (!selection.locked) return rows
+        return flow {
+            check(client.currentTransactionConnection() != null) { "Collect a locking query inside a transaction" }
+            emitAll(rows)
+        }
     }
 
     /**
