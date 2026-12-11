@@ -31,6 +31,8 @@ import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Positive
 import org.hibernate.validator.HibernateValidator
 import org.hibernate.validator.messageinterpolation.ParameterMessageInterpolator
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
@@ -264,6 +266,63 @@ class ControllerParameterValidationTest {
             validations++
             return name.isNotEmpty()
         }
+    }
+
+    interface InheritedBodyContract {
+        fun post(@Positive id: Int, @Valid data: CountedBody?): Int
+        suspend fun records(@Valid items: Flow<CountedBody>): Int
+    }
+
+    class InheritedBodyController : InheritedBodyContract {
+        @PostMapping("/inherited-body/{id}")
+        override fun post(@PathVariable id: Int, @RequestBody data: CountedBody?): Int = data?.validations ?: 0
+
+        @PostMapping("/records")
+        override suspend fun records(@RequestBody items: Flow<CountedBody>): Int = items.toList().size
+    }
+
+    @Test
+    fun `when a body inherits Valid then the default body validator checks its fields once`() = runTest {
+        val routes = ControllerRegistrar(Router(), JacksonJsonCodec(defaultJsonMapper()), validator = JakartaBodyValidator(validator))
+        routes.validateParametersWith(validator)
+        val handler = routes.register(InheritedBodyController()).single { it.pattern.raw == "/inherited-body/{id}" }.handler
+        assertEquals("1", handler.handle(mixedRequest(1, 1, """{"name":"Ada"}""")).body.decodeToString())
+        val error = assertFailsWith<ValidationException> { handler.handle(mixedRequest(1, 1, """{"name":""}""")) }
+        assertEquals("named: Supply a name", error.errors.single().toString())
+    }
+
+    @Test
+    fun `when a custom resolver binds the body then Jakarta cascades its non-null result`() = runTest {
+        var body: CountedBody? = CountedBody("")
+        val resolver = ArgumentResolver { parameter ->
+            if (parameter.name == "data") ArgumentBinder { body } else null
+        }
+        val routes = ControllerRegistrar(Router(), JacksonJsonCodec(defaultJsonMapper()), listOf(resolver), validator = JakartaBodyValidator(validator))
+        routes.validateParametersWith(validator)
+        val handler = routes.register(InheritedBodyController()).single { it.pattern.raw == "/inherited-body/{id}" }.handler
+        val request = mixedRequest(1, 1, "null")
+        val error = assertFailsWith<ValidationException> { handler.handle(request) }
+        assertEquals("named: Supply a name", error.errors.single().toString())
+        body = null
+        assertEquals("0", handler.handle(request).body.decodeToString())
+    }
+
+    @Test
+    fun `when a stream inherits Valid then its body validator checks each decoded item`() = runTest {
+        val seen = mutableListOf<String>()
+        val routes = ControllerRegistrar(Router(), JacksonJsonCodec(defaultJsonMapper()), validator = BodyValidator {
+            seen += (it as CountedBody).name
+            emptyList()
+        })
+        routes.validateParametersWith(validator)
+        val handler = routes.register(InheritedBodyController()).single { it.pattern.raw == "/records" }.handler
+        val request = mockk<HttpRequest> {
+            every { headers } returns HttpHeaders.of(HttpHeaders.CONTENT_TYPE to "application/x-ndjson")
+            every { bodyStream } returns null
+            every { body } returns "{\"name\":\"one\"}\n{\"name\":\"two\"}\n".encodeToByteArray()
+        }
+        assertEquals("2", handler.handle(request).body.decodeToString())
+        assertEquals(listOf("one", "two"), seen)
     }
 
     class BodyConstraints {

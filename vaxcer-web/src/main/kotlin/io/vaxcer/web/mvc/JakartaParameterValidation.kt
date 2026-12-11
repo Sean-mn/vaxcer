@@ -27,7 +27,13 @@ internal class BoundParameterValidation(
 }
 
 internal class JakartaParameterValidation(private val validator: Validator) {
-    fun bind(controller: Any, method: Method, names: List<String?>, parameters: List<MethodParameter>): BoundParameterValidation? {
+    fun bind(
+        controller: Any,
+        method: Method,
+        names: List<String?>,
+        parameters: List<MethodParameter>,
+        binderCascades: Set<Int>,
+    ): BoundParameterValidation? {
         val descriptor = validator.getConstraintsForClass(controller.javaClass)
             .getConstraintsForMethod(method.name, *method.parameterTypes)
             ?: return null
@@ -41,8 +47,8 @@ internal class JakartaParameterValidation(private val validator: Validator) {
         }
         val direct = constrained.map { it.index }.toSet()
         val cascaded = descriptor.parameterDescriptors.filter { it.isCascaded }.map { it.index }
-        val cascadedBodies = cascaded.filter { it in direct && parameters[it].annotation<RequestBody>() != null }.toSet()
-        val alreadyValidated = cascaded.filter { it !in direct && (names.getOrNull(it) == null || parameters[it].annotation<RequestBody>() != null) }
+        val alreadyValidated = cascaded.filter { it !in direct && (names.getOrNull(it) == null || it in binderCascades) }
+        val cascadedBodies = cascaded.filter { it !in alreadyValidated && parameters[it].annotation<RequestBody>() != null }.toSet()
         val executable = validator.forExecutables()
         return BoundParameterValidation(validator, cascadedBodies) { arguments ->
             // A suspend JVM method has one extra slot for its continuation. Kotlin resolves defaults at invocation.

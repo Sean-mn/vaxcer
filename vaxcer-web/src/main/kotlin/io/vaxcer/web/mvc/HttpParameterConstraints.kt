@@ -19,36 +19,40 @@ private val jakartaAvailable = runCatching {
     Class.forName("jakarta.validation.Constraint", false, ControllerRegistrar::class.java.classLoader)
 }.isSuccess
 
-/** Locate an annotated binding before asking Jakarta to inspect the entire controller. */
-internal fun firstConstrainedBinding(controller: KClass<*>, method: Method, names: List<String?>): ConstrainedBinding? {
-    if (!jakartaAvailable) return null
-    fun constrainedBinding(candidate: Method): ConstrainedBinding? {
-        val parameters = candidate.parameters
-        val index = names.indices.firstOrNull { index ->
-            names[index] != null && (parameters[index].annotations.any { it.isConstraint() } || parameters[index].annotatedType.hasConstraint())
-        } ?: return null
-        return ConstrainedBinding(candidate, index)
-    }
-    constrainedBinding(method)?.let { return it }
+/** Collect the handler and its overridden declarations once for both body and executable validation. */
+internal fun httpParameterDeclarations(controller: KClass<*>, method: Method): List<Method> {
+    if (!jakartaAvailable) return emptyList()
+    val declarations = mutableListOf(method)
     val supertypes by lazy { controller.allSupertypes.associateBy { it.jvmErasure.java } }
     val visited = mutableSetOf<Class<*>>()
-    fun inherited(type: Class<*>): ConstrainedBinding? {
-        if (type == Any::class.java || !visited.add(type)) return null
+    fun inherited(type: Class<*>) {
+        if (type == Any::class.java || !visited.add(type)) return
         for (candidate in type.declaredMethods) {
             if (candidate.name != method.name || candidate.parameterCount != method.parameterCount ||
                 candidate.isBridge || Modifier.isStatic(candidate.modifiers) || Modifier.isPrivate(candidate.modifiers)
             ) continue
-            val binding = constrainedBinding(candidate) ?: continue
-            if (candidate.parameterTypes.contentEquals(method.parameterTypes)) return binding
             // JVM bridges erase specialized arguments. Match the inherited declaration in this controller's type context.
-            if (candidate.declaringClass.typeParameters.isNotEmpty() &&
-                supertypes[type]?.let { method.overrides(candidate, it) } == true
-            ) return binding
+            if (candidate.parameterTypes.contentEquals(method.parameterTypes) ||
+                candidate.declaringClass.typeParameters.isNotEmpty() && supertypes[type]?.let { method.overrides(candidate, it) } == true
+            ) declarations += candidate
         }
-        return type.interfaces.firstNotNullOfOrNull(::inherited) ?: type.superclass?.let(::inherited)
+        type.interfaces.forEach(::inherited)
+        type.superclass?.let(::inherited)
     }
-    return controller.java.interfaces.firstNotNullOfOrNull(::inherited) ?: controller.java.superclass?.let(::inherited)
+    controller.java.interfaces.forEach(::inherited)
+    controller.java.superclass?.let(::inherited)
+    return declarations
 }
+
+internal fun firstConstrainedBinding(declarations: List<Method>, names: List<String?>): ConstrainedBinding? =
+    declarations.firstNotNullOfOrNull { candidate ->
+        val parameters = candidate.parameters
+        names.indices.firstOrNull { index ->
+            names[index] != null && (parameters[index].annotations.any { it.isConstraint() } || parameters[index].annotatedType.hasConstraint())
+        }?.let { ConstrainedBinding(candidate, it) }
+    }
+
+internal const val VALID_ANNOTATION: String = "jakarta.validation.Valid"
 
 private fun Method.overrides(parentMethod: Method, parentType: KType): Boolean {
     val variables = parentMethod.declaringClass.typeParameters

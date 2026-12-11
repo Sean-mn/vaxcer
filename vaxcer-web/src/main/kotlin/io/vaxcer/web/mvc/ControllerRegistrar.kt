@@ -25,6 +25,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import org.slf4j.LoggerFactory
+import java.lang.reflect.Method
 import kotlin.reflect.KFunction
 import kotlin.reflect.KParameter
 import kotlin.reflect.full.findAnnotation
@@ -109,10 +110,18 @@ public class ControllerRegistrar(
         val parameters = function.parameters.filter { it.kind == KParameter.Kind.VALUE }.map { MethodParameter(it, description) }
         validatePathVariables(parameters, path, description)
 
-        val validation = bindValidation(controller, function, parameters)
+        val declarations = httpParameterDeclarations(controller::class, checkNotNull(function.javaMethod))
+        val customBinders = parameters.map { parameter -> customResolvers.firstNotNullOfOrNull { it.binderFor(parameter) } }
+        val cascadedBodies = parameters.indices.filterTo(mutableSetOf()) { index ->
+            parameters[index].annotation<RequestBody>() != null && declarations.any { method ->
+                method.parameters[index].annotations.any { it.annotationClass.qualifiedName == VALID_ANNOTATION }
+            }
+        }
+        val binderCascades = cascadedBodies.filterTo(mutableSetOf()) { customBinders[it] == null && validator != null }
+        val validation = bindValidation(controller, declarations, parameters, binderCascades)
         val binders = parameters.mapIndexed { index, parameter ->
-            customResolvers.firstNotNullOfOrNull { it.binderFor(parameter) }
-                ?: builtinResolver.binderFor(parameter, validation?.validatesBody(index, validator) == true)
+            customBinders[index]
+                ?: builtinResolver.binderFor(parameter, index in cascadedBodies, validation?.validatesBody(index, validator) == true)
                 ?: throw IllegalStateException(
                     "Cannot bind $parameter. Annotate it with @RequestBody, @RequestParam, @PathVariable, @RequestHeader, @CookieValue, or @FormField",
                 )
@@ -158,8 +167,9 @@ public class ControllerRegistrar(
 
     private fun bindValidation(
         controller: Any,
-        function: KFunction<*>,
+        declarations: List<Method>,
         parameters: List<MethodParameter>,
+        binderCascades: Set<Int>,
     ): BoundParameterValidation? {
         val names = parameters.map { parameter ->
             parameter.annotation<PathVariable>()?.name?.ifBlank { parameter.name }
@@ -168,12 +178,11 @@ public class ControllerRegistrar(
                 ?: parameter.annotation<RequestBody>()?.let { parameter.name }
         }
         if (names.all { it == null }) return null
-        val method = checkNotNull(function.javaMethod)
-        val constrained = firstConstrainedBinding(controller::class, method, names) ?: return null
+        val constrained = firstConstrainedBinding(declarations, names) ?: return null
         val validation = checkNotNull(parameterValidation) {
             "${parameters[constrained.index]}: configure Jakarta Validation to validate HTTP parameters"
         }
-        return validation.bind(controller, constrained.method, names, parameters)
+        return validation.bind(controller, constrained.method, names, parameters, binderCascades)
     }
 
     private fun validatePathVariables(parameters: List<MethodParameter>, path: String, description: String) {

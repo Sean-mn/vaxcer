@@ -23,7 +23,7 @@ class HttpParameterConstraintsTest {
         val type = IntegerBatch::class
         for ((name, array) in listOf("save" to Array<Int>::class.java, "saveGroups" to Array<Array<Int>>::class.java)) {
             val method = type.java.getDeclaredMethod(name, array)
-            val binding = firstConstrainedBinding(type, method, listOf("body"))
+            val binding = firstConstrainedBinding(httpParameterDeclarations(type, method), listOf("body"))
             assertEquals(Batch::class.java, binding?.method?.declaringClass)
             assertEquals(name, binding?.method?.name)
         }
@@ -34,7 +34,7 @@ class HttpParameterConstraintsTest {
         val type = IntegerBatch::class
         for (array in listOf(IntArray::class.java, Array<String>::class.java)) {
             val method = type.java.getDeclaredMethod("save", array)
-            assertNull(firstConstrainedBinding(type, method, listOf("body")))
+            assertNull(firstConstrainedBinding(httpParameterDeclarations(type, method), listOf("body")))
         }
     }
 }
