@@ -24,6 +24,7 @@ import com.google.devtools.ksp.symbol.KSTypeParameter
 import com.google.devtools.ksp.symbol.KSValueParameter
 import com.google.devtools.ksp.symbol.Modifier
 import com.google.devtools.ksp.symbol.Variance
+import com.google.devtools.ksp.validate
 
 public class VaxcerProcessorProvider : SymbolProcessorProvider {
     override fun create(environment: SymbolProcessorEnvironment): SymbolProcessor =
@@ -44,9 +45,12 @@ internal class VaxcerProcessor(
 
     override fun process(resolver: Resolver): List<KSAnnotated> {
         if (done) return emptyList()
-        done = true
+        val selects = resolver.getSymbolsWithAnnotation(SELECT).filterIsInstance<KSFunctionDeclaration>().toList()
+        // Register generated repositories once all their implementations are visible in a later round.
+        if (selects.isNotEmpty()) return generateRepositories(selects, resolver)
         val files = resolver.getAllFiles().toList()
         val classes = files.flatMap { file -> file.declarations.flatMap(::withNested) }.filterIsInstance<KSClassDeclaration>()
+        done = true
         generateHandlers(classes, files)
         val components = classes
             .filter(::isConcreteComponent)
@@ -322,6 +326,121 @@ internal class VaxcerProcessor(
         append('"')
     }
 
+    // ---------------- SQL repository implementations ----------------
+
+    private fun generateRepositories(selects: List<KSFunctionDeclaration>, resolver: Resolver): List<KSAnnotated> {
+        val deferred = mutableListOf<KSFunctionDeclaration>()
+        for ((type, methods) in selects.groupBy { it.parentDeclaration as? KSClassDeclaration }) {
+            if (type == null || type.classKind != ClassKind.INTERFACE || type.annotation(REPOSITORY) == null) {
+                methods.forEach { error("@Select requires a method on a @Repository interface", it) }
+                continue
+            }
+            if (methods.any { !it.validate(apiFeatures = apiFeatures) }) {
+                deferred += methods
+                continue
+            }
+            try {
+                sqlRepository(type, methods, resolver)
+            } catch (e: Fallback) {
+                error("${type.qualifiedName?.asString()}: ${e.message}", type)
+            }
+        }
+        return deferred
+    }
+
+    private fun sqlRepository(type: KSClassDeclaration, methods: List<KSFunctionDeclaration>, resolver: Resolver) {
+        checkAccessible(type)
+        if (type.parentDeclaration != null || type.packageName.asString().isEmpty() ||
+            type.typeParameters.isNotEmpty() || type.superTypes.any { actual(it.resolve()).qualifiedName?.asString() != "kotlin.Any" } ||
+            Modifier.SEALED in type.modifiers || type.getAllProperties().any()) {
+            throw Fallback("SQL repositories require a top-level non-generic interface in a package, without supertypes or properties")
+        }
+        val missing = type.getDeclaredFunctions().firstOrNull { it.isAbstract && it.annotation(SELECT) == null }
+        if (missing != null) throw Fallback("${missing.simpleName.asString()} requires @Select or a default implementation")
+
+        val simple = type.simpleName.asString()
+        val className = "VaxcerSql_$simple"
+        val name = componentName(type) ?: simple.replaceFirstChar { it.lowercase() }
+        val body = methods.mapIndexed { index, function -> sqlMethod(type, function, index, resolver) }
+        val dependencies = Dependencies(false, requireNotNull(type.containingFile))
+        codeGenerator.createNewFile(dependencies, type.packageName.asString(), className).bufferedWriter().use { out ->
+            val packageRef = type.packageName.asString().split('.').joinToString(".", transform = ::escape)
+            out.appendLine("package $packageRef")
+            out.appendLine()
+            out.appendLine("@io.vaxcer.core.Repository(${str(name)})")
+            if (type.annotation(PRIMARY) != null) out.appendLine("@io.vaxcer.core.Primary")
+            type.annotation(PROFILE)?.let {
+                val profiles = it.argument("value") as List<*>
+                out.appendLine("@io.vaxcer.core.Profile(${profiles.joinToString { p -> str(p as String) }})")
+            }
+            type.annotation(CONDITIONAL_ON_PROPERTY)?.let {
+                val key = str(it.argument("name") as String)
+                val value = str(it.argument("havingValue") as? String ?: "")
+                out.appendLine("@io.vaxcer.core.ConditionalOnProperty($key, $value, ${it.argument("matchIfMissing") == true})")
+            }
+            out.appendLine("internal class ${escape(className)}(db: io.vaxcer.data.DatabaseClient) : ${reference(type)} {")
+            body.forEach { out.appendLine(it) }
+            out.appendLine("}")
+        }
+    }
+
+    private fun sqlMethod(type: KSClassDeclaration, function: KSFunctionDeclaration, index: Int, resolver: Resolver): String {
+        val name = function.simpleName.asString()
+        val method = "${type.qualifiedName!!.asString()}.$name"
+        if (!function.isAbstract || Modifier.SUSPEND !in function.modifiers || function.extensionReceiver != null ||
+            function.typeParameters.isNotEmpty() || function.parameters.any { it.isVararg }) {
+            throw Fallback("$name must be an abstract suspend query without type parameters, an extension receiver or varargs")
+        }
+        val sql = function.annotation(SELECT)!!.argument("sql") as String
+        if (sql.isBlank()) throw Fallback("$name has empty SQL")
+        val returned = function.returnType?.resolve()?.let { resolver.sqlType(it) } ?: throw Fallback("$name requires a return type")
+        val many = actual(returned).qualifiedName?.asString() == "kotlin.collections.List"
+        val element = if (many) returned.arguments.singleOrNull()?.type?.resolve() else returned.makeNotNullable()
+        val kind = element?.let(::actual) as? KSClassDeclaration
+        if (element == null || element.isError || element.isMarkedNullable || element.arguments.isNotEmpty() ||
+            (many && returned.isMarkedNullable) || kind == null || kind.classKind !in setOf(ClassKind.CLASS, ClassKind.ENUM_CLASS) ||
+            kind.qualifiedName?.asString() in setOf("kotlin.Unit", "kotlin.Nothing", "kotlin.Any")) {
+            throw Fallback("$name must return a mapped row T, T? or List<T>")
+        }
+
+        val names = function.parameters.map { it.name!!.asString() }
+        val types = function.parameters.map { resolver.sqlType(it.type.resolve()) }
+        val arguments = names.zip(types).joinToString { (parameter, type) -> "${escape(parameter)}: ${renderType(type)}" }
+        val constructor = (listOf(str(sql), str(method)) + names.map(::str)).joinToString()
+        val result = if (many) "list()" else if (returned.isMarkedNullable) "oneOrNull()" else "one()"
+        return buildString {
+            appendLine("    private val __statement$index = io.vaxcer.data.RepositoryQuery(db, $constructor)")
+            appendLine("    override suspend fun ${escape(name)}($arguments): ${renderType(returned)} =")
+            appendLine("        this.__statement$index.newQuery()")
+            for ((paramName, paramType) in names.zip(types)) {
+                if (paramType.isMarkedNullable) {
+                    appendLine("            .bindNullable<${renderType(paramType.makeNotNullable())}>(${str(paramName)}, ${escape(paramName)})")
+                } else {
+                    appendLine("            .bind(${str(paramName)}, ${escape(paramName)})")
+                }
+            }
+            appendLine("            .mapTo<${renderType(element)}>().$result")
+        }
+    }
+
+    /** Expand SQL aliases before selecting the cardinality, binding nullable arguments and writing override signatures. */
+    private fun Resolver.sqlType(type: KSType, arguments: Map<KSTypeParameter, KSType> = emptyMap()): KSType {
+        val expanded = when (val declaration = type.declaration) {
+            is KSTypeParameter -> arguments[declaration] ?: throw Fallback("Unresolved SQL type parameter ${declaration.name.asString()}")
+            is KSTypeAlias -> {
+                val actuals = type.arguments.map {
+                    sqlType(it.type?.resolve() ?: throw Fallback("SQL type alias arguments must be concrete"), arguments)
+                }
+                sqlType(declaration.type.resolve(), arguments + declaration.typeParameters.zip(actuals))
+            }
+            else -> if (type.arguments.isEmpty()) type else type.replace(type.arguments.map { argument ->
+                val nested = argument.type ?: return@map argument
+                getTypeArgument(createKSTypeReferenceFromKSType(sqlType(nested.resolve(), arguments)), argument.variance)
+            })
+        }
+        return if (type.isMarkedNullable) expanded.makeNullable() else expanded
+    }
+
     // ---------------- Handler invokers ----------------
 
     /**
@@ -416,6 +535,7 @@ internal class VaxcerProcessor(
         fun visit(type: KSType?) {
             if (type == null || type.isError) return
             type.arguments.forEach { visit(it.type?.resolve()) }
+            (type.declaration as? KSTypeAlias)?.let { visit(it.type.resolve()); return }
             val declaration = actual(type) as? KSClassDeclaration ?: return
             visitClass(declaration, types, seen, ::visit)
         }
@@ -429,9 +549,10 @@ internal class VaxcerProcessor(
         components.forEach { visitClass(it, types, seen, ::visit) }
         for (type in classes) {
             val handlers = type.getAllFunctions().filter { function -> HANDLER_ANNOTATIONS.any { function.annotation(it) != null } }.toList()
-            if (handlers.isEmpty() && type !in interfaces) continue
+            val selects = type.getDeclaredFunctions().filter { it.annotation(SELECT) != null }.toList()
+            if (handlers.isEmpty() && selects.isEmpty() && type !in interfaces) continue
             visitClass(type, types, seen, ::visit)
-            val functions = if (type in interfaces) type.getAllFunctions().filter { Modifier.ABSTRACT in it.modifiers || it.isAbstract } else handlers.asSequence()
+            val functions = if (type in interfaces) type.getAllFunctions().filter { Modifier.ABSTRACT in it.modifiers || it.isAbstract } else (handlers + selects).asSequence()
             for (function in functions) {
                 function.parameters.forEach { visit(it.type.resolve()) }
                 visit(function.returnType?.resolve())
@@ -527,6 +648,8 @@ internal class VaxcerProcessor(
             "io.vaxcer.web.annotation.PatchMapping", "io.vaxcer.web.annotation.DeleteMapping", "io.vaxcer.web.annotation.RequestMapping",
             "io.vaxcer.web.annotation.ExceptionHandler",
         )
+        const val SELECT = "io.vaxcer.data.Select"
+        const val REPOSITORY = "io.vaxcer.core.Repository"
         const val HTTP_CLIENT = "io.vaxcer.web.client.HttpClient"
         val NATIVE_SKIP_PREFIXES = listOf("kotlin.", "kotlinx.", "java.", "javax.", "jakarta.", "io.vaxcer.web.", "io.vaxcer.core.", "io.vaxcer.data.", "tools.jackson.", "com.fasterxml.")
         const val COMPONENT = "io.vaxcer.core.Component"
