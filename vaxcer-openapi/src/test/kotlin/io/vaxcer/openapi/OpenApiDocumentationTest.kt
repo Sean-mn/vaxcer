@@ -1,10 +1,18 @@
 package io.vaxcer.openapi
 
+import com.fasterxml.jackson.annotation.JsonSubTypes
+import com.fasterxml.jackson.annotation.JsonTypeInfo
+import com.fasterxml.jackson.annotation.JsonTypeName
 import io.vaxcer.web.annotation.RequestBody
 import io.vaxcer.web.annotation.RequestParam
 import io.vaxcer.web.http.HttpMethod.GET
 import io.vaxcer.web.http.HttpMethod.POST
+import io.vaxcer.web.json.defaultJsonMapper
 import io.vaxcer.web.routing.Router
+import jakarta.validation.constraints.Max
+import jakarta.validation.constraints.Min
+import jakarta.validation.constraints.Pattern
+import jakarta.validation.constraints.Size
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -17,14 +25,32 @@ class OpenApiDocumentationTest {
     )
     data class Problem(val message: String)
 
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "kind")
+    @JsonSubTypes(JsonSubTypes.Type(Failure::class, name = "failed"))
+    sealed interface Result
+    @JsonTypeName("ready")
+    data class Success(val id: String) : Result
+    data class Failure(val id: String) : Result
+
+    data class Search(
+        @field:Size(min = 1, max = 3) val terms: List<String>,
+        @field:Pattern(regexp = "[A-Z]+") val region: String?,
+    )
+
     class ProductController {
         @ApiOperation(summary = "List products", description = "Sorted by SKU.", tags = ["catalog"])
         fun list(@RequestParam @Schema(description = "Page size", example = "20") limit: Int): List<Product> = error("unused")
 
-        @ApiResponse(status = 409, description = "Duplicate SKU", type = Problem::class)
+        @ApiResponse(status = 409, description = "Duplicate SKU", type = Problem::class,
+            headers = [ApiHeader("Retry-After", Int::class, "Delay in seconds")],
+            content = [ApiContent("application/problem+json", Problem::class,
+                examples = [ApiExample("duplicate", """{"message":"Duplicate SKU"}""", summary = "Duplicate item")]),
+                ApiContent("application/pdf", ByteArray::class)])
         @ApiResponse(status = 200, description = "Created or updated")
         @Deprecated("Use PUT")
         fun create(@RequestBody product: Product): Product = error("unused")
+
+        fun search(@RequestParam @Min(1) @Max(100) limit: Int, @RequestBody body: Search): Result = error("unused")
     }
 
     @Suppress("DEPRECATION") // The fixture documents a deprecated operation.
@@ -69,6 +95,55 @@ class OpenApiDocumentationTest {
             document.at("paths", "/products", "post", "responses", "409", "content", "application/json", "schema"),
         )
         assertEquals(listOf("200", "400", "409"), (document.at("paths", "/products", "post", "responses") as Map<*, *>).keys.toList())
+    }
+
+    @Test
+    fun `each documented media type can supply a model and named JSON examples alongside response headers`() {
+        val response = document(OpenApiInfo()).at("paths", "/products", "post", "responses", "409") as Map<*, *>
+        assertEquals(mapOf("Retry-After" to mapOf("description" to "Delay in seconds",
+            "schema" to mapOf("type" to "integer", "format" to "int32"))), response["headers"])
+        val content = response["content"] as Map<*, *>
+        assertEquals(setOf("application/json", "application/problem+json", "application/pdf"), content.keys)
+        assertEquals(mapOf("schema" to mapOf("type" to "string", "format" to "binary")), content["application/pdf"])
+        assertEquals(mapOf(
+            "schema" to mapOf("\$ref" to "#/components/schemas/Problem"),
+            "examples" to mapOf("duplicate" to mapOf("value" to mapOf("message" to "Duplicate SKU"), "summary" to "Duplicate item")),
+        ), content["application/problem+json"])
+    }
+
+    @Test
+    fun `default group validation constraints describe parameters and DTO fields`() {
+        val router = Router()
+        router.documentedRoute(ProductController::class, POST, "/search", ProductController()::search)
+        val doc = OpenApiGenerator().generate(router.routes)
+        val limit = (doc.at("paths", "/search", "post", "parameters") as List<*>).single() as Map<*, *>
+        assertEquals(mapOf("type" to "integer", "format" to "int32", "minimum" to 1L, "maximum" to 100L), limit["schema"])
+        assertEquals(1, doc.at("components", "schemas", "Search", "properties", "terms", "minItems"))
+        assertEquals(3, doc.at("components", "schemas", "Search", "properties", "terms", "maxItems"))
+        assertEquals("^(?:[A-Z]+)(?![\\s\\S])", doc.at("components", "schemas", "Search", "properties", "region", "pattern"))
+    }
+
+    @Test
+    fun `discriminator branches distinguish otherwise identical sealed variants by their Jackson type IDs`() {
+        val generator = OpenApiGenerator()
+        val router = Router()
+        router.documentedRoute(ProductController::class, POST, "/search", ProductController()::search)
+        val doc = generator.generate(router.routes)
+        val base = doc.at("components", "schemas", "Result") as Map<*, *>
+        assertEquals(mapOf("propertyName" to "kind", "mapping" to mapOf(
+            "ready" to "#/components/schemas/Success", "failed" to "#/components/schemas/Failure")),
+            base["discriminator"])
+        val mapper = defaultJsonMapper()
+        val alternatives = base["oneOf"] as List<*>
+        for (variant in listOf(Success("1"), Failure("2"))) {
+            val json = mapper.writerFor(Result::class.java).writeValueAsString(variant)
+            val id = mapper.readTree(json).get("kind").asString()
+            assertEquals(variant, mapper.readValue(json, Result::class.java))
+            val ref = "#/components/schemas/${variant::class.simpleName}"
+            val schema = alternatives.map { it as Map<*, *> }.single { it["\$ref"] == ref }
+            assertEquals(listOf("kind"), schema["required"])
+            assertEquals(mapOf("kind" to mapOf("enum" to listOf(id))), schema["properties"])
+        }
     }
 
     @Test

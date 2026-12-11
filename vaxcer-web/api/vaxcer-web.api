@@ -424,6 +424,7 @@ public final class io/vaxcer/web/http/HttpMethod : java/lang/Enum {
 	public static final field PATCH Lio/vaxcer/web/http/HttpMethod;
 	public static final field POST Lio/vaxcer/web/http/HttpMethod;
 	public static final field PUT Lio/vaxcer/web/http/HttpMethod;
+	public static final field QUERY Lio/vaxcer/web/http/HttpMethod;
 	public static final field TRACE Lio/vaxcer/web/http/HttpMethod;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lio/vaxcer/web/http/HttpMethod;
@@ -799,7 +800,12 @@ public abstract interface class io/vaxcer/web/routing/RouteAccess {
 }
 
 public abstract interface class io/vaxcer/web/routing/RouteContributor {
+	public fun afterRoutesRegistered ()V
 	public abstract fun register (Lio/vaxcer/web/routing/RoutesBuilder;)V
+}
+
+public final class io/vaxcer/web/routing/RouteContributor$DefaultImpls {
+	public static fun afterRoutesRegistered (Lio/vaxcer/web/routing/RouteContributor;)V
 }
 
 public abstract interface class io/vaxcer/web/routing/RouteHandler {

@@ -5,6 +5,7 @@ import io.vaxcer.core.container.InjectionPoint
 import io.vaxcer.core.container.VaxelContainer
 import io.vaxcer.core.container.VaxelDefinition
 import io.vaxcer.core.env.Environment
+import io.vaxcer.core.sortedByOrder
 import io.vaxcer.web.http.HttpHeaders
 import io.vaxcer.web.http.HttpMethod
 import io.vaxcer.web.http.HttpResponse
@@ -12,6 +13,7 @@ import io.vaxcer.web.json.JsonCodec
 import io.vaxcer.web.routing.Route
 import io.vaxcer.web.routing.RouteContributor
 import io.vaxcer.web.routing.RoutesBuilder
+import org.slf4j.LoggerFactory
 import tools.jackson.core.JacksonException
 import tools.jackson.core.JsonToken
 import tools.jackson.core.ObjectReadContext
@@ -64,10 +66,21 @@ public class OpenApiModule : VaxcerModule {
                 val bytes = readOpenApiResource(source)
                 OpenApiEndpoint(properties) { bytes }
             } else {
-                val info = generatedInfo(properties, environment)
+                val specVersion = environment.property<String>("vaxcer.openapi.spec-version") ?: DEFAULT_SPEC_VERSION
+                val generator = OpenApiGenerator(specVersion, generatedInfo(properties, environment))
+                val customizers = container.getAll<OpenApiDocumentCustomizer>().sortedByOrder()
                 val codec = resolver.resolve(InjectionPoint(JsonCodec::class))!!
                 val excluded = if (properties.ui) setOf(properties.path, properties.uiPath) else setOf(properties.path)
-                OpenApiEndpoint(properties) { routes -> codec.write(OpenApiGenerator(info).generate(routes, excluded)) }
+                OpenApiEndpoint(properties) { routes ->
+                    val result = generator.prepare(routes, customizers, excluded)
+                    if (result.omitted.isNotEmpty()) {
+                        LoggerFactory.getLogger(OpenApiModule::class.java).warn(
+                            "OpenAPI {} omitted features that require OpenAPI 3.2: {}",
+                            specVersion, result.omitted.joinToString(),
+                        )
+                    }
+                    codec.write(result.document)
+                }
             }
         })
     }
@@ -117,10 +130,12 @@ internal class OpenApiEndpoint(
     private val properties: OpenApiProperties,
     private val loadDocument: (List<Route>) -> ByteArray,
 ) : RouteContributor {
+    private lateinit var document: Lazy<ByteArray>
+
     override fun register(routes: RoutesBuilder) {
-        val document by lazy { loadDocument(routes.registeredRoutes) }
+        document = lazy { loadDocument(routes.registeredRoutes) }
         routes.get(properties.path) {
-            HttpResponse(headers = HttpHeaders.of(HttpHeaders.CONTENT_TYPE to JsonCodec.CONTENT_TYPE), body = document)
+            HttpResponse(headers = HttpHeaders.of(HttpHeaders.CONTENT_TYPE to JsonCodec.CONTENT_TYPE), body = document.value)
         }
         if (properties.ui) {
             val page = swaggerUi(properties.title, properties.path).toByteArray(Charsets.UTF_8)
@@ -128,6 +143,11 @@ internal class OpenApiEndpoint(
                 HttpResponse(headers = HttpHeaders.of(HttpHeaders.CONTENT_TYPE to "text/html; charset=UTF-8"), body = page)
             }
         }
+    }
+
+    @Suppress("RETURN_VALUE_NOT_USED") // Initialize the cached bytes before the server binds.
+    override fun afterRoutesRegistered() {
+        document.value
     }
 
     private fun swaggerUi(title: String, documentPath: String): String {

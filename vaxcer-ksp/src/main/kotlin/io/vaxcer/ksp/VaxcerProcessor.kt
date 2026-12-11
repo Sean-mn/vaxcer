@@ -543,6 +543,7 @@ internal class VaxcerProcessor(
         fun visitArgument(value: Any?) {
             when (value) {
                 is KSType -> visit(value)
+                is KSAnnotation -> value.arguments.forEach { visitArgument(it.value) }
                 is List<*> -> value.forEach(::visitArgument)
             }
         }

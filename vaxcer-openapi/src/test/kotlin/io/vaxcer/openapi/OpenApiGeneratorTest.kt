@@ -14,6 +14,7 @@ import io.mockk.mockk
 import io.vaxcer.web.mvc.HandlerInfo
 import io.vaxcer.web.http.HttpMethod
 import io.vaxcer.web.http.HttpResponse
+import io.vaxcer.web.http.ServerSentEvent
 import io.vaxcer.web.http.StandardHttpStatus
 import io.vaxcer.web.http.HttpMethod.GET
 import io.vaxcer.web.http.HttpMethod.POST
@@ -27,6 +28,7 @@ import java.util.UUID
 import kotlin.reflect.KFunction
 import kotlin.reflect.KClass
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 
 class OpenApiGeneratorTest {
@@ -42,6 +44,7 @@ class OpenApiGeneratorTest {
         @get:JsonIgnore val internal: String = "",
     )
     data class CreateUser(val name: String, val age: Int?)
+    data class Groups<T>(val byName: Map<String, List<T?>?>, val latest: T)
 
     class UserController {
         fun get(@PathVariable id: UUID, @RequestHeader("X-Tenant") tenant: String?, @CookieValue session: String): User = error("unused")
@@ -54,6 +57,12 @@ class OpenApiGeneratorTest {
         fun avatar(@PathVariable id: UUID, @FormField file: FilePart, @FormField note: String?) = Unit
 
         fun stream(): Flow<User> = emptyFlow()
+        fun text(): Flow<String> = emptyFlow()
+        fun bytes(): Flow<ByteArray> = emptyFlow()
+
+        fun groups(): Groups<Status?> = error("unused")
+
+        fun importUsers(@RequestBody users: Flow<CreateUser>): Flow<ServerSentEvent<String>> = emptyFlow()
     }
 
     private val document: Map<String, Any?> = run {
@@ -68,8 +77,8 @@ class OpenApiGeneratorTest {
         OpenApiGenerator(OpenApiInfo(title = "Users", version = "2")).generate(router.routes)
     }
 
-    @Suppress("UNCHECKED_CAST")
-    private fun at(vararg keys: String): Any? = keys.fold(document as Any?) { node, key -> (node as Map<String, Any?>)[key] }
+    private fun at(vararg keys: String, source: Map<String, Any?> = document): Any? =
+        keys.fold(source as Any?) { node, key -> (node as Map<*, *>)[key] }
 
     @Test
     fun `when a handler declares typed parameters then the document records their location and requirement`() {
@@ -126,6 +135,18 @@ class OpenApiGeneratorTest {
     }
 
     @Test
+    fun `nullable generic values remain nullable inside collections and enum constraints`() {
+        val router = Router()
+        router.documentedRoute(UserController::class, GET, "/groups", UserController()::groups)
+        val doc = OpenApiGenerator().generate(router.routes)
+        val nullableStatus = mapOf("type" to listOf("string", "null"), "enum" to listOf("ACTIVE", "CLOSED", null))
+        assertEquals(nullableStatus, at("components", "schemas", "GroupsStatus", "properties", "latest", source = doc))
+        assertEquals(listOf("byName"), at("components", "schemas", "GroupsStatus", "required", source = doc))
+        assertEquals(mapOf("type" to listOf("array", "null"), "items" to nullableStatus),
+            at("components", "schemas", "GroupsStatus", "properties", "byName", "additionalProperties", source = doc))
+    }
+
+    @Test
     fun `when a lambda route has a path variable then the document includes a required path parameter`() {
         assertEquals(
             listOf(mapOf("name" to "name", "in" to "path", "required" to true, "schema" to mapOf("type" to "string"))),
@@ -148,6 +169,74 @@ class OpenApiGeneratorTest {
 
         assertEquals(setOf("/status"), (next["paths"] as Map<*, *>).keys)
         assertNull(next["components"])
+    }
+
+    @Test
+    fun `OpenAPI 3_2 places CONNECT in additionalOperations alongside standard methods`() {
+        val router = Router()
+        router.routes {
+            route(HttpMethod.CONNECT, "/tunnel") { HttpResponse.ok("") }
+            get("/tunnel") { HttpResponse.ok("") }
+        }
+        val info = OpenApiInfo(title = "Tunnel", version = "2")
+        val result = OpenApiGenerator("3.2.1", info).generate(router.routes)
+        val operation = mapOf("responses" to mapOf("default" to mapOf("description" to "Response")))
+
+        assertEquals("3.2.1", result["openapi"])
+        assertEquals("2", at("info", "version", source = result))
+        assertEquals(
+            mapOf("get" to operation, "additionalOperations" to mapOf("CONNECT" to operation)),
+            at("paths", "/tunnel", source = result),
+        )
+    }
+
+    @Test
+    fun `stream schemas describe NDJSON records and server-sent events for each spec version`() {
+        val router = Router()
+        router.documentedRoute(UserController::class, POST, "/import", UserController()::importUsers)
+        val latest = OpenApiGenerator("3.2.1").generate(router.routes)
+        val initial = OpenApiGenerator("3.2.0").generate(router.routes)
+        assertEquals(latest + ("openapi" to "3.2.0"), initial)
+        val default = OpenApiGenerator().generate(router.routes)
+        val record = mapOf("\$ref" to "#/components/schemas/CreateUser")
+        fun ndjson(doc: Map<String, Any?>) = at("paths", "/import", "post", "requestBody", "content", "application/x-ndjson", source = doc)
+        fun events(doc: Map<String, Any?>) = at("paths", "/import", "post", "responses", "200", "content", "text/event-stream", source = doc)
+
+        assertEquals(mapOf("itemSchema" to record), ndjson(latest))
+        val eventStream = events(latest) as Map<*, *>
+        assertEquals(setOf("text/event-stream"), (at("paths", "/import", "post", "responses", "200", "content", source = latest) as Map<*, *>).keys)
+        assertEquals(setOf("itemSchema"), eventStream.keys)
+        assertEquals("object", (eventStream["itemSchema"] as Map<*, *>)["type"])
+        assertEquals(mapOf("schema" to record), ndjson(default))
+        assertEquals(mapOf("schema" to mapOf("type" to "string")), events(default))
+    }
+
+    @Test
+    fun `stream responses list their default format first and the alternatives selected by Accept`() {
+        val router = Router()
+        val controller = UserController()
+        router.documentedRoute(UserController::class, GET, "/users", controller::stream)
+        router.documentedRoute(UserController::class, GET, "/text", controller::text)
+        router.documentedRoute(UserController::class, GET, "/bytes", controller::bytes)
+        for (version in listOf("3.1.0", "3.2.0", "3.2.1")) {
+            val doc = OpenApiGenerator(version).generate(router.routes)
+            fun content(path: String) = at("paths", path, "get", "responses", "200", "content", source = doc) as Map<*, *>
+            for ((path, default) in mapOf("/users" to "application/json", "/text" to "text/plain", "/bytes" to "application/octet-stream")) {
+                assertEquals(listOf(default, "text/event-stream", "application/x-ndjson"), content(path).keys.toList())
+            }
+            if (version == "3.1.0") {
+                assertEquals(emptyMap<String, Any?>(), content("/users")["application/x-ndjson"])
+            } else {
+                assertEquals(mapOf("itemSchema" to mapOf("\$ref" to "#/components/schemas/User")), content("/users")["application/x-ndjson"])
+                assertEquals(mapOf("itemSchema" to mapOf("type" to "string", "contentEncoding" to "base64")), content("/bytes")["application/x-ndjson"])
+                assertEquals("object", at("paths", "/users", "get", "responses", "200", "content", "text/event-stream", "itemSchema", "type", source = doc))
+            }
+        }
+    }
+
+    @Test
+    fun `an unsupported specification version is rejected`() {
+        assertFailsWith<IllegalArgumentException> { OpenApiGenerator("4.0.0") }
     }
 }
 

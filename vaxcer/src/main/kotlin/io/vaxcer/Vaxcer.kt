@@ -279,7 +279,8 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
             container.vaxelsAnnotatedWith(RestController::class).forEach { registrar.register(it) }
             container.vaxelsAnnotatedWith(ControllerAdvice::class).forEach { registrar.registerAdvice(it) }
             routeBlocks.forEach { router.routes(it) }
-            container.getAll<RouteContributor>().forEach { router.routes(it::register) }
+            val contributors = container.getAll<RouteContributor>()
+            contributors.forEach { router.routes(it::register) }
             if (settings.health.enabled) {
                 val health = HealthEndpoint(container.getAll<HealthIndicator>(), settings.health.path, settings.health.timeout, codec, stopping)
                 val taken = health.paths.filter { (router.match(HttpMethod.GET, it) as? RouteMatch.Found)?.pathVariables?.isEmpty() == true }
@@ -289,6 +290,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
                 }
                 router.routes(health::register)
             }
+            contributors.forEach { it.afterRoutesRegistered() }
             if (registrar.generatedHandlerCount > 0) {
                 log.info("Registered {} handlers, {} with generated invokers", registrar.handlerCount, registrar.generatedHandlerCount)
             }
