@@ -127,6 +127,20 @@ Set connection details only for modules your application uses. Use these names w
 | `vaxcer.data.datasource.pool.max-acquire-time` | `5s` | Maximum time to wait for a pooled connection |
 | `vaxcer.data.datasource.pool.validation-query` | None | SQL used to validate connections. If empty, use the driver's validation |
 
+### vaxcer.data.flyway (vaxcer-data-flyway) {#data-flyway}
+
+| Key | Default | Description |
+|---|---|---|
+| `vaxcer.data.flyway.enabled` | `false` | Run pending migrations during `runVaxcer` startup |
+| `vaxcer.data.flyway.jdbc-url` | Derived from a plain datasource URL | JDBC URL for migrations. Set this explicitly for TLS, failover, or query options. JDBC and R2DBC drivers use different option names. |
+| `vaxcer.data.flyway.username`, `vaxcer.data.flyway.password` | Resolved datasource credentials | Override each value independently to use a migration account. Keep credentials in these settings when specifying a JDBC URL. |
+| `vaxcer.data.flyway.default-schema` | Driver default | Default schema for migrations and Flyway's schema history table |
+| `vaxcer.data.flyway.locations` | `["classpath:db/migration"]` | Locations to scan for migration files |
+
+For a plain datasource URL, Flyway connects to the database name resolved by R2DBC. For example, `r2dbc:postgresql://db/orders+archive` selects the database named `orders+archive`. If a PostgreSQL URL omits the database name, Flyway uses the datasource username as the database name, even when you configure a separate migration account. For MariaDB, specify the JDBC target explicitly if the database name contains `?`.
+
+[Install Flyway and add a migration](../guide/data/#flyway)
+
 ### vaxcer.data.redis (vaxcer-data-redis) {#data-redis-vaxcer-data-redis}
 
 | Key | Default | Description |

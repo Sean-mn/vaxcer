@@ -127,6 +127,20 @@ TOML 파일의 `[vaxcer.env]` 아래에 각 속성 경로와 연결할 환경 �
 | `vaxcer.data.datasource.pool.max-acquire-time` | `5s` | 풀에서 연결을 얻을 때까지 기다리는 최대 시간 |
 | `vaxcer.data.datasource.pool.validation-query` | 없음 | 연결 검증에 사용할 SQL. 비워 두면 드라이버의 검증 기능을 사용 |
 
+### vaxcer.data.flyway (vaxcer-data-flyway) {#data-flyway}
+
+| 키 | 기본값 | 설명 |
+|---|---|---|
+| `vaxcer.data.flyway.enabled` | `false` | `runVaxcer` 기동 시 새 마이그레이션을 적용 |
+| `vaxcer.data.flyway.jdbc-url` | 옵션 없는 데이터소스 URL에서 생성 | 마이그레이션용 JDBC URL. TLS, 장애 조치, 쿼리 옵션이 있으면 직접 지정하세요. JDBC와 R2DBC 드라이버의 옵션 이름이 다를 수 있습니다. |
+| `vaxcer.data.flyway.username`, `vaxcer.data.flyway.password` | 해석된 데이터소스 인증 정보 | 마이그레이션 계정을 사용하려면 필요한 값만 재지정하세요. JDBC URL을 지정할 때도 인증 정보는 이 설정에 넣으세요. |
+| `vaxcer.data.flyway.default-schema` | 드라이버 기본값 | 마이그레이션과 Flyway 이력 테이블의 기본 스키마 |
+| `vaxcer.data.flyway.locations` | `["classpath:db/migration"]` | 마이그레이션 파일을 찾을 경로 목록 |
+
+옵션이 없는 데이터소스 URL에서는 Flyway가 R2DBC에서 해석한 데이터베이스 이름을 사용합니다. 예를 들어 `r2dbc:postgresql://db/orders+archive`의 데이터베이스 이름은 `orders+archive`입니다. PostgreSQL URL에서 데이터베이스 이름을 생략하면 마이그레이션 계정을 따로 지정해도 데이터소스의 사용자 이름을 데이터베이스 이름으로 사용합니다. MariaDB에서 데이터베이스 이름에 `?`가 있으면 JDBC 접속 대상을 직접 지정하세요.
+
+[Flyway 설치와 마이그레이션 추가](../guide/data/#flyway)
+
 ### vaxcer.data.redis (vaxcer-data-redis) {#data-redis-vaxcer-data-redis}
 
 | 키 | 기본값 | 설명 |
