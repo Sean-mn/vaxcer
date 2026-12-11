@@ -51,7 +51,8 @@ class OrderController(private val orders: OrderService) {
 | `@RequestParam q: String` | 쿼리 파라미터 `q`. `List<T>`로 선언하면 같은 이름의 값을 모두 받습니다 |
 | `@RequestHeader(header = HttpHeader.AUTHORIZATION) token: String` | `Authorization` 헤더 |
 | `@RequestHeader("X-Tenant") tenant: String` | 직접 지정한 이름의 헤더 |
-| `@RequestBody body: T` | JSON 본문 (Jackson). [요청 본문 검증](./validation)에는 `@Valid` 사용 |
+| `@RequestBody body: CreateOrder` | Jackson이 JSON을 DTO로 변환합니다. 필드를 검증하려면 `@Valid`를 붙이세요. |
+| `@RequestBody body: String` 또는 `ByteArray` | 본문을 각각 텍스트 또는 바이트로 읽습니다. |
 | `@CookieValue session: String` | 쿠키 `session`. 이름을 바꾸려면 `@CookieValue("sid")` |
 | `@FormField name: String` | 폼 필드. [폼과 파일 업로드](#폼과-파일-업로드) 참고 |
 | `@FormField file: FilePart` | 업로드한 파일. `List<FilePart>`로 선언하면 같은 이름의 파일을 모두 받습니다 |
@@ -61,11 +62,9 @@ class OrderController(private val orders: OrderService) {
 | `ctx: RequestContext` | [요청 컨텍스트](./execution-model#요청-컨텍스트) |
 | 어노테이션 없는 단순 타입 | 같은 이름의 쿼리 파라미터 |
 
-요청에서 값을 생략하면 다음 순서로 처리합니다.
+요청에서 단일 값을 생략하면 Kotlin 기본값을 사용하고, 기본값이 없으면 nullable 파라미터에 `null`을 전달합니다. 필수 값이 없으면 HTTP 400으로 응답합니다. 검증 대상인 파라미터에 `@NotNull`을 붙이면 Kotlin 기본값을 적용하기 전에 검증에 실패합니다. [HTTP 파라미터 검증](./validation#경로-변수와-쿼리-파라미터-검증)
 
-- 기본값을 선언했으면 그 값을 사용합니다.
-- 기본값이 없고 타입이 `null`을 허용하면 `null`을 전달합니다.
-- 그 밖의 필수 파라미터는 값이 없으면 400으로 응답합니다.
+쿼리, 헤더, 폼에서 컬렉션을 받고 기본값을 선언하지 않았다면, 값이 하나도 없을 때 `List<T>`와 `Set<T>`는 빈 컬렉션을 받습니다. nullable 컬렉션은 같은 경우에 `null`을 받습니다.
 
 어노테이션이 없는 복합 타입을 기본 규칙으로 바인딩할 수 없으면 앱이 시작할 때 오류가 발생합니다. 큰 요청 본문은 `Flow`나 `RequestBodyStream`으로 [나눠 읽으세요](./streaming#요청-본문).
 
