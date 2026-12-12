@@ -1,0 +1,278 @@
+package io.vaxcer.data
+
+import io.mockk.Called
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
+import io.mockk.verifySequence
+import io.r2dbc.spi.Connection
+import io.r2dbc.spi.ConnectionFactory
+import io.r2dbc.spi.TransactionDefinition
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.reactive.asPublisher
+import kotlinx.coroutines.runBlocking
+import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Nested
+import org.junit.jupiter.api.Test
+import java.sql.SQLException
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+import kotlin.test.fail
+
+class DatabaseClientTest {
+    private val connection = mockk<Connection>()
+    private val factory = mockk<ConnectionFactory>()
+    private val database = mockk<Database> { every { connectionFactory } returns factory }
+    private val client = DatabaseClient(database)
+
+    @Nested
+    @DisplayName("When the client borrows a connection")
+    inner class PooledConnection {
+        private val closeFailure = SQLException("Close failed", "08003")
+
+        init {
+            every { factory.create() } returns flowOf(connection).asPublisher()
+            every { connection.close() } returns flow<Void> { throw closeFailure }.asPublisher()
+        }
+
+        @Test
+        fun `it reports a close failure after the block succeeds`() = runBlocking {
+            val thrown = assertFailsWith<SQLException> {
+                client.withConnection { assertSame(connection, it) }
+            }
+
+            assertSame(closeFailure, thrown)
+            verify(exactly = 1) { connection.close() }
+        }
+
+        @Test
+        fun `it preserves the block failure and suppresses a close failure`() = runBlocking {
+            val blockFailure = IllegalStateException("Work failed")
+
+            val thrown = assertFailsWith<IllegalStateException> {
+                client.withConnection { throw blockFailure }
+            }
+
+            assertSame(blockFailure, thrown)
+            assertEquals(listOf(closeFailure), thrown.suppressed.toList())
+            verify(exactly = 1) { connection.close() }
+        }
+    }
+
+    @Nested
+    @DisplayName("When the client opens the transaction")
+    inner class ClientOwned {
+        private val completed = emptyFlow<Void>().asPublisher()
+
+        init {
+            every { factory.create() } returns flowOf(connection).asPublisher()
+            every { connection.beginTransaction(any<TransactionDefinition>()) } returns completed
+            every { connection.commitTransaction() } returns completed
+            every { connection.rollbackTransaction() } returns completed
+            every { connection.close() } returns completed
+        }
+
+        @Test
+        fun `it commits and closes only once after nested work succeeds`() = runBlocking {
+            val result = client.transactional {
+                client.transactional {
+                    client.withConnection {
+                        assertSame(connection, it)
+                        "saved"
+                    }
+                }
+            }
+
+            assertEquals("saved", result)
+            assertNull(client.currentTransactionConnection())
+            verifySequence {
+                factory.create()
+                connection.beginTransaction(any<TransactionDefinition>())
+                connection.commitTransaction()
+                connection.close()
+            }
+        }
+
+        @Test
+        fun `it rolls back before closing when the block fails`() = runBlocking {
+            val failure = IllegalStateException("Write failed")
+
+            val thrown = assertFailsWith<IllegalStateException> { client.transactional { throw failure } }
+
+            assertEquals(failure.message, thrown.message)
+            verifySequence {
+                connection.beginTransaction(any<TransactionDefinition>())
+                connection.rollbackTransaction()
+                connection.close()
+            }
+        }
+
+        @Test
+        fun `it rolls back and releases the connection on cancellation`() = runBlocking {
+            val job = launch {
+                client.transactional {
+                    cancel()
+                    awaitCancellation()
+                }
+            }
+
+            job.join()
+            assertTrue(job.isCancelled)
+            verifySequence {
+                connection.beginTransaction(any<TransactionDefinition>())
+                connection.rollbackTransaction()
+                connection.close()
+            }
+        }
+
+        @Test
+        fun `it reports both failures when commit and rollback fail`() = runBlocking {
+            val commitFailure = SQLException("Commit failed", "40001")
+            val rollbackFailure = SQLException("Rollback failed", "08003")
+            every { connection.commitTransaction() } returns flow<Void> { throw commitFailure }.asPublisher()
+            every { connection.rollbackTransaction() } returns flow<Void> { throw rollbackFailure }.asPublisher()
+
+            val thrown = assertFailsWith<SQLException> { client.transactional { Unit } }
+
+            assertSame(commitFailure, thrown)
+            assertEquals(listOf(rollbackFailure), thrown.suppressed.toList())
+            verifySequence {
+                connection.beginTransaction(any<TransactionDefinition>())
+                connection.commitTransaction()
+                connection.rollbackTransaction()
+                connection.close()
+            }
+        }
+
+        @Nested
+        @DisplayName("When the caller keeps the connection")
+        inner class BorrowedConnection {
+            @Test
+            fun `it runs successive transactions on the same session and restores auto-commit`() = runBlocking {
+                every { connection.isAutoCommit } returnsMany listOf(true, false, true, false)
+                every { connection.setAutoCommit(true) } returns completed
+
+                repeat(2) {
+                    val result = client.transactional(connection) {
+                        client.transactional(connection) {
+                            client.withConnection { session ->
+                                assertSame(connection, session)
+                                "saved"
+                            }
+                        }
+                    }
+                    assertEquals("saved", result)
+                    assertNull(client.currentTransactionConnection())
+                }
+
+                verify { factory wasNot Called }
+                verifySequence {
+                    repeat(2) {
+                        connection.isAutoCommit
+                        connection.beginTransaction(any<TransactionDefinition>())
+                        connection.commitTransaction()
+                        connection.isAutoCommit
+                        connection.setAutoCommit(true)
+                    }
+                }
+            }
+
+            @Test
+            fun `it rolls back on cancellation and keeps the connection open`() = runBlocking {
+                every { connection.isAutoCommit } returns true
+                val job = launch {
+                    client.transactional(connection) {
+                        cancel()
+                        awaitCancellation()
+                    }
+                }
+                job.join()
+
+                assertTrue(job.isCancelled)
+                verifySequence {
+                    connection.isAutoCommit
+                    connection.beginTransaction(any<TransactionDefinition>())
+                    connection.rollbackTransaction()
+                    connection.isAutoCommit
+                }
+            }
+
+            @Test
+            fun `it completes an in-flight commit before returning the connection on cancellation`() = runBlocking {
+                every { connection.isAutoCommit } returns true
+                val committing = CompletableDeferred<Unit>()
+                val finish = CompletableDeferred<Unit>()
+                var committed = false
+                every { connection.commitTransaction() } returns flow<Void> {
+                    committing.complete(Unit)
+                    finish.await()
+                    committed = true
+                }.asPublisher()
+
+                val job = launch { client.transactional(connection) {} }
+                committing.await()
+                job.cancel()
+                finish.complete(Unit)
+                job.join()
+
+                assertTrue(committed)
+                verifySequence {
+                    connection.isAutoCommit
+                    connection.beginTransaction(any<TransactionDefinition>())
+                    connection.commitTransaction()
+                    connection.isAutoCommit
+                }
+            }
+
+            @Test
+            fun `it leaves an unbound connection in manual commit mode to its owner`() = runBlocking {
+                every { connection.isAutoCommit } returns false
+
+                assertFailsWith<IllegalStateException> {
+                    client.transactional(connection) { fail("Unexpected transaction on a busy connection") }
+                }
+                verifySequence { connection.isAutoCommit }
+            }
+        }
+    }
+
+    @Nested
+    @DisplayName("When the caller supplies an active connection")
+    inner class CallerOwned {
+        @Test
+        fun `it reuses the connection and leaves commit and close to the caller`() = runBlocking {
+            client.withTransactionConnection(connection) {
+                client.transactional(connection) {
+                    client.transactional { assertSame(connection, client.currentTransactionConnection()) }
+                }
+            }
+
+            assertNull(client.currentTransactionConnection())
+            verify { listOf(factory, connection) wasNot Called }
+        }
+
+        @Test
+        fun `it rejects a different connection and preserves the original binding`() = runBlocking {
+            val other = mockk<Connection>()
+            client.withTransactionConnection(connection) {
+                assertFailsWith<IllegalStateException> {
+                    client.withTransactionConnection(other) { fail("Unexpected transaction replacement") }
+                }
+                assertFailsWith<IllegalStateException> {
+                    client.transactional(other) { fail("Unexpected transaction on a second connection") }
+                }
+                assertSame(connection, client.currentTransactionConnection())
+            }
+            verify { other wasNot Called }
+        }
+    }
+}

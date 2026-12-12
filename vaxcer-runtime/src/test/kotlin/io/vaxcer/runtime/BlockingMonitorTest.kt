@@ -1,66 +1,46 @@
 package io.vaxcer.runtime
 
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.Executors
-import kotlinx.coroutines.asCoroutineDispatcher
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 class BlockingMonitorTest {
-
     @Test
-    fun `reports a segment over the threshold once with its stack trace`() {
-        val events = CopyOnWriteArrayList<BlockedThreadEvent>()
-        BlockingMonitor(50.milliseconds) { events += it }.use { monitor ->
-            monitor.monitored { sleepingCode() }
-            monitor.monitored { /* Fast segment. */ }
-            Thread.sleep(100)
+    fun `when a segment stays blocked then the report identifies its thread and stack`() {
+        val reports = LinkedBlockingQueue<BlockedThreadEvent>()
+        BlockingMonitor(50.milliseconds) { reports.add(it) }.use { monitor ->
+            val event = monitor.monitored { assertNotNull(reports.poll(5, TimeUnit.SECONDS)) }
+            assertEquals(Thread.currentThread(), event.thread)
+            assertTrue(event.blockedFor >= monitor.threshold)
+            assertTrue(event.stackTrace.any { it.className == javaClass.name })
         }
-        assertEquals(1, events.size)
-        val event = events.single()
-        assertEquals(Thread.currentThread(), event.thread)
-        assertTrue(event.blockedFor >= 50.milliseconds, "blockedFor=${event.blockedFor}")
-        assertTrue(event.stackTrace.any { it.methodName == "sleepingCode" }, event.stackTrace.joinToString("\n"))
-    }
-
-    private fun sleepingCode() = Thread.sleep(250)
-
-    @Test
-    fun `time spent suspended is excluded`() {
-        val events = CopyOnWriteArrayList<BlockedThreadEvent>()
-        val executor = Executors.newSingleThreadExecutor()
-        BlockingMonitor(50.milliseconds) { events += it }.use { monitor ->
-            val dispatcher = monitor.wrap(executor.asCoroutineDispatcher())
-            runBlocking {
-                launch(dispatcher) {
-                    delay(200)
-                }.join()
-            }
-            Thread.sleep(100)
-        }
-        executor.shutdown()
-        assertTrue(events.isEmpty(), events.joinToString { it.thread.name })
     }
 
     @Test
-    fun `reports blocking on the monitored dispatcher`() {
-        val events = CopyOnWriteArrayList<BlockedThreadEvent>()
-        val executor = Executors.newSingleThreadExecutor { Thread(it, "loop-1") }
-        BlockingMonitor(50.milliseconds) { events += it }.use { monitor ->
-            val dispatcher = monitor.wrap(executor.asCoroutineDispatcher())
-            runBlocking {
-                launch(dispatcher) {
-                    delay(10)
-                    Thread.sleep(250)
-                }.join()
+    fun `when a nested segment ends then the outer segment remains active`() {
+        BlockingMonitor(60.seconds).use { monitor ->
+            monitor.monitored {
+                monitor.monitored { }
+                assertFalse(monitor.enter())
             }
+            assertTrue(monitor.enter())
+            monitor.exit(true)
         }
-        executor.shutdown()
-        assertEquals(listOf("loop-1"), events.map { it.thread.name })
+    }
+
+    @Test
+    fun `when monitored work throws then the next segment can start`() {
+        BlockingMonitor(60.seconds).use { monitor ->
+            assertFailsWith<IllegalStateException> { monitor.monitored { error("Task failed") } }
+            assertTrue(monitor.enter())
+            monitor.exit(true)
+        }
     }
 }

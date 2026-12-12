@@ -1,0 +1,137 @@
+---
+description: Declarative HTTP interfaces and WebClient requests
+---
+
+# HTTP clients
+
+Use `@HttpClient` to declare an external HTTP API as an interface. Inject a `WebClient` to build requests in code.
+
+Both use the JDK's nonblocking `HttpClient`. The calling coroutine resumes when the response arrives. Cancelling the coroutine cancels the HTTP request. By default, outgoing calls carry the current request ID in the `X-Request-Id` header.
+
+## @HttpClient
+
+Declare an interface in a scanned package and annotate it with `@HttpClient`. Use the same mapping annotations as a controller. Other Vaxels can receive the interface through their constructors.
+
+```kotlin
+@HttpClient(url = "\${services.user.url}")
+interface UserClient {
+    @GetMapping("/users/{id}")
+    suspend fun find(@PathVariable id: Long): User?               // Returns null for a 404 response.
+
+    @GetMapping("/users")
+    suspend fun search(@RequestParam q: String, @RequestHeader("X-Tenant") tenant: String): List<User>
+
+    @PostMapping("/users")
+    suspend fun create(@RequestBody request: CreateUser): User
+
+    @DeleteMapping("/users/{id}")
+    suspend fun delete(@PathVariable id: Long)
+}
+
+@Service
+class SignupService(private val users: UserClient)
+```
+
+- Declare every request method as `suspend`. An invalid declaration causes startup to fail.
+- Use one mapping annotation per method. For `@RequestMapping`, specify one HTTP method, as in `methods = [HttpMethod.GET]`.
+- If you omit the name in `@RequestHeader`, the parameter `xRevision` sends the `x-revision` header. Use `@RequestHeader("xRevision")` if the API expects the name without a hyphen. For a standard header, you can also use an enum such as `@RequestHeader(header = HttpHeader.AUTHORIZATION)`.
+- `url` accepts `${...}` configuration placeholders. Set `name` to choose the Vaxel name. The default is the interface name with its first letter in lowercase.
+
+When the response fits within the size limit, the return type determines how the client handles it.
+
+| Return type | Behavior |
+|---|---|
+| `T` | Reads a 2xx response body as `T` and deserializes objects from JSON. Other status codes throw `WebClientResponseException` |
+| `T?` | Returns `null` for 404 |
+| `Unit` | Reads and discards the body. Throws `WebClientResponseException` for a non-2xx status |
+| `ClientResponse` | Returns the response for any status |
+
+## WebClient
+
+Inject `WebClient` through the constructor and set the service's base URL and headers. In this example, `charge` returns the payment result and `status` returns the status code. Both calls buffer the response body in memory.
+
+```kotlin
+@Service
+class PaymentGateway(webClient: WebClient) {
+    private val client = webClient.withBaseUrl("https://pay.example.com").withHeader("Authorization", "Bearer ...")
+
+    suspend fun charge(request: Charge): Receipt =
+        client.post("/charges").body(request).timeout(10.seconds).retrieve()
+
+    suspend fun receipt(id: String): Receipt? =
+        client.get("/receipts/{id}", id).retrieveOrNull()           // Returns null for a 404 response.
+
+    suspend fun status(id: String): HttpStatus =
+        client.get("/charges/{id}", id).query("expand", "all").exchange().status
+}
+```
+
+- Pass one argument for each URI placeholder, such as `{name}`. The client URL-encodes each argument and fills the placeholders in order.
+- Use `body(value)` for JSON, `body(bytes, contentType)` for bytes, and `textBody(text)` for text.
+- `retrieve<T>()` reads the body of a successful response. For a non-2xx response, it throws `WebClientResponseException`. Inspect the exception's `status`, `headers`, and `body` properties for details.
+- `exchange()` returns a `ClientResponse` for any status. Use `body<T>()` or `bodyAsString()` to read the body and `requireSuccess()` to check the status.
+- Connection failures and timeouts throw `WebClientRequestException`.
+- `withBaseUrl` and `withHeader` return new clients that share the connection pool.
+
+## Read an NDJSON response as a stream {#ndjson}
+
+Use `retrieveNdjson<T>()` when the server sends one JSON value per line. This function reads up to ten orders from the [order export stream](./streaming).
+
+```kotlin
+import io.vaxcer.web.client.WebClient
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
+
+suspend fun firstOrders(client: WebClient): List<Order> =
+    client.get("/orders/export").retrieveNdjson<Order>().take(10).toList()
+```
+
+Each time you collect the `Flow`, the client sends a new request. It sets `Accept: application/x-ndjson` unless the request already has an `Accept` header. In this example, `take(10)` cancels the HTTP body subscription after the tenth order. The subscription also ends if you cancel collection yourself.
+
+The client reads lines ending in LF or CRLF, skips blank lines, and accepts a final line without a newline. For a 2xx response, `max-response-size` limits each line in bytes, excluding the line ending. For other status codes, the same limit applies to the entire error body.
+
+Request interceptors run each time you collect the flow. On a 2xx response, they can read the status and headers as soon as the headers arrive. If `response.isStreaming` is `true`, reading `response.body` in an interceptor throws `IllegalStateException`. Read the body by collecting the flow.
+
+## Interceptors
+
+To add a header to every call or to time calls, register a `ClientInterceptor` as a Vaxel. It applies to the default `WebClient` and the `@HttpClient` proxies that use it. Multiple interceptors run in `@Order` order, and the first one wraps the others.
+
+```kotlin
+@Service
+class ApiKeyInterceptor(@Value("\${payments.api-key}") private val apiKey: String) : ClientInterceptor {
+    override suspend fun intercept(request: ClientRequest, next: ClientExchange): ClientResponse {
+        if (request.url.host == "pay.example.com") request.header("X-Api-Key", apiKey)
+        return next.proceed(request)
+    }
+}
+```
+
+Clients created with `withBaseUrl` and `withHeader` use the same interceptors. The [distributed tracing](./tracing) module adds the `traceparent` header this way.
+
+## Configuration
+
+To configure the default client, set these values in `src/main/resources/application.toml`. The example shows the defaults.
+
+```toml
+[vaxcer.http.client]
+connect-timeout = "5s"
+read-timeout = "30s"          # Override per request with timeout(...).
+propagate-request-id = true
+follow-redirects = true
+max-response-size = "10MB"
+```
+
+`@HttpClient` interfaces and the default `WebClient` share configuration and a connection pool. To create a separate client, call `WebClient.create(baseUrl, codec, WebClientOptions(...))`.
+
+For buffered calls, `max-response-size` sets the limit for the entire response. The default is `10MB` (10,485,760 bytes). In code, set `WebClientOptions.maxResponseSize` to a positive number of bytes.
+
+The client checks `Content-Length` and counts the bytes it reads. For responses to `HEAD` and for `304 Not Modified`, the header describes the representation size, so only received bytes count toward the limit. If the limit is exceeded, the client throws `WebClientRequestException` before handling the status code. For example, `retrieveOrNull()` throws this exception for an oversized 404 response.
+
+The `read-timeout` period starts when the request is sent. Its end depends on the JDK version.
+
+| JDK | Timeout ends when |
+|---|---|
+| 25 | The client receives the response headers |
+| 26 or later | The client receives the complete response body |
+
+[JDK HTTP request timeout](https://docs.oracle.com/en/java/javase/26/docs/api/java.net.http/java/net/http/HttpRequest.Builder.html#timeout(java.time.Duration))

@@ -9,11 +9,13 @@ import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.clients.consumer.MockConsumer
 import org.apache.kafka.clients.consumer.OffsetAndMetadata
 import org.apache.kafka.common.TopicPartition
+import org.apache.kafka.common.Uuid
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
@@ -23,7 +25,7 @@ class KafkaPollLoopTest {
     private val consumer = MockConsumer<ByteArray, ByteArray>("earliest").apply { setMaxPollRecords(1) }
 
     @Test
-    fun `a failed record is retried and the next offset is committed only after success`() = runBlocking {
+    fun `when record handling fails then the next offset is committed only after a successful retry`() = runBlocking {
         val done = AtomicBoolean()
         val offsets = mutableListOf<Long>()
         val sub = subscription { record ->
@@ -49,7 +51,7 @@ class KafkaPollLoopTest {
     }
 
     @Test
-    fun `other partitions can process and commit while a failed partition waits`() = runBlocking {
+    fun `when one partition waits for retry then other partitions can process and commit`() = runBlocking {
         val other = TopicPartition(partition.topic(), 1)
         val clock = TestTimeSource()
         val done = AtomicBoolean()
@@ -85,7 +87,7 @@ class KafkaPollLoopTest {
     }
 
     @Test
-    fun `reassignment clears the retry delay when a waiting partition is revoked`() = runBlocking {
+    fun `when a waiting partition is reassigned then its old retry delay is cleared`() = runBlocking {
         val done = AtomicBoolean()
         val offsets = mutableListOf<Long>()
         val sub = subscription { record ->
@@ -110,7 +112,7 @@ class KafkaPollLoopTest {
     }
 
     @Test
-    fun `revoking a partition during processing cancels the handler without committing`() = runBlocking {
+    fun `when a partition is revoked during processing then the handler is cancelled without a commit`() = runBlocking {
         val done = AtomicBoolean()
         val sub = subscription {
             consumer.schedulePollTask {
@@ -125,17 +127,18 @@ class KafkaPollLoopTest {
     }
 
     @Test
-    fun `an ownership change in the external store ends the consumer session`() = runBlocking {
+    fun `when external checkpoint ownership changes then the consumer session ends`() = runBlocking {
         assignRecord(8)
         val sub = subscription { throw KafkaPartitionOwnershipException("another consumer owns the partition") }
-        assertFailsWith<KafkaPartitionOwnershipException> {
+        val failure = assertFailsWith<KafkaPartitionOwnershipException> {
             withTimeout(5000) { KafkaPollLoop(consumer, sub, emptyList()).run { false } }
         }
+        assertNull(fatalConsumerError(failure))
         assertNull(consumer.committed(setOf(partition))[partition])
     }
 
     @Test
-    fun `subscriptions with external checkpoints skip Kafka offset commits`() = runBlocking {
+    fun `when offsets are stored externally then Kafka receives no offset commit`() = runBlocking {
         val done = AtomicBoolean()
         val listener = subscription { done.set(true) }
         val sub = object : KafkaCheckpointSubscription, KafkaSubscription by listener {
@@ -148,7 +151,7 @@ class KafkaPollLoopTest {
     }
 
     @Test
-    fun `checkpoint mirroring publishes the restored position and advances only after success`() = runBlocking {
+    fun `when checkpoint mirroring is enabled then the restored offset advances only after successful processing`() = runBlocking {
         val done = AtomicBoolean()
         var attempts = 0
         val listener = subscription { record ->
@@ -177,7 +180,7 @@ class KafkaPollLoopTest {
     }
 
     @Test
-    fun `an invalid checkpoint leaves every broker offset unchanged`() {
+    fun `when any checkpoint is invalid then every broker offset stays unchanged`() {
         val other = TopicPartition(partition.topic(), 1)
         val listener = subscription {}
         val sub = object : KafkaCheckpointSubscription, KafkaSubscription by listener {
@@ -190,14 +193,63 @@ class KafkaPollLoopTest {
         consumer.updateEndOffsets(partitions.associateWith { 10L })
         val previous = partitions.associateWith { OffsetAndMetadata(6L) }
         consumer.commitSync(previous)
-        assertFailsWith<InvalidKafkaCheckpoint> {
+        assertFailsWith<InvalidKafkaCheckpointException> {
             KafkaPollLoop(consumer, sub, emptyList()).onPartitionsAssigned(partitions)
         }
         assertEquals(previous, consumer.committed(partitions.toSet()))
     }
 
     @Test
-    fun `the subscription receives assignment before recovery and distinguishes revocation from loss`() {
+    fun `when a subscription rejects its stored checkpoint then recovery is fatal and leaves the offset unchanged`() {
+        val listener = subscription {}
+        val sub = object : KafkaCheckpointSubscription, KafkaSubscription by listener {
+            override val commitOffsetsToKafka = true
+            override suspend fun nextOffset(partition: TopicPartition): Long? =
+                throw InvalidKafkaCheckpointException("The stored topic ID has changed")
+        }
+        consumer.assign(listOf(partition))
+        val previous = mapOf(partition to OffsetAndMetadata(6L))
+        consumer.commitSync(previous)
+        val failure = assertFailsWith<InvalidKafkaCheckpointException> {
+            KafkaPollLoop(consumer, sub, emptyList()).onPartitionsAssigned(listOf(partition))
+        }
+        assertSame(failure, fatalConsumerError(IllegalStateException("Rebalance callback failed", failure)))
+        assertNull(fatalConsumerError(IllegalStateException("Checkpoint store unavailable")))
+        assertEquals(previous, consumer.committed(setOf(partition)))
+    }
+
+    @Test
+    fun `when the broker topic ID changes between assignments then an overlapping offset is not restored or mirrored`() {
+        val stored = Uuid.randomUuid()
+        var current = stored
+        val listener = subscription {}
+        val sub = object : KafkaCheckpointSubscription, KafkaSubscription by listener {
+            override val commitOffsetsToKafka = true
+            override suspend fun nextOffset(partition: TopicPartition): Long = error("Topic ID required")
+            override suspend fun nextOffsets(partitions: Collection<TopicPartition>, topicId: suspend () -> Uuid): Map<TopicPartition, Long?> {
+                if (topicId() != stored) throw InvalidKafkaCheckpointException("Topic ID mismatch")
+                return partitions.associateWith { 10L }
+            }
+        }
+        val partitions = listOf(partition)
+        consumer.assign(partitions)
+        consumer.updateBeginningOffsets(mapOf(partition to 0L))
+        consumer.updateEndOffsets(mapOf(partition to 20L))
+        val loop = KafkaPollLoop(consumer, sub, emptyList(), topicId = { current })
+        loop.onPartitionsAssigned(partitions)
+        assertEquals(10L, consumer.position(partition))
+
+        current = Uuid.randomUuid()
+        consumer.seek(partition, 0L)
+        val previous = mapOf(partition to OffsetAndMetadata(0L))
+        consumer.commitSync(previous)
+        assertFailsWith<InvalidKafkaCheckpointException> { loop.onPartitionsAssigned(partitions) }
+        assertEquals(0L, consumer.position(partition))
+        assertEquals(previous, consumer.committed(partitions.toSet()))
+    }
+
+    @Test
+    fun `when a rebalance occurs then the subscription receives assignment before recovery and distinct loss notifications`() {
         val events = mutableListOf<String>()
         val listener = object : ConsumerRebalanceListener {
             override fun onPartitionsAssigned(partitions: Collection<TopicPartition>) { events += "assigned $partitions" }
@@ -235,7 +287,7 @@ class KafkaPollLoopTest {
     }
 
     @Test
-    fun `consumption starts at the external checkpoint and rejects offsets outside the retained range`() {
+    fun `when an external checkpoint is restored then the offset must fall within the retained range`() {
         var checkpoint: Long? = null
         val listener = subscription {}
         val sub = object : KafkaCheckpointSubscription, KafkaSubscription by listener {

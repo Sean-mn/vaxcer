@@ -8,8 +8,6 @@ import kotlin.reflect.KType
 
 /** Common rules for reflective and generated Vaxel definitions. */
 internal object VaxelSupport {
-    private val SINGLE_PLACEHOLDER = Regex("""^\$\{([^:}]+)(?::(.*))?}$""")
-
     fun profileMatches(environment: Environment, profiles: Array<out String>): Boolean = environment.acceptsProfiles(*profiles)
 
     fun propertyMatches(environment: Environment, name: String, havingValue: String, matchIfMissing: Boolean): Boolean {
@@ -27,11 +25,10 @@ internal object VaxelSupport {
     fun value(environment: Environment, expression: String, type: KType, optional: Boolean, description: String): Any? {
         try {
             // Bind a single placeholder directly so it can resolve to a list or object.
-            val single = SINGLE_PLACEHOLDER.matchEntire(expression.trim())
+            val single = environment.singlePlaceholder(expression)
             if (single != null) {
-                val key = single.groupValues[1].trim()
-                environment.getTyped<Any>(key, type)?.let { return it }
-                val default = single.groups[2]?.value
+                val (key, default) = single
+                environment.bindPlaceholder(key, type)?.let { return it }
                 if (default == null) {
                     if (optional || type.isMarkedNullable) return null
                     throw VaxelCreationException("$description: missing property '$key'. Use \${$key:default} to supply a default")
@@ -46,18 +43,17 @@ internal object VaxelSupport {
 
     private fun convert(text: String, type: KType, description: String): Any? {
         val classifier = type.classifier as? KClass<*> ?: throw VaxelCreationException("$description: cannot determine the type")
-        if (classifier == List::class || classifier == Set::class || classifier == Collection::class) {
-            val element = elementClass(type)?.let { StringConverters.converterFor(it) }
-                ?: throw VaxelCreationException("$description: cannot convert a string to the element type")
-            val items = text.split(',').map { it.trim() }.filter { it.isNotEmpty() }.map(element)
-            return if (classifier == Set::class) items.toSet() else items
-        }
-        val converter = StringConverters.converterFor(classifier)
-            ?: throw VaxelCreationException("$description: cannot convert a string to ${classifier.simpleName}")
+        val collection = classifier == List::class || classifier == Set::class || classifier == Collection::class
+        val target = if (collection) elementClass(type) else classifier
+        val converter = target?.let(StringConverters::converterFor)
+            ?: throw VaxelCreationException("$description: cannot convert a string to $type")
         return try {
-            converter(text)
-        } catch (e: Exception) {
-            throw VaxelCreationException("$description: cannot convert '$text' to ${classifier.simpleName}", e)
+            if (collection) {
+                val items = text.split(',').map { it.trim() }.filter { it.isNotEmpty() }.map(converter)
+                if (classifier == Set::class) items.toSet() else items
+            } else converter(text)
+        } catch (_: Exception) {
+            throw VaxelCreationException("$description: cannot convert configuration value to $type")
         }
     }
 

@@ -1,0 +1,84 @@
+= image:docs/public/brand/vaxcer-logo.svg[vaxcer]
+:showtitle:
+:idprefix:
+:idseparator: -
+
+image:https://img.shields.io/badge/vaxcer-main-blue[vaxcer main,link=docs/en/guide/getting-started.md]
+image:https://img.shields.io/badge/Java-25%2B-9C4F24[Java 25 or later,link=docs/en/guide/getting-started.md#compatibility]
+image:https://img.shields.io/badge/Kotlin-2.4%2B-7F52FF[Kotlin 2.4 or later,link=docs/en/guide/getting-started.md#compatibility]
+image:https://img.shields.io/badge/License-MIT-green[MIT License,link=LICENSE]
+
+vaxcer is a non-blocking Kotlin web framework built on Netty. Use annotations to map requests to controller functions. A controller receives its services through its constructor. By default, handlers run on the event loop. When a `suspend` handler suspends, the event loop can serve another request.
+
+== Install
+
+Use JDK 25. Place a checkout of the vaxcer `main` branch next to your Kotlin application and include it in the application's `settings.gradle.kts`.
+
+[source,kotlin]
+----
+// settings.gradle.kts
+includeBuild("../vaxcer")
+----
+
+In the application's `build.gradle.kts`, use the checkout's `releaseVersion` from `gradle.properties`.
+
+[source,kotlin]
+----
+// build.gradle.kts
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation("io.github.vaxcer:vaxcer:1.4.0-SNAPSHOT")
+}
+----
+
+The `vaxcer` dependency includes Logback at runtime. You can link:docs/en/guide/getting-started.md#replace-the-logging-provider[replace the logging provider]. To use a published snapshot, see the link:docs/en/guide/getting-started.md#development-snapshot[getting started guide].
+
+== Handle a request
+
+Place the controller in the application class's package or one of its subpackages. vaxcer scans these packages at startup.
+
+[source,kotlin]
+----
+package example
+
+import io.vaxcer.runVaxcer
+import io.vaxcer.web.annotation.Controller
+import io.vaxcer.web.annotation.GetMapping
+import io.vaxcer.web.annotation.PathVariable
+
+@Controller
+class HelloController {
+    @GetMapping("/hello/{name}")
+    suspend fun hello(@PathVariable("name") name: String) =
+        mapOf("message" to "Hello, $name!")
+}
+
+class App
+
+fun main() {
+    runVaxcer<App>().awaitTermination()
+}
+----
+
+Run `main`. In another terminal, send a request to `/hello/Ada` on the default port.
+
+[source,console]
+----
+$ curl -s http://localhost:8080/hello/Ada
+{"message":"Hello, Ada!"}
+----
+
+The link:samples/hello[sample application] also shows constructor injection and a lambda route. Apps started with `runVaxcer` serve `/health` by default.
+
+The technical documentation follows the `main` branch and is available in https://vaxcer.github.io/vaxcer/en/[English] and https://vaxcer.github.io/vaxcer/[한국어].
+
+== Contributing
+
+See the link:CONTRIBUTING.md[contributor guide] to build vaxcer from source, run the tests, and submit a change.
+
+== Security and license
+
+See the link:SECURITY.md[security policy] for supported releases and private reporting. vaxcer is distributed under the link:LICENSE[MIT License].

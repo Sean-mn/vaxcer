@@ -7,7 +7,7 @@ import kotlin.test.assertNull
 
 class RedisScanPageTest {
     @Test
-    fun `an empty intermediate page retains its cursor and the final page retains its values`() {
+    fun `when a scan page is empty then only a finished scan drops its cursor`() {
         val empty = ScanCursor("18446744073709551615", false).toScanPage(emptyList<String>())
         assertEquals("18446744073709551615", empty.nextCursor)
         val last = ScanCursor.FINISHED.toScanPage(listOf("key"))

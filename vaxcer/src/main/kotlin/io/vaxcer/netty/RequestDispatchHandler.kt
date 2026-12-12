@@ -6,36 +6,54 @@ import io.netty.channel.ChannelFuture
 import io.netty.channel.ChannelFutureListener
 import io.netty.channel.ChannelHandlerContext
 import io.netty.channel.ChannelInboundHandlerAdapter
-import io.netty.util.ReferenceCountUtil
 import io.netty.handler.codec.TooLongFrameException
+import io.netty.handler.codec.http.DefaultFullHttpRequest
 import io.netty.handler.codec.http.DefaultFullHttpResponse
 import io.netty.handler.codec.http.DefaultHttpContent
-import io.netty.handler.codec.http.DefaultHttpResponse
-import io.netty.handler.codec.http.LastHttpContent
+import io.netty.handler.codec.http.DefaultHttpHeaders
 import io.netty.handler.codec.http.FullHttpRequest
 import io.netty.handler.codec.http.HttpHeaderNames
+import io.netty.handler.codec.http.HttpHeaderValues
+import io.netty.handler.codec.http.HttpMethod as NettyHttpMethod
+import io.netty.handler.codec.http.HttpResponse as NettyHttpResponse
 import io.netty.handler.codec.http.HttpResponseStatus
 import io.netty.handler.codec.http.HttpUtil
 import io.netty.handler.codec.http.HttpVersion
+import io.netty.handler.codec.http.LastHttpContent
 import io.netty.handler.codec.http.QueryStringDecoder
+import io.netty.handler.codec.http.websocketx.WebSocketFrameAggregator
+import io.netty.handler.codec.http.websocketx.WebSocketServerHandshakerFactory
+import io.netty.handler.codec.http.websocketx.extensions.WebSocketExtensionData
+import io.netty.handler.codec.http.websocketx.extensions.WebSocketExtensionUtil
+import io.netty.handler.codec.http.websocketx.extensions.WebSocketServerExtension
+import io.netty.handler.codec.http.websocketx.extensions.compression.PerMessageDeflateServerExtensionHandshaker
+import io.netty.handler.codec.http2.Http2StreamChannel
+import io.netty.handler.ssl.SslHandler
+import io.netty.handler.timeout.IdleStateEvent
+import io.netty.handler.timeout.IdleStateHandler
+import io.netty.util.ReferenceCountUtil
 import io.vaxcer.web.HttpExchangeObservation
 import io.vaxcer.web.HttpExchangeObserver
 import io.vaxcer.web.WebHandler
 import io.vaxcer.web.http.HttpHeaders
-import io.vaxcer.web.http.HttpRequest
 import io.vaxcer.web.http.HttpMethod
+import io.vaxcer.web.http.HttpRequest
 import io.vaxcer.web.http.HttpResponse
 import io.vaxcer.web.http.HttpStatus
+import io.vaxcer.web.server.ServerConfig
+import io.vaxcer.web.websocket.isWebSocketUpgrade
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 import org.slf4j.LoggerFactory
 import java.io.IOException
+import java.net.InetSocketAddress
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
  * Converts Netty messages to [HttpRequest] and runs [WebHandler] in a coroutine for each request on this connection.
@@ -52,6 +70,7 @@ internal class RequestDispatchHandler(
     private val webHandler: WebHandler,
     private val runtime: ServerRuntime,
     private val observer: HttpExchangeObserver?,
+    private val config: ServerConfig,
 ) : ChannelInboundHandlerAdapter() {
 
     private var inFlight: Job? = null
@@ -59,6 +78,27 @@ internal class RequestDispatchHandler(
     private var busy = false
     /** A [FullHttpRequest] or [StreamingRequest]. */
     private val pending = ArrayDeque<Any>()
+    private var remoteAddress: String? = null
+    private var scheme = "http"
+    /** Set by [DrainEvent]. Responses then close the connection instead of keeping it alive. */
+    private var draining = false
+
+    override fun handlerAdded(ctx: ChannelHandlerContext) {
+        // An HTTP/2 stream channel belongs to the connection channel that holds the socket and TLS state.
+        val connection = (ctx.channel() as? Http2StreamChannel)?.parent() ?: ctx.channel()
+        remoteAddress = (connection.remoteAddress() as? InetSocketAddress)?.address?.hostAddress
+        if (connection.pipeline().get(SslHandler::class.java) != null) scheme = "https"
+    }
+
+    /** Closes an idle connection unless a handler or response is still running. During a drain, closes busy connections after their response. */
+    override fun userEventTriggered(ctx: ChannelHandlerContext, evt: Any) {
+        if (evt === DrainEvent) draining = true
+        if (evt is IdleStateEvent || evt === DrainEvent) {
+            if (!busy && pending.isEmpty()) ctx.close()
+            return
+        }
+        ctx.fireUserEventTriggered(evt)
+    }
 
     override fun channelRead(ctx: ChannelHandlerContext, msg: Any) {
         if (msg !is FullHttpRequest && msg !is StreamingRequest) {
@@ -99,25 +139,28 @@ internal class RequestDispatchHandler(
     private fun process(ctx: ChannelHandlerContext, msg: FullHttpRequest) {
         val keepAlive = HttpUtil.isKeepAlive(msg)
         if (!msg.decoderResult().isSuccess) {
-            respond(ctx, HttpResponse.status(HttpStatus.BAD_REQUEST), keepAlive = false, head = false, body = null)
+            respond(ctx, HttpResponse.status(HttpStatus.BAD_REQUEST), msg.protocolVersion(), keepAlive = false, head = false, body = null)
             return
         }
         val method = HttpMethod.resolve(msg.method().name())
         if (method == null) {
-            respond(ctx, HttpResponse.status(HttpStatus.NOT_IMPLEMENTED), keepAlive, head = false, body = null)
+            respond(ctx, HttpResponse.status(HttpStatus.NOT_IMPLEMENTED), msg.protocolVersion(), keepAlive, head = false, body = null)
             return
         }
         val query = QueryStringDecoder(msg.uri())
         // Copy the required data before Netty releases the message on return.
         val request = NettyHttpRequest(
+            protocolVersion = msg.protocolVersion(),
             method = method,
             path = query.rawPath(),
             headers = copyHeaders(msg),
             queryParameters = query.parameters(),
             pathVariables = emptyMap(),
             body = ByteBufUtil.getBytes(msg.content()),
+            remoteAddress = remoteAddress,
+            scheme = scheme,
         )
-        dispatch(ctx, request, keepAlive, head = method == HttpMethod.HEAD, body = null)
+        dispatch(ctx, request, keepAlive, body = null, uri = msg.uri())
     }
 
     /** Starts the handler with the headers while chunks continue arriving through [StreamingRequest.body]. */
@@ -125,6 +168,7 @@ internal class RequestDispatchHandler(
         val head = msg.request
         val query = QueryStringDecoder(head.uri())
         val request = NettyHttpRequest(
+            protocolVersion = head.protocolVersion(),
             method = HttpMethod.resolve(head.method().name())!!,
             path = query.rawPath(),
             headers = copyHeaders(head),
@@ -132,16 +176,19 @@ internal class RequestDispatchHandler(
             pathVariables = emptyMap(),
             body = EMPTY,
             bodyStream = msg.body,
+            remoteAddress = remoteAddress,
+            scheme = scheme,
         )
-        dispatch(ctx, request, HttpUtil.isKeepAlive(head), head = false, body = msg.body)
+        dispatch(ctx, request, HttpUtil.isKeepAlive(head), body = msg.body, uri = head.uri())
     }
 
-    private fun dispatch(ctx: ChannelHandlerContext, request: NettyHttpRequest, keepAlive: Boolean, head: Boolean, body: NettyBodyStream?) {
+    private fun dispatch(ctx: ChannelHandlerContext, request: NettyHttpRequest, keepAlive: Boolean, body: NettyBodyStream?, uri: String) {
         val requestId = request.headers[REQUEST_ID_HEADER]?.takeIf { it.isValidRequestId() } ?: runtime.nextRequestId()
         val baseContext = runtime.requestContext(ctx.channel().eventLoop(), requestId)
-        val observation = observer?.let { HttpExchangeObservation(request.method) }
+        // Always present so that filters such as tracing can read the matched route.
+        val observation = HttpExchangeObservation(request.method)
         exchange = observation
-        val context = if (observation == null) baseContext else baseContext + observation
+        val context = baseContext + observation
 
         // UNDISPATCHED runs up to the first suspension in this call. Monitor that segment for blocking as well.
         val job = monitored {
@@ -155,10 +202,16 @@ internal class RequestDispatchHandler(
                     log.error("Failed to handle request {}", request, e)
                     HttpResponse.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 }
-                observation?.status = response.status.code
+                observation.status = response.status.code
                 if (REQUEST_ID_HEADER !in response.headers) response.headers[REQUEST_ID_HEADER] = requestId
                 val stream = response.stream
-                if (stream == null) respond(ctx, response, keepAlive, head, body) else respondStreaming(ctx, response, stream, keepAlive, head, body)
+                val webSocket = response.webSocket
+                val head = request.method == HttpMethod.HEAD
+                when {
+                    webSocket != null -> upgrade(ctx, request, uri, response, webSocket, baseContext, keepAlive)
+                    stream == null -> respond(ctx, response, request.protocolVersion, keepAlive, head, body)
+                    else -> respondStreaming(ctx, response, stream, request.protocolVersion, keepAlive, head, body)
+                }
             }
         }
         runtime.track(job)
@@ -170,6 +223,85 @@ internal class RequestDispatchHandler(
     }
 
     private inline fun <T> monitored(block: () -> T): T = runtime.monitor?.monitored(block) ?: block()
+
+    /**
+     * Completes the WebSocket handshake and replaces the HTTP handlers with [WebSocketSessionHandler].
+     * HTTP/2 streams and requests that are not valid upgrades receive 400.
+     */
+    private fun upgrade(
+        ctx: ChannelHandlerContext,
+        request: NettyHttpRequest,
+        uri: String,
+        response: HttpResponse,
+        handler: io.vaxcer.web.websocket.WebSocketHandler,
+        context: kotlin.coroutines.CoroutineContext,
+        keepAlive: Boolean,
+    ) {
+        val channel = ctx.channel()
+        if (!channel.isActive) return
+        if (channel is Http2StreamChannel || request.method != HttpMethod.GET || !isWebSocketUpgrade(request)) {
+            exchange?.status = HttpStatus.BAD_REQUEST.code
+            respond(ctx, HttpResponse.text("A WebSocket upgrade requires an HTTP/1.1 GET request with Upgrade: websocket", HttpStatus.BAD_REQUEST), request.protocolVersion, keepAlive, head = false, body = null)
+            return
+        }
+        val handshakeRequest = DefaultFullHttpRequest(HttpVersion.HTTP_1_1, NettyHttpMethod.GET, uri, Unpooled.EMPTY_BUFFER)
+        request.headers.forEach { name, value -> handshakeRequest.headers().add(name, value) }
+        val location = (if (scheme == "https") "wss://" else "ws://") + (request.headers["Host"] ?: "localhost") + uri
+        val compression = if (config.webSocketCompression) negotiateCompression(request.headers["Sec-WebSocket-Extensions"]) else null
+        val handshaker = WebSocketServerHandshakerFactory(location, null, compression != null, config.webSocketMaxFrameSize).newHandshaker(handshakeRequest)
+        if (handshaker == null) {
+            WebSocketServerHandshakerFactory.sendUnsupportedVersionResponse(channel).addListener(ChannelFutureListener.CLOSE)
+            reportExchange(false)
+            return
+        }
+
+        val pipeline = channel.pipeline()
+        for (name in UPGRADE_REMOVED_HANDLERS) if (pipeline.get(name) != null) pipeline.remove(name)
+        if (pipeline.get(NettyHttpServer.IDLE) != null && config.idleTimeout.isPositive()) {
+            pipeline.replace(NettyHttpServer.IDLE, NettyHttpServer.IDLE, IdleStateHandler(config.idleTimeout.inWholeNanoseconds, 0, 0, TimeUnit.NANOSECONDS))
+        }
+        val session = WebSocketSessionHandler(request, runtime, handler, context)
+        pipeline.addLast(WS_AGGREGATOR, WebSocketFrameAggregator(config.webSocketMaxMessageSize))
+        pipeline.addLast(WS_SESSION, session)
+
+        val headers = DefaultHttpHeaders()
+        response.headers.forEach { name, value -> headers.add(name, value) }
+        compression?.let { headers.set(HttpHeaderNames.SEC_WEBSOCKET_EXTENSIONS, formatExtension(it.newReponseData())) }
+        handshaker.handshake(channel, handshakeRequest, headers, channel.newPromise()).addListener(ChannelFutureListener { future ->
+            exchange?.status = 101
+            reportExchange(future.isSuccess)
+            if (future.isSuccess) {
+                // The handshaker installs the frame codec as "wsdecoder" and "wsencoder". Compression works on frames, so it goes after them.
+                compression?.let { extension ->
+                    pipeline.addAfter(WS_DECODER, WS_INFLATER, extension.newExtensionDecoder())
+                    pipeline.addAfter(WS_ENCODER, WS_DEFLATER, extension.newExtensionEncoder())
+                }
+                session.start()
+            } else {
+                channel.close()
+            }
+        })
+        while (pending.isNotEmpty()) ReferenceCountUtil.release(pending.removeFirst())
+        pipeline.remove(this)
+    }
+
+    /**
+     * Accepts the first permessage-deflate offer in [header], or returns null.
+     * Limits decompressed messages to the WebSocket message size so a small compressed frame cannot expand without bound.
+     */
+    private fun negotiateCompression(header: String?): WebSocketServerExtension? {
+        if (header.isNullOrBlank()) return null
+        val handshaker = PerMessageDeflateServerExtensionHandshaker(6, false, PerMessageDeflateServerExtensionHandshaker.MAX_WINDOW_SIZE, false, false, config.webSocketMaxMessageSize)
+        val offers = try {
+            WebSocketExtensionUtil.extractExtensions(header)
+        } catch (_: RuntimeException) {
+            return null
+        }
+        return offers.firstNotNullOfOrNull { handshaker.handshakeExtension(it) }
+    }
+
+    private fun formatExtension(data: WebSocketExtensionData): String =
+        data.name() + data.parameters().entries.joinToString("") { (name, value) -> if (value == null) "; $name" else "; $name=$value" }
 
     /** Limits the length and characters of the request ID before including it in logs or response headers. */
     private fun String.isValidRequestId(): Boolean =
@@ -186,10 +318,10 @@ internal class RequestDispatchHandler(
         return false
     }
 
-    private fun respond(ctx: ChannelHandlerContext, response: HttpResponse, keepAlive: Boolean, head: Boolean, body: NettyBodyStream?) {
+    private fun respond(ctx: ChannelHandlerContext, response: HttpResponse, version: HttpVersion, keepAlive: Boolean, head: Boolean, body: NettyBodyStream?) {
         val channel = ctx.channel()
         if (!channel.isActive) return
-        val keep = keepAliveAfter(keepAlive, body)
+        val keep = keepAliveAfter(keepAlive, body) && !draining
         val nettyResponse = DefaultFullHttpResponse(
             HttpVersion.HTTP_1_1,
             HttpResponseStatus.valueOf(response.status.code, response.status.reason),
@@ -197,11 +329,29 @@ internal class RequestDispatchHandler(
         )
         val headers = nettyResponse.headers()
         response.headers.forEach { name, value -> headers.add(name, value) }
-        // Send the same Content-Length as GET on a HEAD response, even though HEAD has no body.
-        headers.set(HttpHeaderNames.CONTENT_LENGTH, response.body.size)
-        HttpUtil.setKeepAlive(nettyResponse, keep)
+        when (response.status.code) {
+            // RFC 9110 8.6: no Content-Length on 204. On 304 only the length of the 200 body, so keep what the handler set.
+            204 -> headers.remove(HttpHeaderNames.CONTENT_LENGTH)
+            304 -> Unit
+            else -> {
+                // A HEAD handler can supply the GET length without constructing the body.
+                val declared = if (head && response.body.isEmpty()) headers.get(HttpHeaderNames.CONTENT_LENGTH) else null
+                val length = declared?.takeIf { it.isNotEmpty() && it.all { ch -> ch in '0'..'9' } }
+                headers.set(HttpHeaderNames.CONTENT_LENGTH, length ?: response.body.size)
+            }
+        }
+        setConnection(nettyResponse, version, keep)
 
         ctx.writeAndFlush(nettyResponse).addListener(written(ctx, keep))
+    }
+
+    private fun setConnection(response: NettyHttpResponse, requestVersion: HttpVersion, keep: Boolean) {
+        if (requestVersion == HttpVersion.HTTP_1_0) {
+            response.headers().remove(HttpHeaderNames.TRANSFER_ENCODING)
+            response.headers().set(HttpHeaderNames.CONNECTION, if (keep) HttpHeaderValues.KEEP_ALIVE else HttpHeaderValues.CLOSE)
+        } else {
+            HttpUtil.setKeepAlive(response, keep)
+        }
     }
 
     private fun reportExchange(completed: Boolean) {
@@ -233,6 +383,7 @@ internal class RequestDispatchHandler(
         ctx: ChannelHandlerContext,
         response: HttpResponse,
         stream: Flow<ByteArray>,
+        version: HttpVersion,
         keepAlive: Boolean,
         head: Boolean,
         body: NettyBodyStream?,
@@ -241,23 +392,32 @@ internal class RequestDispatchHandler(
         if (!channel.isActive) return
         // The response stream can consume the request body, for example while processing an upload.
         // Check for unread request data after the response stream finishes.
-        val start = DefaultHttpResponse(HttpVersion.HTTP_1_1, HttpResponseStatus.valueOf(response.status.code, response.status.reason))
+        val start = StreamingHttpResponse(version, HttpResponseStatus.valueOf(response.status.code, response.status.reason))
         response.headers.forEach { name, value -> start.headers().add(name, value) }
-        start.headers().remove(HttpHeaderNames.CONTENT_LENGTH)
-        HttpUtil.setTransferEncodingChunked(start, true)
-        HttpUtil.setKeepAlive(start, keepAlive)
+        // HTTP/1.0 uses connection close to delimit a stream with no declared length.
+        val declared = response.headers[HttpHeaderNames.CONTENT_LENGTH.toString()]?.toLongOrNull()?.takeIf { it >= 0 }
+        val reuse = keepAlive && !draining && (declared != null || version != HttpVersion.HTTP_1_0)
+        if (declared == null) {
+            start.headers().remove(HttpHeaderNames.CONTENT_LENGTH)
+            if (version != HttpVersion.HTTP_1_0) HttpUtil.setTransferEncodingChunked(start, true)
+        }
+        setConnection(start, version, reuse)
         if (head) {
             ctx.write(start)
-            finish(ctx, keepAlive, body)
+            finish(ctx, reuse, body)
             return
         }
         ctx.writeAndFlush(start)
+        var written = 0L
         try {
             stream.collect { bytes ->
                 if (bytes.isEmpty()) return@collect
+                written += bytes.size
+                if (declared != null && written > declared) throw IOException("Response stream exceeds Content-Length $declared")
                 val future = ctx.writeAndFlush(DefaultHttpContent(Unpooled.wrappedBuffer(bytes)))
                 if (!channel.isWritable) future.awaitWritten()
             }
+            if (declared != null && written != declared) throw IOException("Response stream ended after $written of $declared bytes")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -265,10 +425,10 @@ internal class RequestDispatchHandler(
             ctx.close()
             return
         }
-        finish(ctx, keepAlive, body)
+        finish(ctx, reuse, body)
     }
 
-    /** Finishes the chunked response and checks whether the connection can be reused. */
+    /** Flushes the end of the stream and checks whether the connection can be reused. */
     private fun finish(ctx: ChannelHandlerContext, keepAlive: Boolean, body: NettyBodyStream?) {
         val keep = keepAliveAfter(keepAlive, body)
         val future = ctx.writeAndFlush(LastHttpContent.EMPTY_LAST_CONTENT)
@@ -316,6 +476,17 @@ internal class RequestDispatchHandler(
         private val log = LoggerFactory.getLogger(RequestDispatchHandler::class.java)
         private const val REQUEST_ID_HEADER = "X-Request-Id"
         private const val MAX_PENDING = 32
+        private const val WS_AGGREGATOR = "wsAggregator"
+        private const val WS_SESSION = "wsSession"
+        private const val WS_DECODER = "wsdecoder"
+        private const val WS_ENCODER = "wsencoder"
+        private const val WS_INFLATER = "wsInflater"
+        private const val WS_DEFLATER = "wsDeflater"
+        /** HTTP/1.1 handlers that must not see WebSocket frames. The handshaker removes the codec and the aggregator itself. */
+        private val UPGRADE_REMOVED_HANDLERS = listOf(
+            NettyHttpServer.KEEP_ALIVE, NettyHttpServer.STREAMING_BODY, NettyHttpServer.READ_TIMER_START,
+            NettyHttpServer.READ_TIMER_END, NettyHttpServer.COMPRESSOR,
+        )
         private val EMPTY = ByteArray(0)
     }
 }

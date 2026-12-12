@@ -10,14 +10,14 @@ class JacksonColumnsTest {
     data class Tag(val label: String)
 
     @Test
-    fun `nested generic values retain their element type`() {
+    fun `when JSON contains nested generic values then decoding preserves their element type`() {
         val value = mapOf("tags" to listOf(Tag("a.b")))
         val document = value.toSqlJson()
         assertEquals(value, document.decode<Map<String, List<Tag>>>())
     }
 
     @Test
-    fun `JSON null can be decoded to a nullable target`() {
+    fun `when the JSON document is null then only a nullable target accepts it`() {
         val document = (null as String?).toSqlJson()
         assertEquals(SqlJson("null"), document)
         assertNull(document.decode<String?>())

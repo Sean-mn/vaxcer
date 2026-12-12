@@ -4,7 +4,7 @@ description: 컴포넌트 스캔, 생성자 주입, @Vaxel, 조건부 Vaxel, 생
 
 # 의존성 주입
 
-**Vaxel(백셀)**은 Vaxcer 컨테이너가 관리하는 객체입니다. 클래스를 스캔하거나, 팩토리 메서드로 만들거나, 인스턴스를 직접 등록할 수 있습니다.
+Vaxel(백셀)은 Vaxcer 컨테이너가 관리하는 객체입니다. 컨테이너가 클래스를 찾아 생성하게 하거나, 팩토리 메서드 또는 이미 만든 인스턴스를 등록할 수 있습니다.
 
 ## 컴포넌트
 
@@ -12,18 +12,20 @@ description: 컴포넌트 스캔, 생성자 주입, @Vaxel, 조건부 Vaxel, 생
 |---|---|
 | `@Component` | 일반 Vaxel |
 | `@Service`, `@Repository` | `@Component`와 같습니다. 계층 표시용 |
-| `@RestController` | 컨트롤러 |
+| `@Controller` | 컨트롤러 |
 | `@ControllerAdvice` | 전역 `@ExceptionHandler` |
 | `@Configuration` | `@Vaxel` 팩토리 메서드를 담는 클래스 |
 | `@ConfigurationProperties(prefix)` | [접두사가 같은 설정값을 데이터 클래스에 바인딩](./configuration#configurationproperties) |
 
-`runVaxcer<App>()`은 `App`이 속한 패키지와 하위 패키지를 스캔합니다. `scanPackages += "..."`로 패키지를 지정하면 그 목록만 스캔합니다. 이때 애플리케이션 패키지도 스캔하려면 목록에 포함하세요. `@Component`를 메타 어노테이션으로 선언한 사용자 정의 어노테이션도 인식합니다. 기본 Vaxel 이름은 클래스 이름의 첫 글자를 소문자로 바꾼 이름입니다. 이름을 직접 지정하려면 `@Component("name")`을 사용하세요.
+`runVaxcer<App>()`은 기본으로 `App`의 패키지와 하위 패키지를 스캔합니다. `scanPackages += "com.example.shared"`처럼 패키지를 지정하면 목록에 있는 패키지와 그 하위 패키지만 스캔합니다. `App`의 패키지도 필요하면 목록에 포함하세요.
+
+컨테이너는 `@Component`를 메타 어노테이션으로 붙인 사용자 정의 어노테이션도 인식합니다. 기본 Vaxel 이름은 클래스 이름의 첫 글자를 소문자로 바꾼 값입니다. 이름을 직접 지정하려면 `@Component("name")`을 사용하세요.
 
 컨테이너는 시작할 때 모든 Vaxel을 싱글턴으로 생성합니다. 필요한 의존성을 주입할 수 없으면 이 단계에서 오류가 발생합니다.
 
 ## 생성자 주입
 
-Vaxel에 필요한 의존성은 주 생성자의 파라미터로 선언합니다. 필드 주입과 세터 주입은 지원하지 않습니다.
+의존성은 Vaxel의 주 생성자에 파라미터로 선언하세요. 컨테이너는 필드 주입과 세터 주입을 지원하지 않습니다.
 
 ```kotlin
 @Service
@@ -47,7 +49,7 @@ class OrderService(
 
 ## @Vaxel
 
-직접 만들어야 하는 객체는 `@Configuration`의 `@Vaxel` 메서드로 등록합니다. 메서드 파라미터도 주입됩니다.
+객체를 직접 생성하려면 `@Configuration` 클래스에 팩토리 메서드를 선언하고 `@Vaxel`을 붙이세요. 컨테이너가 메서드의 파라미터에 의존성을 주입합니다.
 
 ```kotlin
 import io.vaxcer.core.Vaxel
@@ -89,11 +91,11 @@ class Cache {
 }
 ```
 
-`AutoCloseable` Vaxel은 `@PreDestroy` 없이도 종료 시 `close()`가 호출됩니다.
+컨테이너는 종료할 때 `AutoCloseable` Vaxel의 `close()`를 호출합니다. 이 호출을 위해 `@PreDestroy`를 붙일 필요는 없습니다.
 
 ## 프레임워크 기본 Vaxel
 
-아래 타입의 Vaxel을 직접 등록하면 프레임워크가 제공하는 기본 Vaxel을 대체할 수 있습니다.
+다음 타입의 Vaxel을 직접 등록하면 컨테이너는 해당 타입의 기본 Vaxel 대신 등록한 객체를 사용합니다.
 
 | 타입 | 기본값 |
 |---|---|
@@ -117,6 +119,12 @@ runVaxcer<App> {
 }
 ```
 
-`VaxcerApplication.container`에서 Vaxel을 조회할 수 있습니다. Vaxel 하나를 찾을 때는 `container.get<T>()`, Vaxel이 없을 수 있으면 `getOrNull<T>()`, 해당 타입의 Vaxel을 모두 찾을 때는 `getAll<T>()`를 사용하세요.
+`VaxcerApplication.container`에서 필요한 Vaxel을 조회하세요.
+
+| 찾을 대상 | 메서드 |
+|---|---|
+| 타입이 `T`인 Vaxel 하나 | `container.get<T>()` |
+| 없을 수도 있는 Vaxel | `getOrNull<T>()` |
+| 타입이 `T`인 모든 Vaxel | `getAll<T>()` |
 
 등록된 이름은 `container.vaxelNames`로 확인합니다. 특정 어노테이션이 붙은 객체는 `container.vaxelsAnnotatedWith(...)`로 조회합니다.

@@ -1,5 +1,6 @@
 package io.vaxcer.core.env
 
+import io.vaxcer.core.convert.StringConverters
 import kotlin.reflect.KClass
 import kotlin.reflect.KType
 import kotlin.reflect.full.createType
@@ -17,7 +18,7 @@ public class Environment internal constructor(
     public val activeProfiles: List<String>,
     private val environmentVariables: Map<String, String>,
 ) {
-    internal class Entry(val key: String, val value: String, val order: Int)
+    internal class Entry(val key: String, val value: String, val order: Int, val isLiteral: Boolean = false)
 
     private val entries = LinkedHashMap<String, Entry>()
 
@@ -30,7 +31,7 @@ public class Environment internal constructor(
                 if (canonical in entries || canonical in replacedLists) continue
                 val roots = PropertyKeys.listRoots(key)
                 if (roots.any { it in replacedLists || it in entries }) continue
-                entries[canonical] = Entry(key, value, entries.size)
+                entries[canonical] = Entry(key, value, entries.size, key in source.literalKeys)
                 definedLists += roots
             }
             replacedLists += definedLists
@@ -40,7 +41,7 @@ public class Environment internal constructor(
     internal val root: PropertyNode by lazy { PropertyNode.build(entries.values) }
 
     /** Returns the value with placeholders resolved, or null if the key is absent. */
-    public operator fun get(key: String): String? = raw(key)?.let { resolvePlaceholders(it.value, key) }
+    public operator fun get(key: String): String? = raw(key)?.let { resolve(it) }
 
     public fun getOrDefault(key: String, default: String): String = get(key) ?: default
 
@@ -79,9 +80,38 @@ public class Environment internal constructor(
     /** Expands `${key}` and `${key:default}` placeholders. */
     public fun resolvePlaceholders(text: String): String = resolvePlaceholders(text, null)
 
+    internal fun singlePlaceholder(text: String): Pair<String, String?>? {
+        val trimmed = text.trim()
+        if (!trimmed.startsWith("\${") || matchingBrace(trimmed, 2) != trimmed.lastIndex) return null
+        return placeholderParts(trimmed.substring(2, trimmed.lastIndex)).takeIf { it.first.isNotEmpty() }
+    }
+
+    internal fun bindPlaceholder(key: String, type: KType): Any? {
+        val property = node(key)
+        val envEntry = if (property?.entry == null) reference(key) else null
+        val acceptsText = property == null || when (val target = type.classifier) {
+            List::class, Collection::class, Iterable::class, Set::class -> property.indices.isEmpty()
+            else -> target is KClass<*> && StringConverters.isSimple(target)
+        }
+        val source = if (envEntry != null && acceptsText) {
+            PropertyNode(envEntry)
+        } else property
+        return PropertyBinder(this).bindOrNull(key, source, type)
+    }
+
     internal fun node(key: String): PropertyNode? = if (key.isEmpty()) root else root.find(PropertyKeys.segments(key))
 
     private fun raw(key: String): Entry? = entries[PropertyKeys.canonical(key)]
+
+    private fun reference(key: String): Entry? = raw(key) ?: environmentVariables[key]?.let { Entry(key, it, 0) }
+
+    internal fun resolve(entry: Entry, resolving: MutableSet<String> = HashSet()): String =
+        if (entry.isLiteral) entry.value else resolvePlaceholders(entry.value, entry.key, resolving)
+
+    private fun placeholderParts(body: String): Pair<String, String?> {
+        val colon = body.indexOf(':')
+        return if (colon < 0) body.trim() to null else body.substring(0, colon).trim() to body.substring(colon + 1)
+    }
 
     private fun resolvePlaceholders(text: String, owner: String?, resolving: MutableSet<String> = HashSet()): String {
         if (!text.contains("\${")) return text
@@ -95,18 +125,13 @@ public class Environment internal constructor(
             }
             out.append(text, i, start)
             val end = matchingBrace(text, start + 2)
-                ?: throw ConfigurationException("Unclosed \${ in '$text'${owner?.let { " ($it)" } ?: ""}")
-            val body = text.substring(start + 2, end)
-            val colon = body.indexOf(':')
-            val key = (if (colon >= 0) body.substring(0, colon) else body).trim()
-            val default = if (colon >= 0) body.substring(colon + 1) else null
+                ?: throw ConfigurationException("Unclosed placeholder${owner?.let { " in property '$it'" } ?: ""}")
+            val (key, default) = placeholderParts(text.substring(start + 2, end))
 
             if (!resolving.add(key)) throw ConfigurationException("Circular property reference: ${resolving.joinToString(" -> ")} -> $key")
-            val value = environmentVariables[key]?.takeIf { raw(key) == null }
-                ?: raw(key)?.value
-                ?: default
+            val entry = reference(key) ?: default?.let { Entry(key, it, 0) }
                 ?: throw ConfigurationException("Unknown property '$key'${owner?.let { " (referenced by '$it')" } ?: ""}")
-            out.append(resolvePlaceholders(value, key, resolving))
+            out.append(resolve(entry, resolving))
             resolving.remove(key)
             i = end + 1
         }
@@ -138,8 +163,7 @@ public class Environment internal constructor(
 }
 
 /** A tree of key segments used for property binding. */
-internal class PropertyNode {
-    var entry: Environment.Entry? = null
+internal class PropertyNode(var entry: Environment.Entry? = null) {
     val names = LinkedHashMap<String, Pair<String, PropertyNode>>() // Canonical name to (original name, node).
     val indices = java.util.TreeMap<Int, PropertyNode>()
 

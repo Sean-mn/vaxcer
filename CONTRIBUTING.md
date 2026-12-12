@@ -1,0 +1,60 @@
+# Contributing to vaxcer
+
+## Build and test
+
+Use JDK 25 to build the framework. From the repository root, run the Gradle wrapper.
+
+```sh
+./gradlew build
+```
+
+The build runs the tests and checks each library module's public binary interface (ABI) against its checked-in `api/*.api` file.
+
+To test one module while you work, run its `test` task. For example, this command runs the web module's tests.
+
+```sh
+./gradlew :vaxcer-web:test
+```
+
+## What to test
+
+Limit unit tests to core framework logic. Test decisions that affect callers, such as which route handles a request or whether a failed transaction rolls back. Include a boundary or failure case when it changes the expected result.
+
+Name the test for its condition and expected behavior. In [RouterTest](vaxcer-web/src/test/kotlin/io/vaxcer/web/routing/RouterTest.kt), `when only GET is registered then HEAD uses the GET route` checks which route the caller receives. For several cases that share a condition, use a JUnit `@Nested` class to state it once.
+
+Use a real value or an in-memory fixture when it is enough to exercise the rule. Use a test double at an external boundary. For example, [DatabaseClientTest](vaxcer-data/src/test/kotlin/io/vaxcer/data/DatabaseClientTest.kt) uses a mock connection to check that rollback happens before close.
+
+## Kotlin naming conventions
+
+Use English for identifiers, comments, KDoc, test names, and framework messages. Use the same domain terms in code and documentation.
+
+| Declaration | Convention | Examples |
+| --- | --- | --- |
+| Classes, interfaces, and objects | Use `UpperCamelCase`. Name the concept or role. | `Router`, `RouteHandler`, `PathDecoder` |
+| Functions | Use `lowerCamelCase`. Name the action. | `match`, `splitPath` |
+| Parameters, local variables, and properties | Use `lowerCamelCase`. Name the value. Use a plural noun for a collection. | `rawPath`, `segments` |
+| Boolean properties and functions | Use a name that reads as a condition. | `isNullable`, `hasDefault` |
+| Numeric quantities | Include the unit when the type alone does not express it. | `timeoutNanos`, `maxBytes` |
+| Compile-time constants and enum entries | Use uppercase letters and separate words with underscores. | `HttpHeaders.CONTENT_TYPE`, `StandardHttpStatus.NOT_FOUND` |
+
+For a file with one main type, use the type name as the file name, as in `Router.kt`. Name its test class and file after the subject, as in `RouterTest.kt`.
+
+## Change a public API
+
+If the ABI check reports a difference, review the affected declaration. If the change is intentional, regenerate the ABI files.
+
+```sh
+./gradlew updateKotlinAbi
+```
+
+Review the changes to `api/*.api`, run `./gradlew build` again, and commit the updated files with the code change.
+
+## Update documentation
+
+Write the README, guides, and API reference for `main`. Update the Korean and English examples together when an API changes. Use `releaseVersion` from [gradle.properties](gradle.properties) for vaxcer dependencies. Release notes describe the version named on each page.
+
+## Open a pull request
+
+Describe what changed and how you checked it. Use the [security policy](SECURITY.md) to report a vulnerability privately.
+
+The [Contributor Code of Conduct](CODE_OF_CONDUCT.md) describes the community standards and how to report a concern.

@@ -1,29 +1,42 @@
 package io.vaxcer.data
 
 /** SQL with named parameters and the lexical rules of the selected database. */
-internal class NamedSql(val sql: String, private val dialect: Dialect) {
+internal class NamedSql(val sql: String, private val dialect: Dialect, private val selectMethod: String? = null) {
     private data class Parameter(val name: String, val start: Int, val end: Int)
 
     private val parameters = parse()
     private val names = parameters.mapTo(LinkedHashSet()) { it.name }
 
     sealed interface Binding {
+        val isJson: Boolean
+
         class Value(value: Any, val expandCollections: Boolean = true) : Binding {
-            val value: Any = if (value is Enum<*>) value.name else value
+            override val isJson: Boolean = value is SqlJson
+            val value: Any = when (value) {
+                is Enum<*> -> value.name
+                is SqlJson -> value.text
+                else -> value
+            }
         }
 
-        data class Null(val type: Class<*>) : Binding
+        class Null(type: Class<*>) : Binding {
+            override val isJson: Boolean = type == SqlJson::class.java
+            val type: Class<*> = if (isJson || type.isEnum) String::class.java else type
+        }
     }
 
     class Rendered(val sql: String, val arguments: List<Binding>)
 
+    fun requireBindings(supplied: Set<String>, source: String = sql) {
+        val missing = names - supplied
+        require(missing.isEmpty()) { "Unbound SQL parameters: ${missing.joinToString { ":$it" }} ($source)" }
+        val unknown = supplied - names
+        require(unknown.isEmpty()) { "Bindings have no matching SQL parameters: ${unknown.joinToString { ":$it" }} ($source)" }
+    }
+
     /** Expands collection values into separate placeholders. */
     fun render(bindings: Map<String, Binding>): Rendered {
-        val missing = names - bindings.keys
-        require(missing.isEmpty()) { "Unbound SQL parameters: ${missing.joinToString { ":$it" }} ($sql)" }
-        val unknown = bindings.keys - names
-        require(unknown.isEmpty()) { "Bindings have no matching SQL parameters: ${unknown.joinToString { ":$it" }} ($sql)" }
-
+        requireBindings(bindings.keys)
         val out = StringBuilder(sql.length)
         val arguments = ArrayList<Binding>()
         val assigned = HashMap<String, String>()
@@ -43,16 +56,9 @@ internal class NamedSql(val sql: String, private val dialect: Dialect) {
 
     private fun appendArgument(binding: Binding, arguments: MutableList<Binding>): String {
         val marker = dialect.placeholder(arguments.size)
-        when {
-            binding is Binding.Value && binding.value is SqlJson -> arguments += Binding.Value(binding.value.text)
-            binding is Binding.Null && binding.type == SqlJson::class.java -> arguments += Binding.Null(String::class.java)
-            else -> {
-                arguments += binding
-                return marker
-            }
-        }
+        arguments += binding
         // PostgreSQL receives JSON text as VARCHAR and needs a cast to parse it as a document.
-        return if (dialect == Dialect.POSTGRESQL) "CAST($marker AS json)" else marker
+        return if (binding.isJson && dialect == Dialect.POSTGRESQL) "CAST($marker AS json)" else marker
     }
 
     private fun expand(binding: Binding): List<Binding> {
@@ -68,10 +74,44 @@ internal class NamedSql(val sql: String, private val dialect: Dialect) {
 
     private fun parse(): List<Parameter> = buildList {
         val postgres = dialect == Dialect.POSTGRESQL
+        var started = false
+        var ended = false
         var i = 0
         while (i < sql.length) {
             val c = sql[i]
             val next = sql.getOrNull(i + 1)
+            when {
+                c.isWhitespace() -> { i++; continue }
+                (c == '-' && next == '-' && (postgres || isCommentSpace(sql.getOrNull(i + 2)))) ||
+                    (c == '#' && !postgres) -> {
+                    i += if (c == '#') 1 else 2
+                    while (i < sql.length && sql[i] != '\n' && !(postgres && sql[i] == '\r')) i++
+                    continue
+                }
+                c == '/' && next == '*' -> {
+                    if (selectMethod != null && !postgres) {
+                        require(!sql.startsWith("/*!", i) && !sql.startsWith("/*M!", i, ignoreCase = true)) {
+                            "$selectMethod: executable SQL comments are unsupported in @Select"
+                        }
+                    }
+                    i = blockCommentEnd(i, nested = postgres)
+                    continue
+                }
+            }
+            if (selectMethod != null) {
+                if (!started) {
+                    val after = sql.getOrNull(i + 6)
+                    require(sql.regionMatches(i, "SELECT", 0, 6, ignoreCase = true) &&
+                        (after == null || (!isIdentifierPart(after) && after != '$'))) {
+                        "$selectMethod: @Select SQL must start with SELECT"
+                    }
+                    started = true
+                }
+                require(!ended) { "$selectMethod: @Select accepts one SELECT statement" }
+                val positional = if (postgres) c == '$' && next != null && next in '0'..'9' else c == '?'
+                require(!positional) { "$selectMethod: @Select accepts only named SQL parameters" }
+                ended = c == ';'
+            }
             i = when {
                 c == '\'' || c == '"' -> quotedEnd(i, backslashEscapes = !postgres)
                 c == '`' && !postgres -> quotedEnd(i, backslashEscapes = false)
@@ -83,13 +123,6 @@ internal class NamedSql(val sql: String, private val dialect: Dialect) {
                     while (end < sql.length && (isIdentifierPart(sql[end]) || sql[end] == '$')) end++
                     end
                 }
-                (c == '-' && next == '-' && (postgres || isCommentSpace(sql.getOrNull(i + 2)))) ||
-                    (c == '#' && !postgres) -> {
-                    var end = i + 1
-                    while (end < sql.length && sql[end] != '\n' && !(postgres && sql[end] == '\r')) end++
-                    end
-                }
-                c == '/' && next == '*' -> blockCommentEnd(i, nested = postgres)
                 c == ':' && next == ':' -> i + 2
                 c == ':' && next != null && (next.isLetter() || next == '_') -> {
                     var end = i + 2
@@ -100,6 +133,7 @@ internal class NamedSql(val sql: String, private val dialect: Dialect) {
                 else -> i + 1
             }
         }
+        require(selectMethod == null || started) { "$selectMethod: @Select SQL must start with SELECT" }
     }
 
     private fun quotedEnd(start: Int, backslashEscapes: Boolean): Int {

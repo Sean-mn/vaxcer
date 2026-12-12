@@ -1,0 +1,17 @@
+name: Feature Request
+description: Suggest a change to the framework or its tooling.
+body:
+  - type: textarea
+    id: use-case
+    attributes:
+      label: Use case
+      description: Describe what you are trying to do and where the current API or tooling falls short.
+    validations:
+      required: true
+  - type: textarea
+    id: proposed-behavior
+    attributes:
+      label: Desired behavior
+      description: Describe what you would like vaxcer to do. Include an API example if it helps.
+    validations:
+      required: true

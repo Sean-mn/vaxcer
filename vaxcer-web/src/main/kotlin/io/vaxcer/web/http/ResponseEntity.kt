@@ -11,6 +11,9 @@ public class ResponseEntity<out T>(
     public fun header(name: String, value: String): ResponseEntity<T> = apply { headers.add(name, value) }
     public fun header(header: HttpHeader, value: String): ResponseEntity<T> = header(header.fieldName, value)
 
+    /** Adds a `Set-Cookie` header. */
+    public fun cookie(cookie: Cookie): ResponseEntity<T> = header(HttpHeader.SET_COOKIE, cookie.toSetCookieHeader())
+
     public companion object {
         public fun <T> ok(body: T): ResponseEntity<T> = ResponseEntity(body)
 

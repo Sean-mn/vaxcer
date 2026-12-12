@@ -24,6 +24,21 @@ public interface HttpRequest {
     /** Available only for routes that accept a streaming request body. */
     public val bodyStream: RequestBodyStream? get() = null
 
+    /**
+     * IP address of the client, or null if the transport does not know it.
+     * Behind a trusted proxy, [io.vaxcer.web.filter.ForwardedHeadersFilter] replaces it with the forwarded client address.
+     */
+    public val remoteAddress: String? get() = null
+
+    /** `https` for a TLS connection, otherwise `http`. A trusted proxy can override it through forwarded headers. */
+    public val scheme: String get() = "http"
+
+    /** The host and optional port that the client addressed, from the `Host` header. */
+    public val host: String? get() = headers[HttpHeader.HOST]
+
+    /** Cookies sent by the client. If a name repeats, the first value wins. */
+    public val cookies: Map<String, String> get() = Cookies.parse(headers.getAll(HttpHeader.COOKIE))
+
     public fun pathVariable(name: String): String =
         pathVariables[name] ?: throw IllegalArgumentException("Missing path variable: $name")
 

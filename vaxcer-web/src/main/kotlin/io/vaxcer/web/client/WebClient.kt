@@ -6,18 +6,31 @@ import io.vaxcer.web.http.HttpHeader
 import io.vaxcer.web.http.HttpHeaders
 import io.vaxcer.web.http.HttpMethod
 import io.vaxcer.web.http.HttpStatus
+import io.vaxcer.web.http.bodyLines
+import io.vaxcer.web.http.isNdjson
 import io.vaxcer.web.json.JacksonJsonCodec
 import io.vaxcer.web.json.JsonCodec
 import io.vaxcer.web.json.defaultJsonMapper
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.future.await
 import java.io.IOException
 import java.lang.reflect.Type
 import java.net.URI
 import java.net.URLEncoder
 import java.net.http.HttpRequest.BodyPublishers
-import java.net.http.HttpResponse.BodyHandlers
+import java.net.http.HttpResponse.BodyHandler
+import java.net.http.HttpResponse.BodySubscriber
+import java.net.http.HttpResponse.BodySubscribers
 import java.net.http.HttpTimeoutException
+import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionStage
+import java.util.concurrent.Flow.Subscription
 import kotlin.reflect.javaType
 import kotlin.reflect.typeOf
 import kotlin.time.Duration
@@ -33,7 +46,25 @@ public data class WebClientOptions(
     /** Forwards the current request's `X-Request-Id` so logs can be correlated across services. */
     val propagateRequestId: Boolean = true,
     val followRedirects: Boolean = true,
-)
+    /** Maximum buffered body size, or maximum NDJSON line size for [ClientRequest.retrieveNdjson], in bytes. */
+    val maxResponseSize: Long = 10L * 1024 * 1024,
+) {
+    init {
+        require(maxResponseSize > 0) { "maxResponseSize must be positive: $maxResponseSize" }
+    }
+}
+
+/**
+ * Wraps each request that a [WebClient] sends. Use it to add headers, measure calls, or propagate trace context.
+ * Interceptors run in list order, the first one outermost.
+ */
+public fun interface ClientInterceptor {
+    public suspend fun intercept(request: ClientRequest, next: ClientExchange): ClientResponse
+}
+
+public fun interface ClientExchange {
+    public suspend fun proceed(request: ClientRequest): ClientResponse
+}
 
 /**
  * Nonblocking HTTP client. Its suspend calls allow the event loop to continue processing other work.
@@ -52,15 +83,16 @@ public class WebClient private constructor(
     @PublishedApi internal val codec: JsonCodec,
     private val defaultHeaders: Map<String, String>,
     public val options: WebClientOptions,
+    private val interceptors: List<ClientInterceptor>,
 ) : AutoCloseable {
 
     /** Shares the connection pool and uses a different base URL. */
     public fun withBaseUrl(baseUrl: String): WebClient =
-        WebClient(http, false, validateBaseUrl(baseUrl), codec, defaultHeaders, options)
+        WebClient(http, false, validateBaseUrl(baseUrl), codec, defaultHeaders, options, interceptors)
 
     /** Shares the connection pool and adds the [name] header to every request, for example to send an authentication token. */
     public fun withHeader(name: String, value: String): WebClient =
-        WebClient(http, false, baseUrl, codec, defaultHeaders + (name to value), options)
+        WebClient(http, false, baseUrl, codec, defaultHeaders + (name to value), options, interceptors)
 
     public fun withHeader(header: HttpHeader, value: String): WebClient = withHeader(header.fieldName, value)
 
@@ -88,7 +120,14 @@ public class WebClient private constructor(
         return URI.create(base.trimEnd('/') + "/" + path.trimStart('/'))
     }
 
-    internal suspend fun send(request: ClientRequest): ClientResponse {
+    internal suspend fun send(request: ClientRequest, streamLifetime: Job? = null): ClientResponse =
+        sendAt(0, request, streamLifetime)
+
+    private suspend fun sendAt(index: Int, request: ClientRequest, streamLifetime: Job?): ClientResponse =
+        if (index == interceptors.size) transmit(request, streamLifetime)
+        else interceptors[index].intercept(request) { sendAt(index + 1, it, streamLifetime) }
+
+    private suspend fun transmit(request: ClientRequest, streamLifetime: Job?): ClientResponse {
         val uri = request.uri()
         val builder = JdkHttpRequest.newBuilder(uri).timeout((request.timeout ?: options.readTimeout).toJavaDuration())
         request.headers.forEach { name, value -> builder.header(name, value) }
@@ -98,17 +137,31 @@ public class WebClient private constructor(
         val body = request.body
         builder.method(request.method.name, if (body == null) BodyPublishers.noBody() else BodyPublishers.ofByteArray(body))
 
-        val response = try {
+        val handler = BodyHandler { info ->
+            val headers = HttpHeaders.of()
+            info.headers().map().forEach { (name, values) ->
+                if (!name.startsWith(":")) values.forEach { headers.add(name, it) }
+            }
+            val status = HttpStatus.valueOf(info.statusCode())
+            if (streamLifetime != null && status.code in 200..299) {
+                val subscription = Job(streamLifetime)
+                BodySubscribers.mapping(StreamingBodySubscriber(subscription)) { chunks ->
+                    ClientResponse(request.method, uri, status, headers, null, codec, chunks, subscription)
+                }
+            } else {
+                BodySubscribers.mapping(limitedBody(options.maxResponseSize, request.method).apply(info)) { bytes ->
+                    ClientResponse(request.method, uri, status, headers, bytes ?: EMPTY, codec)
+                }
+            }
+        }
+        return try {
             // Cancelling the awaiting coroutine also cancels the request.
-            http.sendAsync(builder.build(), BodyHandlers.ofByteArray()).await()
+            http.sendAsync(builder.build(), handler).await().body()
         } catch (e: HttpTimeoutException) {
             throw WebClientRequestException(request.method, uri, "Response timed out after ${request.timeout ?: options.readTimeout}", e)
         } catch (e: IOException) {
             throw WebClientRequestException(request.method, uri, e.message ?: e.javaClass.simpleName, e)
         }
-        val headers = HttpHeaders.of()
-        response.headers().map().forEach { (name, values) -> if (!name.startsWith(":")) values.forEach { headers.add(name, it) } }
-        return ClientResponse(request.method, uri, HttpStatus.valueOf(response.statusCode()), headers, response.body() ?: EMPTY, codec)
     }
 
     /** Closes the connection pool only for its owner. Clients created by [withBaseUrl] share that pool. */
@@ -127,12 +180,13 @@ public class WebClient private constructor(
             baseUrl: String? = null,
             codec: JsonCodec = JacksonJsonCodec(defaultJsonMapper()),
             options: WebClientOptions = WebClientOptions(),
+            interceptors: List<ClientInterceptor> = emptyList(),
         ): WebClient {
             val http = JdkHttpClient.newBuilder()
                 .connectTimeout(options.connectTimeout.toJavaDuration())
                 .followRedirects(if (options.followRedirects) JdkHttpClient.Redirect.NORMAL else JdkHttpClient.Redirect.NEVER)
                 .build()
-            return WebClient(http, true, baseUrl?.let(::validateBaseUrl), codec, emptyMap(), options)
+            return WebClient(http, true, baseUrl?.let(::validateBaseUrl), codec, emptyMap(), options, interceptors.toList())
         }
 
         private fun validateBaseUrl(url: String): String {
@@ -160,6 +214,12 @@ public class ClientRequest internal constructor(
 
     public fun header(name: String, value: String): ClientRequest = apply { headers[name] = value }
     public fun header(header: HttpHeader, value: String): ClientRequest = header(header.fieldName, value)
+
+    /** Returns the value of a header set on this request, or null. */
+    public fun headerValue(name: String): String? = headers[name]
+
+    /** The absolute request URL with query parameters. */
+    public val url: URI get() = uri()
 
     /** Adds a query parameter. Omits null values and repeats the name for each element in a collection. */
     public fun query(name: String, value: Any?): ClientRequest = apply {
@@ -211,6 +271,40 @@ public class ClientRequest internal constructor(
         return retrieve(typeOf<T>().javaType) as T
     }
 
+    /**
+     * Reads one JSON value per nonblank line. Each collection sends a fresh request and uses the client's
+     * maximum response size as a per-line byte limit. Cancelling collection cancels the HTTP subscription.
+     */
+    public inline fun <reified T : Any> retrieveNdjson(): Flow<T> {
+        @OptIn(ExperimentalStdlibApi::class)
+        @Suppress("UNCHECKED_CAST")
+        return retrieveNdjson(typeOf<T>().javaType) as Flow<T>
+    }
+
+    /** Reads newline-delimited values of [type], preserving parameterized types. */
+    public fun retrieveNdjson(type: Type): Flow<Any> {
+        val snapshot = copyRequest()
+        if (HttpHeaders.ACCEPT !in snapshot.headers) snapshot.header(HttpHeaders.ACCEPT, "application/x-ndjson")
+        return flow {
+            val subscriptions = Job()
+            try {
+                val response = client.send(snapshot.copyRequest(), subscriptions).requireSuccess()
+                // An interceptor can call proceed more than once and choose which response to return.
+                subscriptions.children.forEach { if (it !== response.subscription) it.cancel() }
+                response.ndjson(type, client.options.maxResponseSize).collect { emit(it) }
+            } finally {
+                subscriptions.cancel()
+            }
+        }
+    }
+
+    private fun copyRequest(): ClientRequest = ClientRequest(client, method, path).also { copy ->
+        headers.forEach { name, value -> copy.headers.add(name, value) }
+        copy.query.addAll(query)
+        copy.body = body
+        copy.timeout = timeout
+    }
+
     /** Returns null on 404. Other non-2xx responses raise [WebClientResponseException]. */
     public suspend fun retrieveOrNull(type: Type): Any? {
         val response = exchange()
@@ -232,9 +326,15 @@ public class ClientResponse internal constructor(
     public val uri: URI,
     public val status: HttpStatus,
     public val headers: HttpHeaders,
-    public val body: ByteArray,
+    private val bufferedBody: ByteArray?,
     private val codec: JsonCodec,
+    private val chunks: Flow<ByteArray>? = null,
+    internal val subscription: Job? = null,
 ) {
+    /** True when a successful NDJSON request exposes its body to the flow collector. */
+    public val isStreaming: Boolean get() = chunks != null
+    /** The buffered response body. Reading it on a streaming response throws [IllegalStateException]. */
+    public val body: ByteArray get() = checkNotNull(bufferedBody) { "Streaming response body is available only to the flow collector" }
     public val isSuccess: Boolean get() = status.code in 200..299
 
     public fun bodyAsString(): String = String(body, StandardCharsets.UTF_8)
@@ -263,6 +363,30 @@ public class ClientResponse internal constructor(
         return bodyAs(typeOf<T>().javaType) as T
     }
 
+    internal fun ndjson(type: Type, limit: Long): Flow<Any> = flow {
+        if (method == HttpMethod.HEAD || status.code == 204 || status.code == 205) return@flow
+        val contentType = headers[HttpHeaders.CONTENT_TYPE]
+        if (contentType != null && !isNdjson(contentType)) {
+            throw WebClientException("$method $uri expected an NDJSON response, got $contentType")
+        }
+        val source = chunks ?: flowOf(body)
+        var number = 0L
+        source.bodyLines(limit) { IOException("NDJSON response line exceeds $limit bytes") }
+            .catch { failure ->
+                if (failure is IOException) throw WebClientRequestException(method, uri, failure.message ?: "Response read failed", failure)
+                throw failure
+            }
+            .collect { line ->
+                number++
+                val value = try {
+                    codec.read(line, type)
+                } catch (e: BindingException) {
+                    throw WebClientException("$method $uri returned invalid JSON at record $number", e)
+                }
+                emit(value ?: throw WebClientException("$method $uri returned null at record $number"))
+            }
+    }
+
     public fun requireSuccess(): ClientResponse {
         if (!isSuccess) throw WebClientResponseException(method, uri, status, headers, bodyAsString())
         return this
@@ -281,7 +405,50 @@ public class WebClientDecodingException(
     cause: Throwable? = null,
 ) : WebClientException("$method $uri: $reason", cause)
 
-/** Indicates that the client failed to receive a response, for example after a connection failure or timeout. */
+/** Limits buffered bytes. On HEAD and 304, Content-Length describes the selected representation. */
+internal fun limitedBody(limit: Long, method: HttpMethod): BodyHandler<ByteArray> = BodyHandler { info ->
+    val length = if (method == HttpMethod.HEAD || info.statusCode() == 304) -1L
+    else info.headers().firstValueAsLong("Content-Length").orElse(-1)
+    LimitedBodySubscriber(limit, length)
+}
+
+private class LimitedBodySubscriber(private val limit: Long, private val declared: Long) : BodySubscriber<ByteArray> {
+    private val result = CompletableFuture<ByteArray>()
+    private val out = java.io.ByteArrayOutputStream()
+    private lateinit var subscription: Subscription
+
+    override fun getBody(): CompletionStage<ByteArray> = result
+
+    override fun onSubscribe(subscription: Subscription) {
+        this.subscription = subscription
+        if (declared > limit) tooLarge() else subscription.request(Long.MAX_VALUE)
+    }
+
+    override fun onNext(item: List<ByteBuffer>) {
+        if (result.isDone) return
+        for (buffer in item) {
+            if (out.size() + buffer.remaining().toLong() > limit) return tooLarge()
+            val bytes = ByteArray(buffer.remaining())
+            buffer.get(bytes)
+            out.write(bytes)
+        }
+    }
+
+    override fun onError(throwable: Throwable) {
+        result.completeExceptionally(throwable)
+    }
+
+    override fun onComplete() {
+        result.complete(out.toByteArray())
+    }
+
+    private fun tooLarge() {
+        subscription.cancel()
+        result.completeExceptionally(IOException("Response body exceeds $limit bytes"))
+    }
+}
+
+/** The request failed because of a connection error, a timeout, or a response that exceeded the size limit. */
 public class WebClientRequestException(
     public val method: HttpMethod,
     public val uri: URI,

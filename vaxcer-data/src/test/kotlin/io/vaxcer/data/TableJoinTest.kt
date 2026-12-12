@@ -15,7 +15,7 @@ class TableJoinTest {
         TableMapping(dialect, "reviews", Review::class, Review::id, mapOf(Review::bookId to "owner"))
 
     @Test
-    fun `a left join filters each input before matching and pages by both keys`() {
+    fun `when a left join has filters and paging then each input is filtered and both keys order the page`() {
         for (dialect in Dialect.entries) {
             val join = TableJoin(books(dialect), reviews(dialect), Book::id, Review::bookId, null).apply {
                 filterLeft { like(Book::title, "A%") }
@@ -37,7 +37,7 @@ class TableJoinTest {
     }
 
     @Test
-    fun `an unfiltered self join uses two aliases of the same mapped table`() {
+    fun `when a table joins itself then each side uses a distinct alias`() {
         val table = reviews(Dialect.MYSQL)
         val join = TableJoin(table, table, Review::bookId, Review::id, null)
         assertEquals(
@@ -47,14 +47,14 @@ class TableJoinTest {
     }
 
     @Test
-    fun `join keys must have the same scalar type`() {
+    fun `when join keys have different scalar types then the join is rejected`() {
         val table = books(Dialect.POSTGRESQL)
         assertFailsWith<IllegalArgumentException> { TableJoin(table, table, Book::id, Book::title, null) }
         assertFailsWith<IllegalArgumentException> { TableJoin(table, table, Book::data, Book::data, null) }
     }
 
     @Test
-    fun `group counts apply row filters before grouping and the count threshold after it`() {
+    fun `when grouped counts have a threshold then row filtering precedes grouping and count filtering follows it`() {
         val table = books(Dialect.POSTGRESQL)
         val where = TableWhere(table, null).apply { where(Book::id, Comparison.GT, 5L) }
         val sql = "SELECT \"display name\" AS group_value, COUNT(*) AS group_count FROM \"books\" " +

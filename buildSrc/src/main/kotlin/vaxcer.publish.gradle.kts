@@ -1,3 +1,4 @@
+import com.vanniktech.maven.publish.JavadocJar
 import com.vanniktech.maven.publish.KotlinJvm
 
 // Apply this plugin to modules published to Maven Central through the Central Portal.
@@ -7,10 +8,11 @@ import com.vanniktech.maven.publish.KotlinJvm
 //   signingInMemoryKey, signingInMemoryKeyPassword   ASCII-armored GPG private key and passphrase
 plugins {
     id("com.vanniktech.maven.publish")
+    id("org.jetbrains.dokka")
 }
 
 mavenPublishing {
-    configure(KotlinJvm())
+    configure(KotlinJvm(javadocJar = JavadocJar.Dokka("dokkaGeneratePublicationHtml")))
     publishToMavenCentral(automaticRelease = false) // Review and publish the upload in the Central Portal.
     if (providers.gradleProperty("signingInMemoryKey").isPresent) {
         signAllPublications()
@@ -21,7 +23,7 @@ mavenPublishing {
         name.set(project.name)
         description.set(provider { project.description ?: "vaxcer: ${project.name}" })
         inceptionYear.set("2026")
-        url.set("https://github.com/vaxcer/vaxcer")
+        url.set("https://vaxcer.github.io/vaxcer/")
         licenses {
             license {
                 name.set("MIT License")
@@ -40,6 +42,10 @@ mavenPublishing {
             url.set("https://github.com/vaxcer/vaxcer")
             connection.set("scm:git:https://github.com/vaxcer/vaxcer.git")
             developerConnection.set("scm:git:ssh://git@github.com/vaxcer/vaxcer.git")
+        }
+        issueManagement {
+            system.set("GitHub Issues")
+            url.set("https://github.com/vaxcer/vaxcer/issues")
         }
     }
 }

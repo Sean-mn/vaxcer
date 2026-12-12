@@ -1,10 +1,20 @@
 ---
-description: vaxcer 가 읽는 모든 설정 키와 기본값
+description: vaxcer 서버, 정적 파일, 헬스 체크, 데이터, 메트릭, 추적, OpenAPI, 보안 설정 키와 기본값
 ---
 
 # 설정 레퍼런스
 
-이 레퍼런스는 `v1.2.0` 이후 소스의 설정 키를 설명합니다. 프레임워크가 읽는 키는 모두 `vaxcer.`로 시작합니다.
+프레임워크 설정 키는 모두 `vaxcer.`로 시작합니다.
+
+## vaxcer.env {#env}
+
+TOML 파일의 `[vaxcer.env]` 아래에 각 속성 경로와 연결할 환경 변수를 지정합니다. [속성에 환경 변수 지정](../guide/configuration#env-bindings)
+
+| 옵션 | 기본값 | 설명 |
+|---|---|---|
+| `name` | 필수 | 환경 변수의 정확한 이름 |
+| `literal` | `false` | 환경 변수 값에 포함된 `${...}`까지 원문 그대로 읽음 |
+| `ignore-blank` | `false` | 빈 문자열과 공백뿐인 값을 미설정으로 처리 |
 
 ## vaxcer.server {#server}
 
@@ -13,17 +23,65 @@ description: vaxcer 가 읽는 모든 설정 키와 기본값
 | `vaxcer.server.host` | `0.0.0.0` | 바인딩 주소 |
 | `vaxcer.server.port` | `8080` | `0`을 지정하면 사용 가능한 포트를 자동으로 선택 |
 | `vaxcer.server.io-threads` | `0` | 이벤트 루프 스레드 수. `0`이면 코어 수의 2배 |
-| `vaxcer.server.transport` | `auto` | `auto`, `nio`, `epoll`, `kqueue`, `io_uring`. 네이티브 이미지에서 `auto`는 `nio` |
+| `vaxcer.server.transport` | `auto` | `auto`, `nio`, `epoll`, `kqueue`, `io_uring`. 네이티브 이미지에서 `auto`는 `nio`. [전송 방식 선택](../guide/server#transport) |
 | `vaxcer.server.max-content-length` | `10MB` | 일반 요청 본문 최대 크기. 넘으면 413 |
 | `vaxcer.server.max-streaming-content-length` | 없음 | 스트리밍 본문 최대 크기 |
-| `vaxcer.server.shutdown-grace-period` | `10s` | 종료 시 처리 중인 요청을 기다리는 시간 |
-| `vaxcer.server.cors.enabled` | `false` | |
-| `vaxcer.server.cors.allowed-origins` | `[*]` | |
-| `vaxcer.server.cors.allowed-methods` | `[GET, HEAD, POST]` | |
-| `vaxcer.server.cors.allowed-headers` | `[*]` | |
-| `vaxcer.server.cors.exposed-headers` | `[]` | |
-| `vaxcer.server.cors.allow-credentials` | `false` | |
-| `vaxcer.server.cors.max-age` | `30m` | |
+| `vaxcer.server.shutdown` | `graceful` | `graceful`: 처리 중인 요청을 기다린 뒤 종료. `immediate`: 바로 연결을 닫음 |
+| `vaxcer.server.shutdown-grace-period` | `10s` | `graceful` 종료에서 처리 중인 요청을 기다리는 최대 시간 |
+| `vaxcer.server.idle-timeout` | `60s` | 처리 중인 요청과 송수신이 없는 연결을 닫는 시간. `0s`이면 끔 |
+| `vaxcer.server.request-read-timeout` | `30s` | HTTP/1.1 요청 헤더와 버퍼링하는 본문을 읽는 제한 시간. `0s`이면 끔. [요청별 타이머 시작 시점](../guide/server#request-read-timeout) |
+| `vaxcer.server.request-timeout` | `0s` | 필터와 핸들러가 응답을 반환할 때까지의 제한 시간. 넘으면 503. `0s`이면 끔 |
+| `vaxcer.server.body-read-timeout` | `30s` | 이 시간 동안 스트리밍 본문 데이터가 오지 않으면 본문을 읽는 코드에서 408 예외가 발생하고 HTTP/1.1 연결 또는 해당 HTTP/2 스트림이 닫힘. 백프레셔로 읽기를 멈춘 시간은 제외. `0s`이면 끔 |
+| `vaxcer.server.ssl.enabled` | `false` | HTTPS 사용 여부 |
+| `vaxcer.server.ssl.certificate-chain` | 없음 | PEM 인증서 체인 파일 경로 |
+| `vaxcer.server.ssl.private-key` | 없음 | PKCS#8 PEM 개인 키 파일 경로 |
+| `vaxcer.server.ssl.private-key-password` | 없음 | 암호화된 개인 키의 비밀번호 |
+| `vaxcer.server.ssl.key-store` | 없음 | 키 저장소 파일 경로. PEM 파일 대신 사용 |
+| `vaxcer.server.ssl.key-store-password` | 없음 | 키 저장소 비밀번호 |
+| `vaxcer.server.ssl.key-store-type` | `PKCS12` | `PKCS12` 또는 `JKS` |
+| `vaxcer.server.ssl.protocols` | `[TLSv1.3, TLSv1.2]` | 허용할 TLS 프로토콜 |
+| `vaxcer.server.http2.enabled` | `false` | HTTP/2 사용 여부. HTTPS면 ALPN, 아니면 h2c |
+| `vaxcer.server.http2.max-concurrent-streams` | `100` | HTTP/2 연결 하나에서 클라이언트가 동시에 열 수 있는 스트림 수 |
+| `vaxcer.server.compression.enabled` | `false` | gzip, deflate 응답 압축 사용 여부 |
+| `vaxcer.server.compression.min-response-size` | `1KB` | 압축할 최소 응답 크기 |
+| `vaxcer.server.compression.mime-types` | 텍스트, JSON, XML, SVG 등 | 압축할 미디어 타입. `text/*`처럼 타입 전체도 지정 가능. `text/event-stream`은 기본 목록에 없음 |
+| `vaxcer.server.forwarded-headers.enabled` | `false` | `Forwarded`, `X-Forwarded-*` 헤더로 클라이언트 주소, scheme, 호스트 결정 |
+| `vaxcer.server.forwarded-headers.trusted-proxies` | 루프백, 사설, 링크 로컬 대역 | 헤더를 믿을 프록시의 주소나 CIDR 대역 |
+| `vaxcer.server.access-log.enabled` | `false` | `io.vaxcer.access` 로거에 요청마다 한 줄 기록 |
+| `vaxcer.server.websocket.max-frame-size` | `64KB` | WebSocket 프레임 하나의 최대 크기 |
+| `vaxcer.server.websocket.max-message-size` | `1MB` | 조각을 합친 WebSocket 메시지 하나의 최대 크기 |
+| `vaxcer.server.websocket.compression` | `false` | 클라이언트가 제안하면 permessage-deflate 확장(RFC 7692) 수락 |
+| `vaxcer.server.multipart.max-file-size` | `10MB` | 업로드 파일 하나의 최대 크기. 넘으면 413. [업로드 제한과 임시 파일](../guide/forms-and-uploads#file-limits) |
+| `vaxcer.server.multipart.max-request-size` | `10MB` | 폼 본문 전체의 최대 크기. 넘으면 413 |
+| `vaxcer.server.multipart.file-size-threshold` | `256KB` | 스트리밍 업로드에서 파일을 메모리에 둘 수 있는 최대 크기. 파일을 추가할 때 요청의 메모리 한도를 넘으면 이보다 작은 파일도 임시 파일에 씀 |
+| `vaxcer.server.multipart.location` | 없음 | 임시 파일 디렉터리. 없으면 `java.io.tmpdir` |
+| `vaxcer.server.cors.enabled` | `false` | CORS 필터 활성화 여부 |
+| `vaxcer.server.cors.allowed-origins` | `[*]` | 허용할 출처. `allow-credentials`가 `true`이면 출처를 하나씩 지정해야 합니다 |
+| `vaxcer.server.cors.allowed-methods` | `[GET, HEAD, POST]` | CORS 사전 요청에서 허용할 HTTP 메서드 |
+| `vaxcer.server.cors.allowed-headers` | `[*]` | 사전 요청에서 허용할 요청 헤더 |
+| `vaxcer.server.cors.exposed-headers` | `[]` | 브라우저 스크립트가 읽을 수 있도록 추가로 공개할 응답 헤더 |
+| `vaxcer.server.cors.allow-credentials` | `false` | 자격 증명을 포함한 교차 출처 요청 허용 여부 |
+| `vaxcer.server.cors.max-age` | `30m` | 브라우저가 사전 요청 결과를 캐시할 수 있는 시간 |
+
+각 항목의 동작은 [서버 운영](../guide/server)과 [WebSocket](../guide/websocket)을 참고하세요. `trusted-proxies`의 기본값은 `127.0.0.0/8`, `::1/128`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16`, `fc00::/7`, `fe80::/10`입니다.
+
+## vaxcer.static {#static}
+
+| 키 | 기본값 | 설명 |
+|---|---|---|
+| `vaxcer.static.enabled` | `true` | [정적 파일](../guide/static-files) 제공 여부 |
+| `vaxcer.static.locations` | `[classpath:static]` | `classpath:` 또는 `file:`로 시작하는 위치. 앞에서부터 찾음 |
+| `vaxcer.static.path` | `/` | 정적 파일을 제공할 URL 경로 |
+| `vaxcer.static.cache-control` | 없음 | 정적 응답의 `Cache-Control` 값 |
+| `vaxcer.static.precompressed` | `false` | 클라이언트가 받아들이면 같은 위치의 `.br`, `.gz` 파일을 대신 제공 |
+
+## vaxcer.health {#health}
+
+| 키 | 기본값 | 설명 |
+|---|---|---|
+| `vaxcer.health.enabled` | `true` | [헬스 엔드포인트](../guide/health) 등록 여부 |
+| `vaxcer.health.path` | `/health` | 기본 경로. `/live`, `/ready`가 이 경로 아래에 붙음 |
+| `vaxcer.health.timeout` | `5s` | 검사 하나의 제한 시간. 넘으면 `DOWN` |
 
 ## vaxcer
 
@@ -39,36 +97,57 @@ description: vaxcer 가 읽는 모든 설정 키와 기본값
 
 | 키 | 기본값 | 설명 |
 |---|---|---|
-| `vaxcer.http.client.connect-timeout` | `5s` | |
-| `vaxcer.http.client.read-timeout` | `30s` | 요청 시작부터 응답 헤더 수신까지(JDK 25) 또는 본문 수신 완료까지(JDK 26 이상)의 제한 시간 |
+| `vaxcer.http.client.connect-timeout` | `5s` | 새 연결을 맺을 때까지 기다리는 최대 시간 |
+| `vaxcer.http.client.read-timeout` | `30s` | 요청을 보낼 때부터 재는 제한 시간.<br>JDK 25는 응답 헤더를 받을 때까지 적용합니다.<br>JDK 26 이상은 응답 본문을 모두 받을 때까지 적용합니다 |
 | `vaxcer.http.client.propagate-request-id` | `true` | 요청 처리 중이면 `X-Request-Id` 전달 |
-| `vaxcer.http.client.follow-redirects` | `true` | |
+| `vaxcer.http.client.follow-redirects` | `true` | JDK의 `NORMAL` 정책에 따라 리디렉션을 따를지 지정 |
+| `vaxcer.http.client.max-response-size` | `10MB` | 양수만 허용. 버퍼에 담는 응답은 `Content-Length` 또는 실제 본문이 한도를 넘으면 `WebClientRequestException` 발생. `HEAD` 요청의 응답과 304 응답은 실제 본문 크기만 검사. [`retrieveNdjson<T>()`](../guide/http-client#ndjson)로 읽는 2xx 응답은 줄바꿈을 제외한 한 줄에 같은 한도 적용 |
 
 ## vaxcer.data {#data}
 
-SQL, Redis, Kafka는 `vaxcer.data` 아래에 각각의 설정을 둡니다. 사용하는 모듈의 연결 정보만 지정하세요. 환경 변수로는 `VAXCER_DATA_DATASOURCE_URL`, `VAXCER_DATA_REDIS_URL`, `VAXCER_DATA_KAFKA_BOOTSTRAPSERVERS`로 연결 대상을 지정할 수 있습니다.
+사용하는 모듈의 연결 정보만 지정하세요. 환경 변수로 지정할 때는 다음 이름을 사용합니다.
+
+| 연결 대상 | 환경 변수 |
+|---|---|
+| SQL 데이터베이스 | `VAXCER_DATA_DATASOURCE_URL` |
+| Redis | `VAXCER_DATA_REDIS_URL` |
+| Kafka 브로커 | `VAXCER_DATA_KAFKA_BOOTSTRAPSERVERS` |
 
 ### vaxcer.data.datasource (vaxcer-data) {#data-datasource}
 
 | 키 | 기본값 | 설명 |
 |---|---|---|
-| `vaxcer.data.datasource.url` | | `r2dbc:postgresql://`, `r2dbc:mysql://`, `r2dbc:mariadb://`. `jdbc:`로 시작해도 됩니다. 없으면 모듈이 꺼집니다 |
-| `vaxcer.data.datasource.username` | | |
-| `vaxcer.data.datasource.password` | | |
+| `vaxcer.data.datasource.url` | 없음 | `r2dbc:postgresql://`, `r2dbc:mysql://`, `r2dbc:mariadb://`로 시작하는 연결 주소. `jdbc:` 접두사도 허용합니다. 생략하면 SQL 모듈이 꺼집니다 |
+| `vaxcer.data.datasource.username` | 없음 | DB 연결에 사용할 사용자 이름 |
+| `vaxcer.data.datasource.password` | 없음 | DB 연결에 사용할 비밀번호 |
 | `vaxcer.data.datasource.fail-fast` | `true` | 시작할 때 데이터베이스 연결을 확인하고 실패하면 애플리케이션 시작을 중단 |
-| `vaxcer.data.datasource.pool.initial-size` | `2` | |
-| `vaxcer.data.datasource.pool.max-size` | `10` | |
-| `vaxcer.data.datasource.pool.max-idle-time` | `30m` | |
+| `vaxcer.data.datasource.pool.initial-size` | `2` | 풀의 초기 연결 수 |
+| `vaxcer.data.datasource.pool.max-size` | `10` | 풀이 열 수 있는 최대 연결 수 |
+| `vaxcer.data.datasource.pool.max-idle-time` | `30m` | 사용하지 않는 연결을 풀에 유지하는 최대 시간 |
 | `vaxcer.data.datasource.pool.max-acquire-time` | `5s` | 풀에서 연결을 얻을 때까지 기다리는 최대 시간 |
 | `vaxcer.data.datasource.pool.validation-query` | 없음 | 연결 검증에 사용할 SQL. 비워 두면 드라이버의 검증 기능을 사용 |
+
+### vaxcer.data.flyway (vaxcer-data-flyway) {#data-flyway}
+
+| 키 | 기본값 | 설명 |
+|---|---|---|
+| `vaxcer.data.flyway.enabled` | `false` | `runVaxcer` 기동 시 새 마이그레이션을 적용 |
+| `vaxcer.data.flyway.jdbc-url` | 옵션 없는 데이터소스 URL에서 생성 | 마이그레이션용 JDBC URL. TLS, 장애 조치, 쿼리 옵션이 있으면 직접 지정하세요. JDBC와 R2DBC 드라이버의 옵션 이름이 다를 수 있습니다. |
+| `vaxcer.data.flyway.username`, `vaxcer.data.flyway.password` | 해석된 데이터소스 인증 정보 | 마이그레이션 계정을 사용하려면 필요한 값만 재지정하세요. JDBC URL을 지정할 때도 인증 정보는 이 설정에 넣으세요. |
+| `vaxcer.data.flyway.default-schema` | 드라이버 기본값 | 마이그레이션과 Flyway 이력 테이블의 기본 스키마 |
+| `vaxcer.data.flyway.locations` | `["classpath:db/migration"]` | 마이그레이션 파일을 찾을 경로 목록 |
+
+옵션이 없는 데이터소스 URL에서는 Flyway가 R2DBC에서 해석한 데이터베이스 이름을 사용합니다. 예를 들어 `r2dbc:postgresql://db/orders+archive`의 데이터베이스 이름은 `orders+archive`입니다. PostgreSQL URL에서 데이터베이스 이름을 생략하면 마이그레이션 계정을 따로 지정해도 데이터소스의 사용자 이름을 데이터베이스 이름으로 사용합니다. MariaDB에서 데이터베이스 이름에 `?`가 있으면 JDBC 접속 대상을 직접 지정하세요.
+
+[Flyway 설치와 마이그레이션 추가](../guide/data/flyway)
 
 ### vaxcer.data.redis (vaxcer-data-redis) {#data-redis-vaxcer-data-redis}
 
 | 키 | 기본값 | 설명 |
 |---|---|---|
-| `vaxcer.data.redis.url` | | `redis://host:6379/0`, `rediss://`는 TLS, `redis://:password@host`. 없으면 모듈이 꺼집니다 |
+| `vaxcer.data.redis.url` | 없음 | 연결 주소. 예: `redis://host:6379/0`. TLS는 `rediss://`, 비밀번호 인증은 `redis://:password@host`를 사용합니다. 생략하면 Redis 모듈이 꺼집니다 |
 | `vaxcer.data.redis.timeout` | `5s` | 명령 시간 제한 |
-| `vaxcer.data.redis.client-name` | 없음 | `CLIENT SETNAME` |
+| `vaxcer.data.redis.client-name` | 없음 | `CLIENT SETNAME`으로 지정할 클라이언트 이름 |
 | `vaxcer.data.redis.fail-fast` | `true` | 시작 시 연결을 확인합니다. `false`이면 첫 사용 시 연결하고, 실패하면 다음 호출에서 다시 시도합니다. |
 
 ### vaxcer.data.kafka (vaxcer-data-kafka) {#data-kafka-vaxcer-data-kafka}
@@ -84,7 +163,7 @@ SQL, Redis, Kafka는 `vaxcer.data` 아래에 각각의 설정을 둡니다. 사�
 
 발행 확인과 관리형 구독의 오프셋 규칙은 [MQ와 Kafka](../guide/messaging)를 참고하세요.
 
-## vaxcer.metrics (vaxcer-matric) {#metrics-vaxcer-matric}
+## vaxcer.metrics (vaxcer-metrics) {#metrics-vaxcer-metrics}
 
 | 키 | 기본값 | 설명 |
 |---|---|---|
@@ -92,11 +171,36 @@ SQL, Redis, Kafka는 `vaxcer.data` 아래에 각각의 설정을 둡니다. 사�
 | `vaxcer.metrics.path` | `/metrics` | 수집기가 읽는 고정 GET 경로 |
 | `vaxcer.metrics.jvm` | `true` | JVM 메모리·가비지 컬렉션·스레드 계측 |
 
+## vaxcer.tracing (vaxcer-tracing) {#tracing-vaxcer-tracing}
+
+| 키 | 기본값 | 설명 |
+|---|---|---|
+| `vaxcer.tracing.enabled` | `false` | 서버 요청과 HTTP 클라이언트 호출의 [OpenTelemetry span](../guide/tracing) 기록 |
+
+## vaxcer.openapi (vaxcer-openapi) {#openapi-vaxcer-openapi}
+
+`source`를 지정하면 JSON 파일이 문서 내용을 결정합니다. 이때 `title`은 Swagger UI를 연 브라우저 탭의 제목에만 적용됩니다.
+
+| 키 | 기본값 | 설명 |
+|---|---|---|
+| `vaxcer.openapi.enabled` | `false` | [OpenAPI 문서](../guide/openapi) 경로 등록 |
+| `vaxcer.openapi.path` | `/openapi.json` | 문서 경로 |
+| `vaxcer.openapi.exclude-paths` | `[]` | 생성 문서에서 제외할 경로 목록. `/orders/{id}`처럼 등록된 패턴을 그대로 쓰면 해당 경로의 모든 HTTP 메서드를 제외합니다. `source`로 제공하는 파일에는 적용하지 않습니다. |
+| `vaxcer.openapi.source` | 없음 | 원본 그대로 제공할 클래스패스 JSON 문서. 예: `classpath:/contracts/orders.json`. 생략하면 시작 시 라우트에서 문서를 생성하고 문서 편집 코드를 적용합니다. |
+| `vaxcer.openapi.spec-version` | `3.1.0` | 생성할 문서의 `openapi` 값. `"3.1.0"`, `"3.2.0"`, `"3.2.1"`을 지원합니다. 라우트에서 문서를 생성할 때 다른 값을 지정하면 앱이 시작되지 않습니다. `source`로 파일을 제공할 때는 이 설정을 읽지 않습니다. |
+| `vaxcer.openapi.title` | `API` | 생성한 문서의 `info.title`과 Swagger UI의 브라우저 탭 제목 |
+| `vaxcer.openapi.version` | `1.0.0` | `info.version`에 넣을 앱의 API 버전 |
+| `vaxcer.openapi.description` | 없음 | `info.description` |
+| `vaxcer.openapi.servers` | `[]` | `servers`에 넣을 URL 목록 |
+| `vaxcer.openapi.ui` | `false` | Swagger UI 페이지 등록 여부 |
+| `vaxcer.openapi.ui-path` | `/swagger-ui` | Swagger UI 경로 |
+| `vaxcer.openapi.bearer-auth` | `vaxcer.security.enabled` 값 | JWT bearer 보안 스킴을 선언하고 모든 operation에 요구. `PUBLIC` 정책 라우트는 제외 |
+
 ## vaxcer.security (vaxcer-security) {#security-vaxcer-security}
 
 | 키 | 기본값 | 설명 |
 |---|---|---|
-| `vaxcer.security.enabled` | `false` | 실제 매칭한 라우트에 접근 정책 적용 |
+| `vaxcer.security.enabled` | `false` | 요청을 처리할 라우트에 접근 정책을 적용할지 지정 |
 | `vaxcer.security.issuer` | 필수 | 신뢰할 JWT 발급자 |
 | `vaxcer.security.audience` | 필수 | 이 API를 식별하는 대상 값 |
 | `vaxcer.security.jwks-uri` | 필수 | 공개 서명 키를 제공하는 HTTPS 주소 |
