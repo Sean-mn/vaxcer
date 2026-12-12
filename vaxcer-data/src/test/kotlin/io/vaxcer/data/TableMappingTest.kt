@@ -1,5 +1,9 @@
 package io.vaxcer.data
 
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import kotlin.reflect.KClass
 import kotlin.test.assertEquals
@@ -11,8 +15,100 @@ class TableMappingTest {
         val label get() = title.uppercase()
     }
 
+    private data class Subscription(val accountId: Long, val channelId: Long, val settings: SqlJson, val changedAt: Long)
+
     @Test
-    fun `CRUD uses the mapped key and quotes each identifier in the selected dialect`() {
+    fun `plain inserts include only assigned columns and use default row syntax for no assignments`() {
+        for (dialect in Dialect.entries) {
+            val mapping = TableMapping(dialect, "books", Book::class, Book::bookId, mapOf(Book::ISBNCode to "isbn"))
+            val values = InsertValues(mapping)
+            val pg = dialect == Dialect.POSTGRESQL
+            assertEquals(if (pg) """INSERT INTO "books" DEFAULT VALUES""" else "INSERT INTO `books` () VALUES ()", values.sql())
+            values.set(Book::ISBNCode, null)
+            val q = if (pg) "\"" else "`"
+            assertEquals("INSERT INTO ${q}books$q (${q}isbn$q) VALUES (:p2)", values.sql())
+        }
+    }
+
+    @Test
+    fun `delete keys accept each mapped key exactly once in any order`() {
+        val mapping = TableMapping(Dialect.POSTGRESQL, "subscriptions", Subscription::class,
+            listOf(Subscription::accountId, Subscription::channelId), mapOf(Subscription::channelId to "channel"))
+        val key = TableKey(mapping)
+        key.set(Subscription::channelId, 9L)
+        assertFailsWith<IllegalArgumentException> { key.bind { _, _, _ -> error("Bound an incomplete key") } }
+        assertFailsWith<IllegalArgumentException> { key.set(Subscription::changedAt, 123L) }
+        assertFailsWith<IllegalArgumentException> { key.set(Subscription::channelId, 10L) }
+        key.set(Subscription::accountId, 4L)
+        val bound = mutableMapOf<String, Any?>()
+        key.bind { name, value, _ -> bound[name] = value }
+        assertEquals(mapOf<String, Any?>("p0" to 4L, "p1" to 9L), bound)
+        assertEquals("""DELETE FROM "subscriptions" WHERE "account_id" = :p0 AND "channel" = :p1""", mapping.deleteById)
+    }
+
+    @Test
+    fun `when upserting a composite key then writes omit generated columns and return the full mapped projection`() {
+        val keys = listOf(Subscription::accountId, Subscription::channelId)
+        val mapping = TableMapping(
+            Dialect.POSTGRESQL, "subscription", Subscription::class, keys, mapOf(Subscription::settings to "options"),
+        )
+        val insert = InsertValues(mapping).apply {
+            set(Subscription::accountId, 4L)
+            set(Subscription::channelId, 9L)
+            set(Subscription::settings, SqlJson("{}"))
+        }
+        val sql = insert.upsertSql(listOf(Subscription::settings), keys)
+        assertEquals(
+            """INSERT INTO "subscription" AS target ("account_id", "channel_id", "options") VALUES (:p0, :p1, :p2) """ +
+                """ON CONFLICT ("account_id", "channel_id") DO UPDATE SET "options" = EXCLUDED."options" """ +
+                """RETURNING "account_id" AS "accountId", "channel_id" AS "channelId", "options" AS "settings", "changed_at" AS "changedAt"""",
+            sql,
+        )
+        val page = TableSelect(mapping).apply {
+            limit(2)
+            forShare()
+        }
+        assertEquals("""${mapping.selectAll} ORDER BY "account_id" ASC, "channel_id" ASC LIMIT :limit OFFSET :offset FOR SHARE""", page.sql())
+    }
+
+    @Test
+    fun `when upsert columns are missing duplicated or change a key then the write is rejected`() {
+        val keys = listOf(Book::bookId)
+        for (dialect in Dialect.entries) {
+            val mapping = TableMapping(dialect, "books", Book::class, keys, emptyMap())
+            val insert = InsertValues(mapping).apply {
+                set(Book::bookId, 1L)
+                set(Book::title, "sample")
+            }
+            if (dialect != Dialect.POSTGRESQL) {
+                assertFailsWith<IllegalArgumentException> { insert.upsertSql(listOf(Book::title), keys) }
+            }
+            assertFailsWith<IllegalArgumentException> { insert.set(Book::title, "duplicate") }
+            assertFailsWith<IllegalArgumentException> { insert.upsertSql(listOf(Book::ISBNCode), keys) }
+            assertFailsWith<IllegalArgumentException> { insert.upsertSql(listOf(Book::bookId), keys) }
+            assertFailsWith<IllegalArgumentException> { insert.upsertSql(listOf(Book::title), listOf(Book::ISBNCode)) }
+        }
+    }
+
+    @Test
+    fun `when a locking read is collected then the dialect selects its lock and an active transaction is required`() = runBlocking {
+        for (dialect in Dialect.entries) {
+            val mapping = TableMapping(dialect, "books", Book::class, Book::bookId, emptyMap())
+            val selection = TableSelect(mapping)
+            selection.forShare()
+            val share = if (dialect == Dialect.POSTGRESQL) "FOR SHARE" else "LOCK IN SHARE MODE"
+            assertEquals("${mapping.selectAll} $share", selection.sql())
+            assertFailsWith<IllegalArgumentException> { selection.forUpdate() }
+            assertEquals("${mapping.selectAll} FOR UPDATE", TableSelect(mapping).apply { forUpdate() }.sql())
+        }
+        val db = DatabaseClient(mockk<Database> { every { dialect } returns Dialect.POSTGRESQL })
+        val locked = db.table("books", Book::bookId).find { forUpdate() }
+        assertFailsWith<IllegalStateException> { locked.toList() }
+        Unit
+    }
+
+    @Test
+    fun `when a table uses a mapped key then CRUD statements quote its identifiers for the dialect`() {
         for (dialect in Dialect.entries) {
             val mapping = TableMapping(dialect, "catalog.order", Book::class, Book::bookId, mapOf(Book::bookId to "Key"))
             val delimiter = if (dialect == Dialect.POSTGRESQL) "\"" else "`"
@@ -30,7 +126,7 @@ class TableMappingTest {
     }
 
     @Test
-    fun `write bindings keep the declared type of nulls and omit the key and derived properties`() {
+    fun `when an entity contains a null field then write bindings retain its type and omit non-writable fields`() {
         val mapping = TableMapping(Dialect.MYSQL, "books", Book::class, Book::bookId, emptyMap())
         val values = mutableListOf<Triple<String, Any?, KClass<*>>>()
         mapping.forEachValue(Book("First", 25, null)) { name, value, type -> values.add(Triple(name, value, type)) }
@@ -44,7 +140,7 @@ class TableMappingTest {
     private data class Ticket(val id: Long? = null)
 
     @Test
-    fun `JSON codecs belong to one mapping and preserve SQL nulls`() {
+    fun `when a mapping defines a JSON codec then only its column uses it and SQL null stays null`() {
         val json = JsonColumns<Book>().apply {
             json(Book::ISBNCode, { code -> "[\"$code\"]" }, { text -> text.removeSurrounding("[\"", "\"]") })
         }
@@ -60,7 +156,7 @@ class TableMappingTest {
     }
 
     @Test
-    fun `selection binds values and adds the mapped key to break page ties`() {
+    fun `when a selection has tied sort values then bound predicates and the mapped key produce stable pages`() {
         for (dialect in Dialect.entries) {
             val mapping = TableMapping(dialect, "books", Book::class, Book::bookId, mapOf(Book::title to "name"))
             val selection = TableSelect(mapping).apply {
@@ -82,7 +178,7 @@ class TableMappingTest {
     }
 
     @Test
-    fun `default and explicit key ordering produce stable pages`() {
+    fun `when a page is sorted then the key provides a stable order without a duplicate key sort`() {
         val mapping = TableMapping(Dialect.POSTGRESQL, "books", Book::class, Book::bookId, emptyMap())
         val selection = TableSelect(mapping)
         assertEquals(mapping.selectAll, selection.sql())
@@ -95,7 +191,7 @@ class TableMappingTest {
     }
 
     @Test
-    fun `partial updates use mapped names and reject invalid columns and values`() {
+    fun `when an update selects columns then mapped names are used and invalid assignments fail`() {
         val mapping = TableMapping(Dialect.MYSQL, "books", Book::class, Book::bookId, mapOf(Book::ISBNCode to "ISBN"))
         val isbn = mapping.column(Book::ISBNCode)
         isbn.checkValue(null)
@@ -107,7 +203,7 @@ class TableMappingTest {
     }
 
     @Test
-    fun `inserting a generated ID alone uses the dialect default row syntax`() {
+    fun `when only the generated key is mapped then insertion uses the dialect default row syntax`() {
         for (dialect in Dialect.entries) {
             val table = TableMapping(dialect, "tickets", Ticket::class, Ticket::id, emptyMap())
             val expected = if (dialect == Dialect.POSTGRESQL) "INSERT INTO \"tickets\" DEFAULT VALUES"
@@ -118,7 +214,7 @@ class TableMappingTest {
     }
 
     @Test
-    fun `invalid identifiers duplicate columns and unmapped properties fail during mapping`() {
+    fun `when a column mapping is invalid then construction rejects the mapping`() {
         val dialect = Dialect.POSTGRESQL
         for (name in listOf("", "books.", "catalog..books", "catalog.\u0000")) {
             assertFailsWith<IllegalArgumentException> { TableMapping(dialect, name, Book::class, Book::bookId, emptyMap()) }
@@ -130,7 +226,7 @@ class TableMappingTest {
     }
 
     @Test
-    fun `custom identifiers preserve embedded delimiters spaces and colon characters`() {
+    fun `when custom identifiers contain delimiters then quoting preserves the identifier text`() {
         for (dialect in Dialect.entries) {
             val delimiter = if (dialect == Dialect.POSTGRESQL) "\"" else "`"
             val mapping = TableMapping(

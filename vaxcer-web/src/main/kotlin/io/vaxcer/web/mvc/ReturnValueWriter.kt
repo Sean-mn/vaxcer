@@ -1,14 +1,14 @@
 package io.vaxcer.web.mvc
 
 import io.vaxcer.web.http.HttpHeaders
-import io.vaxcer.web.http.HttpHeader
 import io.vaxcer.web.http.HttpRequest
 import io.vaxcer.web.http.HttpResponse
 import io.vaxcer.web.http.HttpStatus
+import io.vaxcer.web.http.MediaTypes
 import io.vaxcer.web.http.ResponseEntity
 import io.vaxcer.web.http.ServerSentEvent
-import io.vaxcer.web.http.StandardHttpStatus
-import io.vaxcer.web.error.ResponseStatusException
+import io.vaxcer.web.http.isNdjson
+import io.vaxcer.web.http.varyBy
 import io.vaxcer.web.json.JsonCodec
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -23,11 +23,8 @@ import kotlin.reflect.KType
  * - `ResponseEntity` supplies the status and headers. Its body follows the rules below.
  * - `Unit` or null produces an empty body.
  * - `String` uses text/plain, `ByteArray` uses application/octet-stream, and other values use JSON.
- * - `Flow<T>` streams the response in chunks.
- *   - [ServerSentEvent] elements default to SSE. Other flows also offer SSE and newline-delimited JSON.
- *   - The Accept header selects among the offered types. An explicit Content-Type limits the offer to that type.
- *   - `String` elements are sent as text/plain and `ByteArray` elements as raw bytes.
- *   - Other elements are streamed as a JSON array, starting with the opening bracket.
+ * - A stream uses the response's declared media type. Otherwise [ServerSentEvent] elements use SSE,
+ *   and other streams use a supported format from Accept or their element type's default.
  */
 internal class ReturnValueWriter(
     private val codec: JsonCodec,
@@ -44,6 +41,12 @@ internal class ReturnValueWriter(
             returnType
         }
         if (bodyType?.classifier == Flow::class) bodyType.arguments.firstOrNull()?.type?.classifier as? KClass<*> else null
+    }
+    private val defaultStreamType = when (elementType) {
+        ServerSentEvent::class -> SSE
+        String::class -> TEXT
+        ByteArray::class -> OCTET
+        else -> JsonCodec.CONTENT_TYPE
     }
 
     fun write(value: Any?, request: HttpRequest): HttpResponse = when {
@@ -68,35 +71,70 @@ internal class ReturnValueWriter(
     }
 
     private fun stream(source: Flow<*>, status: HttpStatus, headers: HttpHeaders, request: HttpRequest): HttpResponse {
-        val declared = headers[HttpHeaders.CONTENT_TYPE]
-        val offers = when {
-            declared != null -> listOf(declared)
-            elementType == ServerSentEvent::class -> listOf(SSE)
-            elementType == String::class -> listOf(TEXT, SSE, NDJSON)
-            elementType == ByteArray::class -> listOf(OCTET, SSE, NDJSON)
-            else -> listOf(JsonCodec.CONTENT_TYPE, SSE, NDJSON)
+        val contentType = headers[HttpHeaders.CONTENT_TYPE] ?: if (defaultStreamType == SSE) SSE else {
+            headers.varyBy(HttpHeaders.ACCEPT)
+            preferredStreamType(request.headers.getAll(HttpHeaders.ACCEPT))
         }
-        val contentType = preferredStreamContentType(request.headers.getAll(HttpHeaders.ACCEPT), offers)
-            ?: throw ResponseStatusException(StandardHttpStatus.NOT_ACCEPTABLE.httpStatus)
-        val chunks = when (contentType.substringBefore(';').trim().lowercase()) {
+        val format = when {
+            contentType.substringBefore(';').trim().equals(SSE, ignoreCase = true) -> SSE
+            isNdjson(contentType) -> NDJSON
+            JsonCodec.isJson(contentType) -> JsonCodec.CONTENT_TYPE
+            else -> defaultStreamType
+        }
+        val chunks = when (format) {
             SSE -> {
-                headers["Cache-Control"] = "no-cache"
-                headers["X-Accel-Buffering"] = "no" // Disable nginx response buffering.
+                if ("Cache-Control" !in headers) headers["Cache-Control"] = "no-cache"
+                if ("X-Accel-Buffering" !in headers) headers["X-Accel-Buffering"] = "no"
                 source.map { sse(it) }
             }
             NDJSON -> source.map { codec.write(it) + NEWLINE }
-            else -> when (elementType) {
-                String::class -> source.map { (it as String).toByteArray(Charsets.UTF_8) }
-                ByteArray::class -> source.map { it as ByteArray }
-                else -> jsonArray(source)
-            }
+            TEXT -> source.map { (it as String).toByteArray(Charsets.UTF_8) }
+            OCTET -> source.map { it as ByteArray }
+            else -> jsonArray(source)
         }
         headers[HttpHeaders.CONTENT_TYPE] = contentType
-        val vary = headers.getAll(HttpHeader.VARY).flatMap { it.split(',') }.map { it.trim() }
-        if (vary.none { it == "*" || it.equals(HttpHeaders.ACCEPT, ignoreCase = true) }) {
-            headers.add(HttpHeader.VARY, HttpHeaders.ACCEPT)
-        }
         return HttpResponse(status, headers, stream = chunks)
+    }
+
+    private fun preferredStreamType(accept: List<String>): String {
+        var chosen = defaultStreamType
+        var highest = 0.0
+        for (line in accept) {
+            for (range in mediaRanges(line)) {
+                val type = range.substringBefore(';').trim().lowercase()
+                val supported = when {
+                    type == defaultStreamType.substringBefore(';') -> defaultStreamType
+                    type == SSE || type == JsonCodec.CONTENT_TYPE || isNdjson(type) -> type
+                    else -> continue
+                }
+                val weight = MediaTypes.parameter(range, "q")
+                val quality = if (weight == null) 1.0 else weight.toDoubleOrNull() ?: continue
+                if (quality > highest && quality <= 1.0) {
+                    highest = quality
+                    chosen = supported
+                }
+            }
+        }
+        return chosen
+    }
+
+    /** A comma inside a quoted media parameter belongs to that parameter. */
+    private fun mediaRanges(line: String): Sequence<String> = sequence {
+        var start = 0
+        var quoted = false
+        var i = 0
+        while (i < line.length) {
+            when (line[i]) {
+                '\\' -> if (quoted) i++
+                '"' -> quoted = !quoted
+                ',' -> if (!quoted) {
+                    yield(line.substring(start, i))
+                    start = i + 1
+                }
+            }
+            i++
+        }
+        yield(line.substring(start))
     }
 
     private fun jsonArray(source: Flow<*>): Flow<ByteArray> = flow {

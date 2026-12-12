@@ -1,0 +1,196 @@
+---
+description: Netty 전송 방식, 연결 타임아웃, HTTPS, HTTP/2, 응답 압축, 리버스 프록시, 액세스 로그, 정상 종료
+---
+
+# 서버 운영
+
+서버 설정은 `application.toml`의 `[vaxcer.server]` 아래에 둡니다. 키와 기본값 전체는 [설정 레퍼런스](../reference/configuration#server)에 있습니다.
+
+## Netty 전송 방식 선택 {#transport}
+
+JVM에서 `vaxcer.server.transport`의 기본값은 `auto`입니다. Linux에서는 epoll, macOS에서는 kqueue를 사용할 수 있으면 선택하고, 그 밖에는 NIO를 사용합니다. `vaxcer`는 두 운영체제의 x86_64·aarch64용 네이티브 라이브러리를 함께 가져옵니다. 네이티브 이미지에서는 `auto`가 NIO를 선택합니다.
+
+Linux에서 io_uring을 쓰려면 `vaxcer.server.transport = "io_uring"`을 지정하고 배포할 CPU에 맞는 네이티브 라이브러리를 추가하세요. 다음은 x86_64용 Gradle 설정입니다. ARM64에서는 `linux-aarch_64`를 사용하세요. Netty 버전은 `vaxcer`의 런타임 의존성을 따릅니다.
+
+```kotlin
+dependencies {
+    runtimeOnly("io.netty:netty-transport-native-io_uring::linux-x86_64")
+}
+```
+
+명시한 전송 방식을 쓸 수 없으면 서버 시작에 실패합니다. 오류 메시지에서 원인과 필요한 의존성을 확인하세요.
+
+JDK 25에서 Netty가 네이티브 라이브러리를 로드할 때 `System::load` 경고가 표시될 수 있습니다. 클래스패스로 실행하는 앱에서 네이티브 접근을 허용하려면 JVM 옵션에 `--enable-native-access=ALL-UNNAMED`를 추가하세요. 이 권한은 클래스패스 전체에 적용됩니다. [JDK 네이티브 접근 설정](https://docs.oracle.com/en/java/javase/25/core/restricted-methods.html)
+
+NIO만 쓰는 앱은 `application.toml`에 전송 방식을 지정하세요.
+
+```toml
+[vaxcer.server]
+transport = "nio"
+```
+
+배포 파일에서 epoll과 kqueue용 바이너리도 빼려면 Gradle 의존성에서 두 모듈을 제외하세요.
+
+```kotlin
+dependencies {
+    implementation("io.github.vaxcer:vaxcer:1.4.0-SNAPSHOT") {
+        exclude(group = "io.netty", module = "netty-transport-native-epoll")
+        exclude(group = "io.netty", module = "netty-transport-native-kqueue")
+    }
+}
+```
+
+`vaxcer` 모듈에 Netty 서버 구현이 들어 있습니다. 서버는 `runVaxcer`나 `vaxcer { }`로 만드세요. `io.vaxcer.netty.NettyHttpServer`는 내부 클래스입니다. 이 클래스를 직접 생성하던 앱은 `vaxcer-transport-netty` 의존성을 `vaxcer`로 바꾸고 `vaxcer { }` 빌더를 사용하세요.
+
+## 타임아웃
+
+HTTP/1.1에서는 기본으로 유휴 연결과 요청을 읽는 시간에 제한을 둡니다. HTTP/2에서는 열린 스트림이 없는 연결에 유휴 시간 제한을 적용합니다.
+
+| 키 | 기본값 | 동작 |
+|---|---|---|
+| `idle-timeout` | `60s` | 처리 중인 요청이 없고 송수신도 없는 연결을 닫습니다. 실행 중인 핸들러나 응답 스트림이 있으면 닫지 않습니다. |
+| `request-read-timeout`{#request-read-timeout} | `30s` | HTTP/1.1 요청 헤더와 버퍼링하는 본문을 읽는 제한 시간입니다. 보통 요청의 첫 바이트를 받으면 시작합니다. HTTP/2 스트림에는 적용하지 않습니다. |
+| `request-timeout` | `0s` (끔) | 핸들러가 이 시간 안에 응답을 만들지 못하면 핸들러를 취소하고 503으로 응답합니다. |
+| `body-read-timeout` | `30s` | 이 시간 동안 다음 본문 데이터가 오지 않으면 본문을 읽는 코드에서 408 예외가 발생합니다. 서버는 HTTP/1.1 연결 또는 해당 HTTP/2 스트림을 닫습니다. |
+
+```toml
+[vaxcer.server]
+idle-timeout = "60s"
+request-read-timeout = "30s"
+body-read-timeout = "30s"
+request-timeout = "10s"
+```
+
+`0s`를 지정하면 해당 제한을 끕니다.
+
+- 스트리밍 라우트는 요청 헤더가 도착하면 `request-read-timeout` 타이머를 멈추고 본문에 `body-read-timeout`을 적용합니다. 이 타이머는 데이터가 오지 않는 시간만 잽니다. 핸들러가 본문을 천천히 읽어 서버가 소켓 읽기를 멈춘 시간은 세지 않습니다.
+- HTTP/1.1에서 한 번의 읽기로 이전 요청의 끝과 다음 요청 헤더의 일부만 받으면, 데이터를 더 받을 때 다음 요청의 `request-read-timeout`이 시작됩니다. 그전에는 연결이 유휴 상태일 때 `idle-timeout`으로 닫힐 수 있습니다. 같은 읽기에서 다음 헤더까지 모두 받았다면 버퍼링하는 본문에도 즉시 `request-read-timeout`이 적용됩니다.
+- `request-timeout`은 필터 체인에 진입해 `HttpResponse`를 받을 때까지 잽니다. 그 뒤 응답 스트림을 보내는 시간은 포함하지 않습니다.
+- `request-timeout`은 코루틴을 취소합니다. `@Blocking` 핸들러의 블로킹 호출은 취소에 반응하지 않으므로, 호출이 끝난 뒤에 503이 나갑니다.
+
+## HTTPS
+
+인증서와 개인 키를 PEM 파일로 지정하세요. 개인 키는 PKCS#8 형식(`-----BEGIN PRIVATE KEY-----`)이어야 합니다.
+
+```toml
+[vaxcer.server.ssl]
+enabled = true
+certificate-chain = "/etc/tls/fullchain.pem"
+private-key = "/etc/tls/privkey.pem"
+```
+
+PKCS#12나 JKS 키 저장소를 쓰려면 `key-store`를 지정하세요.
+
+```toml
+[vaxcer.server.ssl]
+enabled = true
+key-store = "/etc/tls/server.p12"
+key-store-password = "${TLS_KEYSTORE_PASSWORD}"
+```
+
+PEM 파일과 키 저장소 중 하나만 지정해야 합니다. 파일을 읽지 못하면 서버가 포트를 열기 전에 시작이 실패합니다. 기본 프로토콜은 `TLSv1.3`과 `TLSv1.2`이며 `protocols`로 바꿀 수 있습니다. 시작 로그에 `https`가 표시되는지 확인하세요.
+
+```text
+Vaxcer started on 0.0.0.0:8080 (12 routes, kqueue, https)
+```
+
+## HTTP/2
+
+```toml
+[vaxcer.server.http2]
+max-concurrent-streams = 100
+enabled = true
+```
+
+- HTTPS와 함께 켜면 TLS ALPN으로 `h2`와 `http/1.1` 중 하나를 협상합니다.
+- HTTPS 없이 켜면 평문 HTTP/2(h2c)를 받습니다. 클라이언트는 사전 지식(prior knowledge)으로 바로 HTTP/2를 쓰거나 `Upgrade: h2c`로 전환할 수 있습니다. HTTP/1.1 요청도 그대로 처리합니다.
+- 연결 하나에서 클라이언트가 동시에 열 수 있는 스트림은 `max-concurrent-streams`(기본 100)개입니다. 서버는 이 값을 `SETTINGS`로 알리고, 클라이언트가 확인하기 전부터 한도를 넘는 스트림을 `REFUSED_STREAM`으로 거절합니다.
+
+HTTP/2 요청도 HTTP/1.1과 같은 필터, 핸들러, 오류 처리를 거칩니다. [WebSocket](./websocket)은 HTTP/1.1 연결에서만 동작합니다. 확인하려면 다음 명령을 실행하세요.
+
+```console
+$ curl -s -o /dev/null -w "%{http_version}\n" --http2-prior-knowledge http://localhost:8080/health/live
+2
+```
+
+## 응답 압축
+
+```toml
+[vaxcer.server.compression]
+enabled = true
+min-response-size = "1KB"
+```
+
+클라이언트가 `Accept-Encoding`에 gzip이나 deflate를 보내면 응답을 압축합니다. 기본으로 HTML, CSS, JavaScript, JSON, NDJSON, XML, SVG, 일반 텍스트를 압축합니다. 목록을 바꾸려면 `mime-types`를 지정하세요. `text/plain`처럼 정확한 타입이나 `text/*`처럼 타입 전체를 쓸 수 있습니다.
+
+`text/event-stream`은 기본 목록에 없습니다. 압축하면 이벤트 전달이 늦어질 수 있기 때문입니다. 핸들러가 `Content-Encoding`을 이미 지정한 응답과 `Content-Range`가 있는 부분 응답은 압축하지 않습니다. 응답에 강한 `ETag`가 있으면 압축할 때 약한 태그(`W/"..."`)로 바꿉니다.
+
+## 리버스 프록시 뒤에서 실행하기
+
+로드 밸런서나 nginx 뒤에서는 서버가 보는 연결 주소가 프록시 주소입니다. 원래 클라이언트 주소와 scheme을 쓰려면 forwarded 헤더 처리를 켜세요.
+
+```toml
+[vaxcer.server.forwarded-headers]
+enabled = true
+trusted-proxies = ["10.0.0.0/8"]
+```
+
+켜면 `request.remoteAddress`, `request.scheme`, `request.host`가 `Forwarded`(RFC 7239) 헤더나 `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`, `X-Forwarded-Port` 헤더의 값을 따릅니다.
+
+- 연결이 `trusted-proxies`에 있는 주소에서 왔을 때만 헤더를 읽습니다. 기본값은 루프백, 링크 로컬, 사설 네트워크 대역입니다.
+- 주소 목록을 프록시 쪽에서부터 거슬러 읽고, 신뢰하지 않는 첫 주소를 클라이언트 주소로 씁니다. 클라이언트가 `X-Forwarded-For`에 임의 값을 넣어도 프록시가 덧붙인 값이 이깁니다.
+- scheme은 `http`와 `https`만 받고, 호스트 이름에 허용하지 않는 문자가 있으면 무시합니다.
+
+프록시가 이 헤더를 덮어쓰거나 덧붙이도록 설정하세요. 프록시를 거치지 않고 서버에 직접 닿는 경로가 있다면 `trusted-proxies`를 프록시 주소로 좁히세요.
+
+## 액세스 로그
+
+```toml
+[vaxcer.server.access-log]
+enabled = true
+```
+
+요청마다 `io.vaxcer.access` 로거에 INFO 수준으로 한 줄을 기록합니다.
+
+```text
+203.0.113.7 "GET /orders/42" 200 512 3ms
+```
+
+순서대로 클라이언트 주소, 메서드, 경로, 상태 코드, 본문 바이트 수, 처리 시간입니다. 쿼리 문자열에는 토큰 같은 비밀이 들어 있을 수 있어서 기록하지 않습니다. 스트리밍 응답은 스트림이 끝날 때 기록하고, 전송이 중단되면 줄 끝에 `incomplete`를 붙입니다. forwarded 헤더 처리를 켜면 클라이언트 주소는 원래 클라이언트의 주소입니다.
+
+액세스 로그를 별도 파일로 보내려면 로깅 설정에서 `io.vaxcer.access` 로거를 다른 appender에 연결하세요. 로그 패턴에 `%X{requestId}`를 넣으면 요청 ID도 함께 남습니다.
+
+## 정상 종료
+
+`SIGTERM`을 받거나 `VaxcerApplication.stop()`을 호출하면 서버가 멈춥니다. `shutdown`으로 방식을 고릅니다.
+
+```toml
+[vaxcer.server]
+shutdown = "graceful"          # Default. "immediate" closes without waiting
+shutdown-grace-period = "30s"  # Default 10s
+```
+
+`graceful`이면 다음 순서로 멈춥니다.
+
+1. 준비 상태 엔드포인트(`/health`, `/health/ready`)가 503 `{"status":"OUT_OF_SERVICE"}`로 응답합니다. 활성 상태 엔드포인트(`/health/live`)는 계속 200으로 응답합니다.
+2. 새 연결을 받지 않습니다.
+3. 열린 연결에 종료를 알립니다.
+   - HTTP/1.1: 처리 중인 요청이 없는 연결은 바로 닫습니다. 요청을 처리 중인 연결은 응답에 `Connection: close`를 붙이고, 응답을 보낸 뒤 닫습니다.
+   - HTTP/2: `GOAWAY`를 보내 새 스트림을 막습니다. 진행 중인 스트림이 끝나면 연결을 닫습니다.
+   - WebSocket: 1001(Going Away)로 세션을 닫습니다.
+4. 처리 중인 요청을 `shutdown-grace-period`까지 기다립니다. 시간이 지나면 남은 요청을 취소하고 연결을 닫습니다.
+
+`immediate`이면 3, 4단계를 건너뛰고 열린 연결을 바로 닫습니다. 코드에서 `shutdownGracePeriod`를 지정하면 두 설정보다 우선합니다.
+
+파드를 종료하면 Kubernetes가 서비스 엔드포인트를 갱신하는 동안 kubelet은 컨테이너 종료를 진행합니다. `preStop` 훅을 설정하면 `SIGTERM` 전에 실행되며, 훅 실행 시간도 전체 종료 유예 시간에 포함됩니다. 예제는 45초 중 5초를 엔드포인트 갱신에, 30초를 vaxcer의 요청 처리에 할당합니다. [Kubernetes 파드 종료 절차](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/#pod-termination-flow)
+
+```yaml
+spec:
+  terminationGracePeriodSeconds: 45
+  containers:
+    - name: app
+      lifecycle:
+        preStop:
+          exec:
+            command: ["sleep", "5"]
+```

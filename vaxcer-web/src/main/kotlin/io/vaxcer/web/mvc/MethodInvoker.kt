@@ -15,7 +15,7 @@ import kotlin.reflect.jvm.javaMethod
  * Otherwise it invokes the Java [Method]. Both paths avoid kotlin-reflect during request processing.
  *
  * - Suspend functions receive the current continuation as their final [Continuation] parameter.
- * - For [ArgumentBinder.Missing], the invoker calls the compiler-generated `name$default` static method with a bit mask.
+ * - For [ArgumentBinder.Missing], the reflective path invokes the compiler's `name$default` method on the declaration that supplies the defaults.
  * - When [offload] is true, invocation runs on the blocking worker pool.
  */
 internal class MethodInvoker(
@@ -31,7 +31,7 @@ internal class MethodInvoker(
     private val isSuspend = function.isSuspend
     private val valueParameterCount = function.parameters.count { it.kind == KParameter.Kind.VALUE }
     private val defaultsMethod: Method? =
-        if (function.parameters.any { it.isOptional }) findDefaultsMethod() else null
+        if (generated == null && function.parameters.any { it.isOptional }) findDefaultsMethod() else null
 
     init {
         method.isAccessible = true
@@ -85,17 +85,36 @@ internal class MethodInvoker(
     }
 
     private fun findDefaultsMethod(): Method {
+        // Use the declaration's JVM types: an inherited generic parameter can be erased to Object.
+        defaultBridge(method)?.let { return it }
+        val declarations = handlerDeclarations(target::class, method)
+        declarations.drop(1).firstNotNullOfOrNull { defaultBridge(it) }?.let { return it }
+        // Interfaces compiled in Kotlin's legacy JVM-default mode store their bridges in DefaultImpls.
+        for (declaration in declarations) {
+            val owner = declaration.declaringClass
+            if (!owner.isInterface) continue
+            val holder = try {
+                Class.forName("${owner.name}\$DefaultImpls", false, owner.classLoader)
+            } catch (_: ClassNotFoundException) {
+                continue
+            }
+            defaultBridge(declaration, holder)?.let { return it }
+        }
+        error("${method.declaringClass.simpleName}.${method.name}: default argument method not found")
+    }
+
+    private fun defaultBridge(declaration: Method, owner: Class<*> = declaration.declaringClass): Method? {
         val maskCount = (valueParameterCount + 31) / 32
         val types = buildList {
-            add(method.declaringClass)
-            addAll(method.parameterTypes)
+            add(declaration.declaringClass)
+            addAll(declaration.parameterTypes)
             repeat(maskCount) { add(Int::class.javaPrimitiveType!!) }
             add(Any::class.java)
         }
         return try {
-            method.declaringClass.getDeclaredMethod("${method.name}\$default", *types.toTypedArray())
-        } catch (e: NoSuchMethodException) {
-            throw IllegalStateException("${method.declaringClass.simpleName}.${method.name}: default argument method not found", e)
+            owner.getDeclaredMethod("${declaration.name}\$default", *types.toTypedArray())
+        } catch (_: NoSuchMethodException) {
+            null
         }
     }
 

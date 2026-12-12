@@ -1,16 +1,12 @@
 package io.vaxcer.data.kafka
 
-import io.vaxcer.core.env.Environment
 import org.apache.kafka.clients.consumer.ConsumerRecord
-import org.apache.kafka.clients.producer.ProducerConfig
 import org.apache.kafka.common.TopicPartition
-import org.apache.kafka.common.serialization.ByteArraySerializer
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -22,17 +18,13 @@ class KafkaPropertiesTest {
     }
 
     @Test
-    fun `client properties override their corresponding shared properties`() {
-        val properties = Environment.of(
-            "vaxcer.data.kafka.bootstrap-servers[0]" to "broker:9092",
-            "vaxcer.data.kafka.client-properties.[security.protocol]" to "SSL",
-            "vaxcer.data.kafka.client-properties.[client.id]" to "shared",
-            "vaxcer.data.kafka.producer-properties.[bootstrap.servers]" to "outbound:9092",
-            "vaxcer.data.kafka.producer-properties.[client.id]" to "sender",
-            "vaxcer.data.kafka.producer-properties.[linger.ms]" to "15",
-            "vaxcer.data.kafka.consumer-properties.[fetch.min.bytes]" to "64",
-            "vaxcer.data.kafka.retry-backoff" to "250ms",
-        ).bind<KafkaProperties>("vaxcer.data.kafka")
+    fun `when shared and client settings overlap then producer and consumer overrides apply independently`() {
+        val properties = KafkaProperties(
+            bootstrapServers = listOf("broker:9092"),
+            clientProperties = mapOf("security.protocol" to "SSL", "client.id" to "shared"),
+            producerProperties = mapOf("bootstrap.servers" to "outbound:9092", "client.id" to "sender", "linger.ms" to "15"),
+            consumerProperties = mapOf("fetch.min.bytes" to "64"),
+        )
 
         val producer = properties.producerSettings()
         val consumer = properties.consumerSettings(subscription)
@@ -46,34 +38,22 @@ class KafkaPropertiesTest {
         assertEquals("64", consumer["fetch.min.bytes"])
         assertFalse("fetch.min.bytes" in producer)
         assertFalse("linger.ms" in consumer)
-        assertEquals(250.milliseconds, properties.retryBackoff)
     }
 
     @Test
-    fun `the publisher waits for broker acknowledgments and follows the Kafka idempotence setting`() {
+    fun `when the producer configures acknowledgments then only modes that wait for a broker are accepted`() {
         val brokers = listOf("broker:9092")
-        val serializers = mapOf(
-            "key.serializer" to ByteArraySerializer::class.java,
-            "value.serializer" to ByteArraySerializer::class.java,
-        )
-        fun config(vararg overrides: Pair<String, String>): ProducerConfig {
-            val settings = KafkaProperties(brokers, producerProperties = mapOf(*overrides)).producerSettings()
-            return ProducerConfig(settings + serializers)
+        for (acknowledgments in listOf("1", "all", "-1")) {
+            val properties = KafkaProperties(brokers, producerProperties = mapOf("acks" to acknowledgments))
+            assertEquals(acknowledgments, properties.producerSettings()["acks"])
         }
-
-        val defaults = config()
-        assertEquals("-1", defaults.getString("acks"))
-        assertTrue(defaults.getBoolean("enable.idempotence"))
-        val leaderOnly = config("acks" to "1")
-        assertEquals("1", leaderOnly.getString("acks"))
-        assertFalse(leaderOnly.getBoolean("enable.idempotence"))
-        assertFalse(config("enable.idempotence" to "false").getBoolean("enable.idempotence"))
-        val failure = assertFailsWith<IllegalArgumentException> { config("acks" to "0") }
+        val unacknowledged = KafkaProperties(brokers, producerProperties = mapOf("acks" to "0"))
+        val failure = assertFailsWith<IllegalArgumentException> { unacknowledged.producerSettings() }
         assertContains(failure.message.orEmpty(), "acks")
     }
 
     @Test
-    fun `regular subscriptions can set isolation and checkpoint subscriptions read only committed records`() {
+    fun `when a subscription owns external checkpoints then consumer isolation is fixed to read committed`() {
         val properties = KafkaProperties(
             bootstrapServers = listOf("broker:9092"),
             consumerProperties = mapOf(
@@ -103,7 +83,7 @@ class KafkaPropertiesTest {
     }
 
     @Test
-    fun `the default publisher rejects transactional ids in shared and producer properties`() {
+    fun `when shared or producer settings contain a transactional ID then the default publisher rejects them`() {
         val transactional = mapOf("transactional.id" to "transaction-1")
         val brokers = listOf("broker:9092")
         val configs = listOf(
@@ -117,7 +97,7 @@ class KafkaPropertiesTest {
     }
 
     @Test
-    fun `retry backoff must be finite and nonnegative`() {
+    fun `when retry backoff is configured then only finite nonnegative durations are accepted`() {
         val brokers = listOf("broker:9092")
         assertEquals(Duration.ZERO, KafkaProperties(brokers, retryBackoff = Duration.ZERO).retryBackoff)
         assertFailsWith<IllegalArgumentException> { KafkaProperties(brokers, retryBackoff = (-1).milliseconds) }

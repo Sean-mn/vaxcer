@@ -4,11 +4,13 @@ description: 선언형 @HttpClient 인터페이스와 WebClient
 
 # HTTP 클라이언트
 
-vaxcer의 논블로킹 HTTP 클라이언트는 JDK `HttpClient`를 사용합니다. 응답을 받으면 요청을 보낸 코루틴이 재개됩니다. 코루틴을 취소하면 HTTP 요청도 취소됩니다. 서버가 요청을 처리하는 중에 다른 서비스를 호출하면 현재 요청 ID를 `X-Request-Id` 헤더로 전달합니다.
+외부 HTTP API의 경로를 인터페이스에 선언하려면 `@HttpClient`를 쓰세요. 코드에서 요청을 조립하려면 `WebClient`를 주입받으세요.
+
+두 방식 모두 JDK의 논블로킹 `HttpClient`를 사용합니다. 응답이 오면 요청을 보낸 코루틴이 재개되고, 코루틴을 취소하면 HTTP 요청도 취소됩니다. 기본 설정에서는 서버가 다른 서비스를 호출할 때 처리 중인 요청의 ID를 `X-Request-Id` 헤더에 담습니다.
 
 ## @HttpClient
 
-스캔 대상 패키지에서 인터페이스에 `@HttpClient`를 붙이면 다른 Vaxel의 생성자로 주입받을 수 있습니다. 인터페이스 메서드에는 컨트롤러와 같은 매핑 어노테이션을 사용합니다.
+스캔 대상 패키지에 인터페이스를 선언하고 `@HttpClient`를 붙이세요. 각 메서드에는 컨트롤러와 같은 매핑 어노테이션을 사용합니다. 다른 Vaxel의 생성자에서 이 인터페이스를 받을 수 있습니다.
 
 ```kotlin
 @HttpClient(url = "\${services.user.url}")
@@ -31,19 +33,22 @@ class SignupService(private val users: UserClient)
 ```
 
 - 인터페이스의 요청 메서드는 모두 `suspend`로 선언하세요. 선언이 잘못되면 애플리케이션 시작 시 오류가 발생합니다.
-- 함수마다 매핑 어노테이션을 하나만 붙이세요. `@RequestMapping`을 쓰면 `methods = [HttpMethod.GET]`처럼 HTTP 메서드도 하나만 지정하세요. 헤더 이름에는 `@RequestHeader(header = HttpHeader.AUTHORIZATION)`처럼 enum을 쓸 수 있습니다.
+- 함수마다 매핑 어노테이션을 하나만 붙이세요. `@RequestMapping`에는 `methods = [HttpMethod.GET]`처럼 HTTP 메서드 하나를 지정하세요.
+- `@RequestHeader`에서 이름을 생략하면 파라미터 `xRevision`은 `x-revision` 헤더로 전송됩니다. 하이픈 없는 이름이 필요하면 `@RequestHeader("xRevision")`을 쓰세요. 표준 헤더는 `@RequestHeader(header = HttpHeader.AUTHORIZATION)`처럼 지정할 수 있습니다.
 - `url`에는 설정값을 참조하는 `${...}` 표현식을 쓸 수 있습니다. Vaxel 이름은 `name`으로 지정합니다. 생략하면 인터페이스 이름의 첫 글자를 소문자로 바꾼 이름을 사용합니다.
+
+응답 본문이 크기 제한 안에 있으면 반환 타입에 따라 다음과 같이 처리합니다.
 
 | 반환 타입 | 동작 |
 |---|---|
 | `T` | 2xx 응답이면 본문을 `T`로 읽습니다. 객체는 JSON으로 역직렬화하며, 2xx 이외의 상태 코드에서는 `WebClientResponseException`이 발생합니다 |
 | `T?` | 404면 `null` |
-| `Unit` | 본문을 버립니다. 2xx가 아니면 예외 |
+| `Unit` | 본문을 읽은 뒤 버립니다. 2xx가 아니면 `WebClientResponseException`이 발생합니다 |
 | `ClientResponse` | 상태와 상관없이 응답 그대로 |
 
 ## WebClient
 
-기본 `WebClient` Vaxel을 주입받습니다.
+`WebClient`를 생성자로 받아 서비스의 기본 URL과 헤더를 지정하세요. 예제의 `charge`는 결제 결과를 반환하고, `status`는 상태 코드를 반환합니다. 두 호출 모두 응답 본문을 메모리에 담습니다.
 
 ```kotlin
 @Service
@@ -63,12 +68,49 @@ class PaymentGateway(webClient: WebClient) {
 
 - URI의 `{name}`에는 인자를 전달한 순서대로 인코딩해 넣습니다.
 - JSON 본문은 `body(value)`, 바이트 본문은 `body(bytes, contentType)`, 텍스트 본문은 `textBody(text)`로 지정합니다.
-- `retrieve<T>()`는 성공 응답의 본문을 읽습니다. 상태 코드가 2xx 범위를 벗어나면 `WebClientResponseException(status, headers, body)` 예외를 던집니다.
+- `retrieve<T>()`는 성공 응답의 본문을 읽습니다. 2xx 이외의 응답을 받으면 `WebClientResponseException`이 발생합니다. 예외의 `status`, `headers`, `body`에서 응답을 확인할 수 있습니다.
 - `exchange()`는 상태 코드와 관계없이 `ClientResponse`를 반환합니다. 본문은 `body<T>()`나 `bodyAsString()`으로 읽고, 성공 여부는 `requireSuccess()`로 검사합니다.
 - 연결에 실패하거나 제한 시간을 초과하면 `WebClientRequestException`이 발생합니다.
 - `withBaseUrl`, `withHeader`는 연결 풀을 공유하는 새 클라이언트를 돌려줍니다.
 
+## NDJSON 응답을 스트림으로 읽기 {#ndjson}
+
+서버가 응답 한 줄에 JSON 값 하나를 보내면 `retrieveNdjson<T>()`로 한 줄씩 읽으세요. 다음 함수는 [주문 내보내기 API](./streaming)에서 주문을 최대 10개 읽습니다.
+
+```kotlin
+import io.vaxcer.web.client.WebClient
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
+
+suspend fun firstOrders(client: WebClient): List<Order> =
+    client.get("/orders/export").retrieveNdjson<Order>().take(10).toList()
+```
+
+클라이언트는 `Flow`를 수집할 때마다 새 요청을 보냅니다. 요청에 `Accept` 헤더가 없으면 `Accept: application/x-ndjson`을 붙입니다. 위 예제에서는 주문 10개를 받으면 `take(10)`이 HTTP 본문 구독을 취소합니다. 수집을 직접 취소한 경우에도 구독은 끝납니다.
+
+클라이언트는 LF와 CRLF로 줄을 구분하고 빈 줄은 건너뜁니다. 마지막 줄은 줄바꿈 없이 끝나도 읽습니다. 2xx 응답에서 `max-response-size`는 줄바꿈을 제외한 한 줄의 바이트 수를 제한합니다. 그 밖의 상태 코드에서는 오류 본문 전체에 같은 한도를 적용합니다.
+
+요청 인터셉터도 수집할 때마다 실행됩니다. 2xx 응답에서는 헤더를 받는 즉시 상태 코드와 헤더를 확인할 수 있습니다. `response.isStreaming`이 `true`일 때 인터셉터에서 `response.body`를 읽으면 `IllegalStateException`이 발생합니다. 본문은 `Flow`에서 읽으세요.
+
+## 인터셉터
+
+모든 호출에 헤더를 붙이거나 호출 시간을 재려면 `ClientInterceptor`를 Vaxel로 등록하세요. 기본 `WebClient`와 이를 쓰는 `@HttpClient` 프록시에 적용됩니다. 여러 개면 `@Order` 순서대로 실행하며, 먼저 실행하는 인터셉터가 바깥쪽에서 감쌉니다.
+
+```kotlin
+@Service
+class ApiKeyInterceptor(@Value("\${payments.api-key}") private val apiKey: String) : ClientInterceptor {
+    override suspend fun intercept(request: ClientRequest, next: ClientExchange): ClientResponse {
+        if (request.url.host == "pay.example.com") request.header("X-Api-Key", apiKey)
+        return next.proceed(request)
+    }
+}
+```
+
+`withBaseUrl`, `withHeader`로 만든 클라이언트도 같은 인터셉터를 사용합니다. [분산 추적](./tracing) 모듈은 이 방식으로 `traceparent` 헤더를 붙입니다.
+
 ## 설정
+
+`src/main/resources/application.toml`에서 기본 클라이언트의 설정을 바꿀 수 있습니다. 다음은 기본값입니다.
 
 ```toml
 [vaxcer.http.client]
@@ -76,8 +118,20 @@ connect-timeout = "5s"
 read-timeout = "30s"          # Override per request with timeout(...).
 propagate-request-id = true
 follow-redirects = true
+max-response-size = "10MB"
 ```
 
 `@HttpClient` 인터페이스와 기본 `WebClient`는 설정과 연결 풀을 공유합니다. 별도의 클라이언트가 필요하면 `WebClient.create(baseUrl, codec, WebClientOptions(...))`로 생성하세요.
 
-`read-timeout`은 요청을 보낼 때부터 시간을 잽니다. JDK 25의 기본 HTTP 클라이언트는 응답 헤더를 받을 때까지 이 제한을 적용합니다. JDK 26부터는 응답 본문을 모두 받을 때까지 적용합니다. [JDK의 HTTP 요청 시간 제한](https://docs.oracle.com/en/java/javase/26/docs/api/java.net.http/java/net/http/HttpRequest.Builder.html#timeout(java.time.Duration))
+응답 본문을 버퍼에 담을 때 `max-response-size`의 기본 한도는 응답당 `10MB`(10,485,760바이트)입니다. 코드에서 설정하려면 `WebClientOptions.maxResponseSize`에 바이트 단위의 양수를 지정하세요.
+
+클라이언트는 `Content-Length`와 실제로 읽은 바이트 수를 확인합니다. `HEAD` 요청의 응답과 `304 Not Modified` 응답에서는 `Content-Length`가 전송할 본문 크기를 뜻하지 않으므로 실제로 읽은 바이트만 셉니다. 한도를 넘으면 상태 코드를 처리하기 전에 `WebClientRequestException`을 던집니다. 예를 들어 404 응답 본문이 한도를 넘으면 `retrieveOrNull()`도 예외를 던집니다.
+
+`read-timeout`은 요청을 보낼 때부터 적용됩니다. JDK 버전에 따라 제한 시간을 재는 구간이 다릅니다.
+
+| JDK | 제한 시간을 재는 마지막 시점 |
+|---|---|
+| 25 | 응답 헤더를 받은 시점 |
+| 26 이상 | 응답 본문을 모두 받은 시점 |
+
+[JDK의 HTTP 요청 시간 제한](https://docs.oracle.com/en/java/javase/26/docs/api/java.net.http/java/net/http/HttpRequest.Builder.html#timeout(java.time.Duration))

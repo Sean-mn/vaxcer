@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+
+*.gz binary
+*.jar binary
+*.png binary
+
+*.md linguist-detectable

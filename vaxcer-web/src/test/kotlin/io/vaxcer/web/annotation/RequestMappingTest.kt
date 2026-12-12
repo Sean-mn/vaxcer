@@ -12,7 +12,7 @@ class RequestMappingTest {
     private fun ambiguous() = Unit
 
     @Test
-    fun `rejects multiple mapping annotations on the same function`() {
+    fun `when one function has multiple mapping annotations then mapping resolution fails`() {
         val error = assertFailsWith<IllegalArgumentException> {
             ::ambiguous.resolveMapping { throw IllegalArgumentException(it) }
         }
@@ -20,19 +20,19 @@ class RequestMappingTest {
     }
 
     @Test
-    fun `combines methods declared as strings and enum values`() {
+    fun `when methods use string and enum declarations then the mapping includes both sets`() {
         val mapping = RequestMapping(method = arrayOf("get"), methods = arrayOf(HttpMethod.HEAD, HttpMethod.OPTIONS))
         assertEquals(listOf(HttpMethod.GET, HttpMethod.HEAD, HttpMethod.OPTIONS), mapping.resolveMethods { error(it) })
     }
 
     @Test
-    fun `rejects a method declared in both forms`() {
+    fun `when a method occurs in both declarations then mapping resolution fails`() {
         val mapping = RequestMapping(method = arrayOf("get"), methods = arrayOf(HttpMethod.GET))
         assertFailsWith<IllegalStateException> { mapping.resolveMethods { error(it) } }
     }
 
     @Test
-    fun `rejects an unknown method string even when a valid enum is present`() {
+    fun `when a method string is unknown then a valid enum does not mask the error`() {
         val mapping = RequestMapping(method = arrayOf("unknown"), methods = arrayOf(HttpMethod.GET))
         assertFailsWith<IllegalStateException> { mapping.resolveMethods { error(it) } }
     }

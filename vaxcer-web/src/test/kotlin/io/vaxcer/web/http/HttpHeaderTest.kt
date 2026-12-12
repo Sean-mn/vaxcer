@@ -9,7 +9,7 @@ import kotlin.test.assertFalse
 
 class HttpHeaderTest {
     @Test
-    fun `reads and writes the same header using enum and string names`() {
+    fun `when header access mixes enum and string names then both refer to the same case-insensitive field`() {
         val headers = HttpHeaders()
         headers[HttpHeader.SET_COOKIE] = "first=1"
         headers.add("set-cookie", "second=2")
@@ -21,10 +21,10 @@ class HttpHeaderTest {
     }
 
     @Test
-    fun `distinguishes enum header names from explicit and inferred strings`() {
-        assertEquals("Authorization", RequestHeader(header = HttpHeader.AUTHORIZATION).resolveName { error("unused") })
-        assertEquals("X-Tenant", RequestHeader("X-Tenant").resolveName { error("unused") })
-        assertEquals("x-request-id", RequestHeader().resolveName { "x-request-id" })
-        assertFailsWith<IllegalArgumentException> { RequestHeader("X-Tenant", HttpHeader.HOST).resolveName { "host" } }
+    fun `when a header parameter declares its name then resolution selects or infers one unambiguous name`() {
+        assertEquals("Authorization", RequestHeader(header = HttpHeader.AUTHORIZATION).resolveName("token"))
+        assertEquals("X-Tenant", RequestHeader("X-Tenant").resolveName("tenantId"))
+        assertEquals("x-request-id", RequestHeader().resolveName("xRequestId"))
+        assertFailsWith<IllegalArgumentException> { RequestHeader("X-Tenant", HttpHeader.HOST).resolveName("host") }
     }
 }

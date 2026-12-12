@@ -1,0 +1,172 @@
+---
+description: Route annotations, parameter binding, type conversion, return values, and cookies
+---
+
+# Controllers
+
+Annotate the controller class with `@Controller` and give each handler an HTTP method and path. Controllers are registered as Vaxels, so they can receive services such as `OrderService` through the constructor. To validate the order request with `@Valid`, [add Hibernate Validator](./validation).
+
+```kotlin
+import io.vaxcer.web.annotation.*
+import io.vaxcer.web.http.StandardHttpStatus
+import jakarta.validation.Valid
+
+@Controller
+@RequestMapping("/orders")
+class OrderController(private val orders: OrderService) {
+    @GetMapping
+    suspend fun list(@RequestParam page: Int = 1, @RequestParam size: Int = 20): List<Order> = orders.list(page, size)
+
+    @GetMapping("/{id}")
+    suspend fun get(@PathVariable id: Long): Order = orders.get(id)
+
+    @PostMapping
+    @ResponseStatus(status = StandardHttpStatus.CREATED)
+    suspend fun create(@RequestBody @Valid request: CreateOrder): Order = orders.create(request)
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(204)
+    suspend fun delete(@PathVariable id: Long) = orders.delete(id)
+}
+```
+
+## Route mappings
+
+| Annotation | HTTP method |
+|---|---|
+| `@GetMapping(path)` | GET |
+| `@PostMapping(path)` | POST |
+| `@PutMapping(path)` | PUT |
+| `@PatchMapping(path)` | PATCH |
+| `@DeleteMapping(path)` | DELETE |
+| `@RequestMapping(path, methods = [HttpMethod.GET, HttpMethod.POST])` | The specified methods. On a class, the path sets a prefix for its handlers. |
+
+- A path variable such as `{name}` matches one path segment.
+- To specify methods as strings, use `method = ["GET", "POST"]`.
+- The router ignores trailing slashes and empty segments. `/a/` and `/a` match the same path.
+- Registering the same HTTP method and path twice causes startup to fail.
+- If no route matches the path, the server returns 404. If the path exists but the method is unsupported, it returns 405 and lists the supported methods in the `Allow` header.
+
+Different paths can use different variable names, as in `GET /orders/{id}` and `POST /orders/{orderId}/items`. When you add a method to the same path, keep the variable names. If `GET /orders/{id}` is registered, you can add `PATCH /orders/{id}`. Registering `PATCH /orders/{orderId}` instead causes startup to fail.
+
+## Parameters
+
+| Declaration | Value |
+|---|---|
+| `@PathVariable("id") orderId: Long` | Binds `{id}` from the path to the Kotlin parameter `orderId`. When both names match, `@PathVariable` alone is enough. |
+| `@RequestParam q: String` | Query parameter `q`. Declare `List<T>` to receive all values with that name. |
+| `@RequestHeader(header = HttpHeader.AUTHORIZATION) token: String` | The `Authorization` header |
+| `@RequestHeader("X-Tenant") tenant: String` | Header with the specified name |
+| `@RequestBody body: CreateOrder` | Jackson decodes JSON into the DTO. Add `@Valid` to validate its fields. |
+| `@RequestBody body: String` or `ByteArray` | The body as text or bytes, respectively. |
+| `@CookieValue session: String` | The `session` cookie. Use `@CookieValue("sid")` to bind a different name. |
+| `@FormField name: String` | <span id="forms-and-file-uploads"></span>A form field. See [Forms and file uploads](./forms-and-uploads). |
+| `@FormField file: FilePart` | An uploaded file. Declare `List<FilePart>` to receive all files with that name. |
+| `form: Form` | The complete form |
+| `request: HttpRequest` | The complete request |
+| `headers: HttpHeaders` | Request headers |
+| `ctx: RequestContext` | [Request context](./execution-model#request-context) |
+| Unannotated scalar parameter | Query parameter with the same name |
+
+When a request omits a single value, the handler receives its Kotlin default, or `null` for a nullable parameter with no default. A missing required value produces HTTP 400. If you put `@NotNull` on a validated parameter, validation runs before Kotlin supplies the default. [HTTP parameter validation](./validation#validate-path-and-query-parameters)
+
+An overriding handler can use a default declared on an interface or superclass. For example, if the interface declares the query parameter as `limit: Int = 10`, omitting it from the request passes `10` to the handler.
+
+For a query, header, or form parameter of type `List<T>` or `Set<T>` with no default, omitting all values gives the handler an empty collection. A nullable collection with no default receives `null`.
+
+Startup fails if the default rules cannot bind an unannotated complex type. To [read a large request body incrementally](./streaming#request-body), use `Flow` or `RequestBodyStream`.
+
+### String conversion
+
+vaxcer converts string values from paths, query parameters, headers, and configuration to the declared type.
+
+| Type | Accepted format |
+|---|---|
+| `String` | Input string unchanged |
+| `Char` | A single character |
+| Integer types and `BigInteger` | Integer string such as `42` |
+| `Float`, `Double`, `BigDecimal` | Numeric string such as `3.14` |
+| `Boolean` | `true/false`, `yes/no`, `on/off`, `1/0` |
+| `enum` | Enum name, case-insensitive |
+| `UUID` | UUID string such as `550e8400-e29b-41d4-a716-446655440000` |
+| `java.time` types such as `LocalDate`, `LocalDateTime`, and `Instant` | ISO-8601 |
+| `kotlin.time.Duration`, `java.time.Duration` | `500ms`, `30s`, `5m`, `1h`, `2d`, `PT30S` |
+| `DataSize` | `512KB`, `10MB` |
+
+For a strict integer or enum, use `@PathVariable(strict = true)` or `@RequestParam(strict = true)`. For a query collection, the rule applies to each element. An omitted optional parameter uses its default value or `null`. Supplying an empty value such as `?count=` fails strict conversion.
+
+- `Byte`, `Short`, `Int`, `Long`, and `BigInteger` accept an optional sign followed by ASCII decimal digits. For example, `57`, `-57`, and `+057` are valid. Encode a plus sign as `%2B` in a query. Surrounding whitespace (including a decoded `%20`) and values outside the target type's range fail conversion.
+- Enums require the declared name, including case and underscores. A constant named `PLAIN_TEXT` accepts `PLAIN_TEXT` and rejects `plain-text`.
+
+Using `strict = true` with another type fails at handler registration. A request conversion error raises `BindingException`. The default response is HTTP 400. An `@ExceptionHandler` can supply a different response.
+
+## Return values
+
+| Return type | Response |
+|---|---|
+| `Unit`, `null` | No body |
+| `String` | `text/plain; charset=utf-8` |
+| `ByteArray` | `application/octet-stream` |
+| Other objects | JSON |
+| `ResponseEntity<T>` | Specified status and headers, with the body encoded according to these rules |
+| `HttpResponse` | Returned as supplied |
+| `Flow<T>` | [Streaming response](./streaming#responses). Each element is sent as it becomes available. |
+
+The default status is 200. Use `@ResponseStatus(status = StandardHttpStatus.CREATED)` or `@ResponseStatus(201)` to return 201. For a custom status, pass an integer from 100 to 599, as in `@ResponseStatus(499)`.
+
+Responses with status 204 or 304 have no body. The server removes `Content-Length` from a 204 response and omits it by default on a 304. If you set it on a 304, use the number of bytes the same request would have received in a 200 response. [RFC 9110 §8.6](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.6)
+
+Annotations accept `StandardHttpStatus`, `HttpMethod`, and `HttpHeader` from the `io.vaxcer.web.http` package. For response objects, pass `HttpStatus.CREATED` or `StandardHttpStatus.CREATED.httpStatus`.
+
+```kotlin
+@PostMapping
+suspend fun create(@RequestBody request: CreateOrder): ResponseEntity<Order> {
+    val order = orders.create(request)
+    return ResponseEntity.created("/orders/${order.id}", order)
+}
+```
+
+Create a `ResponseEntity` with `ok(body)`, `created(location, body)`, `noContent()`, or `status(status, body)`. Call `header(name, value)` to add a header.
+
+<span id="json"></span>
+<span id="distinguish-a-missing-patch-field-from-null"></span>
+
+See [JSON requests and responses](./json) to read JSON nodes or configure the mapper. To handle optional PATCH fields, see [Distinguish a missing field from null](./json#patch-fields).
+
+## Cookies
+
+Read request cookies with `@CookieValue` or `request.cookies`. If a name repeats, the first value wins.
+
+To set a cookie, pass a `Cookie` to `HttpResponse.withCookie()` or `ResponseEntity.cookie()`.
+
+```kotlin
+@PostMapping("/login")
+suspend fun login(@RequestBody request: LoginRequest): HttpResponse {
+    val token = sessions.create(request)
+    return HttpResponse.ok("signed in").withCookie(Cookie("session", token, maxAge = 1.hours, secure = true))
+}
+
+@PostMapping("/logout")
+fun logout(): HttpResponse = HttpResponse.noContent().withCookie(Cookie.expired("session"))
+```
+
+A `Cookie` defaults to `Path=/`, `HttpOnly`, and `SameSite=Lax`. Set `secure = true` when the site uses HTTPS. `SameSite.NONE` requires `secure = true`. A name or value with a character that could break the header, such as `;`, a space, or a control character, throws `IllegalArgumentException`.
+
+## Custom parameters
+
+Register an `ArgumentResolver` Vaxel to bind request values before the default rules run. At startup, vaxcer calls `binderFor` once per parameter. Returning `null` lets the next resolver inspect the parameter.
+
+```kotlin
+annotation class CurrentUser
+
+@Component
+class CurrentUserResolver(private val auth: AuthService) : ArgumentResolver {
+    override fun binderFor(parameter: MethodParameter): ArgumentBinder? {
+        if (parameter.annotation<CurrentUser>() == null) return null
+        return ArgumentBinder { request -> auth.userOf(request.headers["Authorization"]) }
+    }
+}
+
+@GetMapping("/me")
+suspend fun me(@CurrentUser user: User): User = user
+```

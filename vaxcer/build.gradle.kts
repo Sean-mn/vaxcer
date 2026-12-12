@@ -11,9 +11,12 @@ dependencies {
     api(project(":vaxcer-runtime"))
     api(project(":vaxcer-web"))
     implementation(libs.slf4j.api)
+    runtimeOnly(libs.logback.classic)
 
     implementation(platform(libs.netty.bom))
     implementation(libs.netty.codec.http)
+    implementation(libs.netty.codec.http2)
+    implementation(libs.netty.handler)
     implementation(libs.netty.transport)
     compileOnly(libs.netty.classes.epoll)
     compileOnly(libs.netty.classes.kqueue)
@@ -25,4 +28,10 @@ dependencies {
     runtimeOnly(variantOf(libs.netty.native.kqueue) { classifier("osx-x86_64") })
 
     compileOnly(libs.jakarta.validation.api)
+
+    // Exercise validator bootstrap with the EL API present and no implementation.
+    testRuntimeOnly(libs.jakarta.el.api)
+    testImplementation(libs.hibernate.validator)
+    testImplementation(libs.coroutines.test)
+    testImplementation(libs.mockk)
 }

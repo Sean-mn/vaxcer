@@ -18,7 +18,7 @@ class TableWhereTest {
     }
 
     @Test
-    fun `nested filters keep precedence and bind each value once`() {
+    fun `when filter groups are nested then SQL preserves precedence and binds each value once`() {
         val where = predicates().apply {
             where(Item::id, Comparison.GE, 1)
             anyOf {
@@ -36,7 +36,7 @@ class TableWhereTest {
     }
 
     @Test
-    fun `empty membership is false and invalid groups or operand types fail before execution`() {
+    fun `when filter operands are invalid then empty membership is false and malformed groups fail`() {
         val where = predicates()
         where.whereIn(Item::id, emptyList())
         assertEquals(" WHERE 1 = 0", where.whereSql())
@@ -50,7 +50,7 @@ class TableWhereTest {
     }
 
     @Test
-    fun `JSON path keys are data even when they contain path syntax`() {
+    fun `when JSON keys contain path syntax then each key remains a single path component`() {
         for (dialect in Dialect.entries) {
             val keys = listOf("a.b", "x[\"y\"]")
             val where = predicates(dialect).apply { whereJsonText(Item::metadata, keys, "null") }
@@ -62,7 +62,7 @@ class TableWhereTest {
     }
 
     @Test
-    fun `serialized JSON and SQL null use distinct driver bindings`() {
+    fun `when JSON and SQL null are bound then each uses its own driver representation`() {
         for (dialect in Dialect.entries) {
             val sql = NamedSql("VALUES (:doc, :absent)", dialect).render(mapOf(
                 "doc" to NamedSql.Binding.Value(SqlJson("null")),

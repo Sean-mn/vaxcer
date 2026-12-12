@@ -1,10 +1,10 @@
 ---
-description: 기본 에러 응답, @ExceptionHandler, @ControllerAdvice, Jakarta Validation
+description: HTTP 오류 응답, 예외 핸들러 선택 순서
 ---
 
-# 예외 처리와 검증
+# 예외 처리 {#예외-처리와-검증}
 
-## 기본 에러 응답
+## 기본 오류 응답 {#기본-에러-응답}
 
 예외를 별도로 처리하지 않으면 서버는 다음 형식의 JSON 응답을 보냅니다.
 
@@ -12,12 +12,13 @@ description: 기본 에러 응답, @ExceptionHandler, @ControllerAdvice, Jakarta
 {"status":404,"error":"Not Found","message":"User 99 was not found","path":"/users/99"}
 ```
 
-| 예외 | 상태 |
+| 조건 | HTTP 응답 |
 |---|---|
 | `ResponseStatusException(status, reason)` | 지정한 상태. `reason`이 `message`가 됩니다 |
 | 바인딩 실패 (변환 실패, 필수 값 없음, 잘못된 JSON) | 400 |
 | 검증 실패 | 400, `errors: [{"field":..., "message":...}]` 추가 |
-| 경로가 없음 / 경로는 있지만 메서드를 지원하지 않음 | 각각 404 / 405. 405 응답에는 `Allow` 헤더 포함 |
+| 등록된 경로가 없음 | 404 |
+| 경로는 있지만 요청 메서드를 지원하지 않음 | 405. 허용하는 메서드를 `Allow` 헤더에 포함 |
 | 그 밖의 예외 | 500, `message` 없음. 서버 로그에 스택 트레이스 |
 
 ```kotlin
@@ -29,7 +30,7 @@ suspend fun find(id: Long): User =
 
 ## @ExceptionHandler
 
-예외를 응답으로 바꾸는 함수입니다. 컨트롤러 안에 두면 그 컨트롤러에만, `@ControllerAdvice` 클래스에 두면 전체에 적용됩니다.
+`@ExceptionHandler`를 컨트롤러 함수에 붙이면 그 컨트롤러의 예외를 처리합니다. 여러 컨트롤러에서 같은 처리가 필요하면 `@ControllerAdvice` 클래스에 함수를 두세요.
 
 ```kotlin
 @ControllerAdvice
@@ -47,28 +48,10 @@ class ApiErrors {
 - 처리할 예외 타입을 `@ExceptionHandler(...)`의 인자로 지정합니다. 생략하면 함수의 예외 파라미터 타입을 사용합니다.
 - 파라미터로 예외, `HttpRequest`, `HttpHeaders`, `RequestContext`를 받습니다.
 - 반환값은 일반 컨트롤러 핸들러와 같은 규칙으로 HTTP 응답으로 변환합니다.
-- 컨트롤러 안에서 먼저 핸들러를 찾고, 없으면 `@ControllerAdvice`에서 찾습니다. 일치하는 핸들러가 없으면 `ErrorHandler`가 처리합니다. 같은 범위에서는 발생한 예외와 상속 계층상 가장 가까운 타입이 우선합니다.
+- 서버는 컨트롤러 안에서 핸들러를 먼저 찾고, 없으면 `@ControllerAdvice`에서 찾습니다. 같은 범위에서는 발생한 예외와 상속 계층상 가장 가까운 타입이 우선합니다. 양쪽에 일치하는 핸들러가 없으면 `ErrorHandler`가 처리합니다.
 - 프레임워크가 내는 4xx(`ResponseStatusException` 계열)는 그 타입을 직접 선언한 핸들러만 받습니다. `fun all(e: Exception)` 핸들러가 404를 500으로 바꾸지 않습니다.
 - `@Blocking`을 붙이면 워커 풀에서 실행합니다.
 
 ## 검증
 
-`org.hibernate.validator:hibernate-validator`를 추가하면 `@Valid`를 붙인 `@RequestBody`를 Jakarta Validation으로 검증합니다. 검증기를 설정하지 않고 `@Valid`를 사용하면 애플리케이션 시작 시 오류가 발생합니다.
-
-```kotlin
-data class CreateUser(
-    @field:NotBlank val name: String,
-    @field:Email val email: String,
-    @field:Min(0) val age: Int,
-)
-
-@PostMapping("/users")
-suspend fun create(@RequestBody @Valid request: CreateUser): User = users.create(request)
-```
-
-Kotlin 프로퍼티를 검증하려면 제약 어노테이션에 `@field:`를 붙이세요. 검증에 실패하면 응답 본문에 필드별 오류가 표시됩니다.
-
-```json
-{"status":400,"error":"Bad Request","message":"Request validation failed","path":"/users",
- "errors":[{"field":"email","message":"must be a well-formed email address"}]}
-```
+본문 필드, 경로 변수, 쿼리 파라미터, 헤더에 제약 조건을 선언하고 `errors` 배열을 읽는 예제는 [요청 검증](./validation)을 참고하세요.

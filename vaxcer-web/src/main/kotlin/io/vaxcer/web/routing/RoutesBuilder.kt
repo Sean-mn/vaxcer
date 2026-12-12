@@ -1,8 +1,12 @@
 package io.vaxcer.web.routing
 
+import io.vaxcer.web.http.HttpHeaders
 import io.vaxcer.web.http.HttpMethod
 import io.vaxcer.web.http.HttpRequest
 import io.vaxcer.web.http.HttpResponse
+import io.vaxcer.web.http.HttpStatus
+import io.vaxcer.web.websocket.WebSocketHandler
+import io.vaxcer.web.websocket.isWebSocketUpgrade
 
 @DslMarker
 public annotation class VaxcerDsl
@@ -38,6 +42,31 @@ public class RoutesBuilder internal constructor(
     public fun patch(path: String, streamingBody: Boolean = false, handler: suspend (HttpRequest) -> HttpResponse): Unit =
         route(HttpMethod.PATCH, path, streamingBody, handler)
     public fun delete(path: String, handler: suspend (HttpRequest) -> HttpResponse): Unit = route(HttpMethod.DELETE, path, false, handler)
+
+    /**
+     * Accepts WebSocket connections at [path]. Filters and the route access policy run for the upgrade request.
+     * A GET request without an upgrade receives 426 Upgrade Required.
+     *
+     * ```
+     * webSocket("/echo") { session ->
+     *     for (message in session.incoming) {
+     *         if (message is WebSocketMessage.Text) session.send(message.text)
+     *     }
+     * }
+     * ```
+     */
+    public fun webSocket(path: String, handler: WebSocketHandler) {
+        route(HttpMethod.GET, path) { request ->
+            if (isWebSocketUpgrade(request)) {
+                HttpResponse.webSocket(handler)
+            } else {
+                HttpResponse(HttpStatus.valueOf(426), HttpHeaders.of("Upgrade" to "websocket"))
+            }
+        }
+    }
+
+    /** Routes registered so far, including those from other builders. Read it when handling a request to see every route. */
+    public val registeredRoutes: List<Route> get() = router.routes
 
     public fun prefix(path: String, block: RoutesBuilder.() -> Unit) {
         RoutesBuilder(router, join(basePath, path)).block()
