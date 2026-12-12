@@ -23,6 +23,7 @@ import com.google.devtools.ksp.symbol.KSTypeAlias
 import com.google.devtools.ksp.symbol.KSTypeParameter
 import com.google.devtools.ksp.symbol.KSValueParameter
 import com.google.devtools.ksp.symbol.Modifier
+import com.google.devtools.ksp.symbol.Nullability
 import com.google.devtools.ksp.symbol.Variance
 import com.google.devtools.ksp.validate
 
@@ -187,7 +188,7 @@ internal class VaxcerProcessor(
             return null
         }
         val returnType = function.returnType?.resolve() ?: throw Fallback("$source: cannot determine the return type")
-        if (returnType.isMarkedNullable) {
+        if (returnType.nullability == Nullability.NULLABLE) {
             error("$source: factory methods cannot return a nullable type", function)
             return null
         }
@@ -224,7 +225,7 @@ internal class VaxcerProcessor(
             val element = type.arguments.singleOrNull()?.type?.resolve() ?: throw Fallback("cannot determine the collection element type")
             return "ctx.vaxels(r, ${injectionClassLiteral(element, description)}, $qualifier, ${str(description)})"
         }
-        val call = if (type.isMarkedNullable) "vaxelOrNull" else "vaxel"
+        val call = if (type.nullability == Nullability.NULLABLE) "vaxelOrNull" else "vaxel"
         return "ctx.$call(r, ${injectionClassLiteral(type, description)}, $qualifier, ${str(name)}, ${str(description)})"
     }
 
@@ -255,10 +256,13 @@ internal class VaxcerProcessor(
 
     // ---------------- Types ----------------
 
-    private fun checkAccessible(type: KSClassDeclaration) {
+    private fun checkAccessible(type: KSDeclaration) {
         var current: KSDeclaration? = type
         while (current != null) {
             if (current.isPrivate() || current.isProtected()) throw Fallback("${current.simpleName.asString()} is private or protected")
+            if (Modifier.INTERNAL in current.modifiers && current.containingFile == null) {
+                throw Fallback("${current.simpleName.asString()} is internal to another module")
+            }
             current = current.parentDeclaration
         }
     }
@@ -286,9 +290,12 @@ internal class VaxcerProcessor(
     }
 
     private fun renderType(type: KSType): String {
-        val declaration = actual(type)
+        // A type alias can fix or reorder type arguments and include nullability.
+        val declaration = type.declaration
         if (declaration is KSTypeParameter) throw Fallback("type parameter")
-        val base = reference(declaration as? KSClassDeclaration ?: throw Fallback("cannot determine the type"))
+        if (declaration !is KSClassDeclaration && declaration !is KSTypeAlias) throw Fallback("cannot determine the type")
+        checkAccessible(declaration)
+        val base = reference(declaration)
         val args = if (type.arguments.isEmpty()) "" else type.arguments.joinToString(", ", "<", ">") { argument ->
             when (argument.variance) {
                 Variance.STAR -> "*"
@@ -303,7 +310,7 @@ internal class VaxcerProcessor(
     private fun typeName(type: KSType): String = runCatching { renderType(type) }.getOrElse { type.toString() }
 
     /** Returns a qualified source name with Kotlin keywords enclosed in backticks. */
-    private fun reference(type: KSClassDeclaration): String {
+    private fun reference(type: KSDeclaration): String {
         val packageName = type.packageName.asString()
         val qualified = type.qualifiedName!!.asString()
         val relative = if (packageName.isEmpty()) qualified else qualified.removePrefix("$packageName.")
