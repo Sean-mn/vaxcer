@@ -68,7 +68,7 @@ internal class ReturnValueWriter(
     }
 
     /** True if a response without Content-Type selects its media type from Accept. */
-    private val variesByAccept = produces.size > 1 || produces.isEmpty() && elementType != null && defaultStreamType != SSE
+    private val variesByAccept = produces.size > 1 || produces.isEmpty() && bodyClass == Flow::class && defaultStreamType != SSE
 
     init {
         check(bodyClass != View::class || templateEngine != null) { "$description: $NO_ENGINE" }

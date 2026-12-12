@@ -83,6 +83,7 @@ class ReturnValueWriterTest {
         val request = mockk<HttpRequest> { every { headers } returns HttpHeaders() }
         val writers = listOf(
             ReturnValueWriter(codec, HttpStatus.OK, typeOf<ResponseEntity<Flow<Int>>>()),
+            ReturnValueWriter(codec, HttpStatus.OK, typeOf<ResponseEntity<Flow<*>>>()),
             ReturnValueWriter(codec, HttpStatus.OK, typeOf<ResponseEntity<String>>(), produces = listOf("text/plain", "application/json")),
         )
         for (writer in writers) {
