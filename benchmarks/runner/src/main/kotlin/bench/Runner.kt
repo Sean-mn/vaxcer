@@ -60,9 +60,9 @@ fun main(args: Array<String>) {
                 println("== ${target.name} (port $port, startup ${startup[target.name]} ms)")
                 for (scenario in SCENARIOS) {
                     load.run("127.0.0.1", port, scenario.path, scenario.connections, warmup)
-                    val cpuBefore = cpuSeconds(process.pid())
-                    val result = load.run("127.0.0.1", port, scenario.path, scenario.connections, duration)
-                    val cpuPerRequest = (cpuSeconds(process.pid()) - cpuBefore) * 1e6 / result.requests
+                    val result = load.run("127.0.0.1", port, scenario.path, scenario.connections, duration) { cpuSeconds(process.pid()) }
+                    check(result.requests > 0) { "No requests completed for ${target.name} ${scenario.path}. Errors: ${result.errorCauses}" }
+                    val cpuPerRequest = result.serverCpuSeconds * 1e6 / result.requests
                     rows += Row(target.name, scenario, result, cpuPerRequest)
                     println(String.format(Locale.ROOT, "  %-22s %10.0f req/s  p50 %6.2fms  p99 %7.2fms  p99.9 %7.2fms  cpu %5.1fus/req  errors %d",
                         scenario.name, result.rps, result.latency.percentile(0.5), result.latency.percentile(0.99),
@@ -95,7 +95,7 @@ private fun waitUntilUp(port: Int) {
     error("Server on port $port did not start within 60 seconds")
 }
 
-/** CPU time used by the process in seconds (user + system). The format of `ps -o time=` is [[dd-]hh:]mm:ss.ss. */
+/** Accumulated user and system CPU time. ps uses [[dd-]hh:]mm:ss.ss. */
 private fun cpuSeconds(pid: Long): Double {
     val text = ProcessBuilder("ps", "-o", "time=", "-p", pid.toString()).start().inputStream.bufferedReader().readText().trim()
     val (days, rest) = if ("-" in text) text.substringBefore("-").toDouble() to text.substringAfter("-") else 0.0 to text
@@ -125,7 +125,7 @@ private fun report(rows: List<Row>, startup: Map<String, Long>, memory: Map<Stri
     sb.appendLine("- Load: a Netty client ($threads threads) sends the next request on each keep-alive connection after receiving the response. Warm-up: ${warmup}s. Measurement: ${duration}s.")
     sb.appendLine("- Vaxcer and WebFlux use annotated controllers. Ktor uses its routing DSL. All three use Jackson for JSON.")
     sb.appendLine("- The Ktor JSON benchmark uses `ContentNegotiation` with Jackson. Results may differ with kotlinx.serialization.")
-    sb.appendLine("- Server CPU per request is user and system CPU time, including GC, divided by completed requests. The load generator shares the machine and can limit throughput.")
+    sb.appendLine("- Server CPU per request is the process CPU time sampled after all connection attempts and before draining, divided by requests sent and completed during the timed window. It includes GC. The load generator shares the machine and can limit throughput.")
     sb.appendLine()
     for (scenario in SCENARIOS) {
         sb.appendLine("## ${scenario.name} (`GET ${scenario.path}`, ${scenario.connections} connections)")
