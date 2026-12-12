@@ -5,6 +5,7 @@ import io.vaxcer.web.annotation.GetMapping
 import io.vaxcer.web.annotation.PathVariable
 import io.vaxcer.web.annotation.RequestParam
 import io.vaxcer.web.annotation.RestController
+import io.vaxcer.web.http.HttpResponse
 import kotlinx.coroutines.delay
 
 class VaxcerBench
@@ -31,5 +32,14 @@ class BenchController {
 }
 
 fun main() {
-    runVaxcer<VaxcerBench> { port = System.getenv("PORT")?.toInt() ?: 8080 }.awaitTermination()
+    val probeBody = System.getenv("VAXCER_BENCH_PROBE_BODY")
+    require(probeBody == null || probeBody == "buffered" || probeBody == "streaming") {
+        "VAXCER_BENCH_PROBE_BODY must be buffered or streaming"
+    }
+    runVaxcer<VaxcerBench> {
+        port = System.getenv("PORT")?.toInt() ?: 8080
+        if (probeBody != null) routes {
+            post("/body-probe", streamingBody = probeBody == "streaming") { HttpResponse.ok("ok") }
+        }
+    }.awaitTermination()
 }
