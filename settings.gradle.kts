@@ -29,6 +29,7 @@ include(
     "samples:native-check",
     "benchmarks:vaxcer-app",
     "benchmarks:vaxcer-ksp-app",
+    "benchmarks:mixed",
     "benchmarks:ktor-app",
     "benchmarks:webflux-app",
     "benchmarks:runner",
