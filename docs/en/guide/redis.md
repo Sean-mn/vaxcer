@@ -68,6 +68,28 @@ while (true) {
 
 `count` is a hint for how many entries Redis should examine per call. Continue while `nextCursor` is present, even if a page is empty. A scan can return the same entry more than once. [Redis SCAN](https://redis.io/docs/latest/commands/scan/)
 
+## Cache a lookup {#lookup-cache}
+
+This example caches a product name for five minutes. If the key exists, `getOrLoad` returns its value without extending its expiration. If the key is missing, it calls `products.name(id)` and caches the result. Use a positive, finite `ttl`.
+
+```kotlin
+import io.vaxcer.core.Service
+import io.vaxcer.data.redis.RedisOperations
+import kotlin.time.Duration.Companion.minutes
+
+@Service
+class ProductNames(private val redis: RedisOperations, private val products: ProductRepository) {
+    suspend fun name(id: Long): String =
+        redis.getOrLoad("product:name:$id", ttl = 5.minutes) { products.name(id) }
+
+    suspend fun invalidate(id: Long): Boolean = redis.invalidate("product:name:$id")
+}
+```
+
+After committing a product name change, call `invalidate` to remove the old name. It returns `true` if it deleted the key or `false` if the key was already absent. If the product lookup throws, `getOrLoad` passes the error to the caller without caching a value. Redis errors also reach the caller.
+
+If several requests miss the same key, each can look up the product name. A request that finishes later leaves any value already cached by another request in place. A lookup that started before `invalidate` can write the old name back after the deletion.
+
 ## Other commands
 
 For other commands, call `Redis.awaitCommands()` from a coroutine. With lazy connections, accessing `Redis.connection` or `Redis.commands` directly blocks the calling thread while the first connection opens.

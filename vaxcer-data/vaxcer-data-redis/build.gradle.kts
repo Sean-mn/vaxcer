@@ -12,4 +12,5 @@ dependencies {
     api(libs.coroutines.core)
     implementation(libs.coroutines.reactive)
     implementation(libs.slf4j.api)
+    testImplementation(libs.mockk)
 }

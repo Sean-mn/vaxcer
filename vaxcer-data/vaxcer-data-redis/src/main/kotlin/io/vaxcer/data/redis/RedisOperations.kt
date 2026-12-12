@@ -39,6 +39,24 @@ public class RedisOperations(private val redis: Redis) {
 
     public suspend fun get(key: String): String? = commands().get(key)
 
+    /**
+     * Returns the cached string or calls [load] and caches the result for [ttl].
+     * A cache hit keeps its current expiration. Concurrent misses can run more than one loader.
+     * The first writer wins. If its value expires or is invalidated before the second read,
+     * this call returns its own loaded value without writing it again.
+     */
+    public suspend fun getOrLoad(key: String, ttl: Duration, load: suspend () -> String): String {
+        val ttlMillis = ttl.toRedisTtlMillis()
+        val commands = commands()
+        commands.get(key)?.let { return it }
+        val loaded = load()
+        val stored = commands.set(key, loaded, SetArgs().nx().px(ttlMillis))
+        return if (stored == "OK") loaded else commands.get(key) ?: loaded
+    }
+
+    /** Deletes the cached value. Returns true if the key existed. An active loader can populate it again. */
+    public suspend fun invalidate(key: String): Boolean = delete(key) > 0
+
     /** Reads and deletes a string in one command. Requires Redis 6.2 or later. */
     public suspend fun getAndDelete(key: String): String? = commands().getdel(key)
 

@@ -68,6 +68,28 @@ while (true) {
 
 `count`는 Redis가 한 번에 조사할 대략적인 항목 수입니다. 결과가 없더라도 `nextCursor`가 있으면 계속 읽으세요. 순회 중 같은 항목을 여러 번 받을 수 있습니다. [Redis SCAN 문서](https://redis.io/docs/latest/commands/scan/)
 
+## 조회 결과 캐시하기 {#lookup-cache}
+
+다음 예제는 상품 이름을 5분 동안 캐시합니다. `getOrLoad`는 Redis에 값이 있으면 만료 시각을 바꾸지 않고 그 값을 반환합니다. 키가 없으면 `products.name(id)`로 이름을 읽어 저장합니다. 만료 시간(`ttl`)에는 유한한 양수를 지정하세요.
+
+```kotlin
+import io.vaxcer.core.Service
+import io.vaxcer.data.redis.RedisOperations
+import kotlin.time.Duration.Companion.minutes
+
+@Service
+class ProductNames(private val redis: RedisOperations, private val products: ProductRepository) {
+    suspend fun name(id: Long): String =
+        redis.getOrLoad("product:name:$id", ttl = 5.minutes) { products.name(id) }
+
+    suspend fun invalidate(id: Long): Boolean = redis.invalidate("product:name:$id")
+}
+```
+
+상품 이름 변경을 커밋한 뒤 `invalidate`로 이전 이름을 캐시에서 삭제하세요. 키를 삭제하면 `true`, 이미 없으면 `false`를 반환합니다. 상품 이름을 읽다가 예외가 발생하면 `getOrLoad`는 값을 저장하지 않고 예외를 호출자에게 전달합니다. Redis 오류도 호출자에게 전달합니다.
+
+캐시에 값이 없을 때 여러 요청이 동시에 들어오면 각 요청이 상품 이름을 조회할 수 있습니다. 다른 요청이 먼저 저장한 값은 덮어쓰지 않습니다. `invalidate`를 호출하기 전에 시작된 조회가 삭제한 키에 이전 이름을 다시 저장할 수 있습니다.
+
 ## 그 밖의 명령
 
 목록에 없는 명령은 코루틴에서 `Redis.awaitCommands()`로 호출하세요. 지연 연결을 사용할 때 `Redis.connection`이나 `Redis.commands`에 직접 접근하면 첫 연결을 여는 동안 호출 스레드가 멈춥니다.
