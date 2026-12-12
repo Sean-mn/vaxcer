@@ -28,6 +28,8 @@ description: OpenAPI 3.2, Flyway 마이그레이션, HTTP 파라미터 검증
 - **설정 바인딩** — null을 허용하지 않는 숫자 필드, 리스트 요소, 맵 값에 빈 문자열을 지정하면 오류에 전체 경로가 표시됩니다. 예를 들어 `ports[0]`이나 `limits.read`로 문제 위치를 확인할 수 있습니다. 같은 빈 값을 `env.property<Int>("limits.read")`로 직접 조회하면 `null`을 반환합니다.
 - **데이터베이스** — 앱 시작 검사나 준비 상태 검사가 연결 검증 도중에 취소돼도 빌린 연결을 풀에 반납할 때까지 기다립니다.
 - **HTTP 클라이언트 헤더** — `@HttpClient`에서 `@RequestHeader` 이름을 생략하면 서버와 같은 규칙을 사용합니다. 파라미터 `xRevision`은 헤더 `x-revision`으로 전송됩니다. 외부 API가 `xRevision`을 요구하면 `@RequestHeader("xRevision")`으로 지정하세요.
+- **응답 디코딩** — WebClient는 JSON으로 읽을 응답 본문이 비어 있거나 요청한 타입과 맞지 않으면 `WebClientDecodingException`을 던집니다. null을 허용하지 않는 타입에 JSON `null`을 받아도 같은 예외를 던집니다. [HTTP 클라이언트](../../guide/http-client)
+- **블로킹 스트림** — `@Blocking` 핸들러가 반환한 스트리밍 응답의 본문도 블로킹 워커 풀에서 생산합니다. 생산자가 재사용하는 바이트 배열은 복사한 뒤 소켓에 씁니다. [실행 모델](../../guide/execution-model)
 - **WebClient** — `HEAD` 요청의 응답과 `304 Not Modified` 응답에서는 `Content-Length`가 버퍼 한도보다 커도 헤더만으로 오류가 발생하지 않습니다.
 - **OpenAPI** — 생략하면 빈 컬렉션을 받는 쿼리 파라미터, 헤더, 폼 필드는 기본적으로 선택 항목입니다. 예를 들어 `@RequestParam tags: List<String>`은 선택 항목이지만 기본 검증 그룹의 `@Size(min = 1)`을 붙이면 필수가 됩니다. [OpenAPI 생성 규칙](../../guide/openapi)
 - **KSP** — 컨트롤러 파라미터와 `@Value`에 쓴 Kotlin `typealias`의 타입 인자와 null 허용 여부를 보존합니다. 예를 들어 `typealias Tags = List<String>`을 사용한 컨트롤러도 컴파일됩니다.
