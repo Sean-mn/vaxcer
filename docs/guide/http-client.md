@@ -125,7 +125,7 @@ max-response-size = "10MB"
 
 응답 본문을 버퍼에 담을 때 `max-response-size`의 기본 한도는 응답당 `10MB`(10,485,760바이트)입니다. 코드에서 설정하려면 `WebClientOptions.maxResponseSize`에 바이트 단위의 양수를 지정하세요.
 
-클라이언트는 먼저 `Content-Length`를 확인하고 본문을 읽으면서 바이트를 셉니다. 둘 중 하나라도 한도를 넘으면 상태 코드를 처리하기 전에 `WebClientRequestException`을 던집니다. 그래서 404 본문이 한도를 넘으면 `retrieveOrNull()`도 예외를 던집니다. 본문이 없는 HEAD 또는 304 응답도 `Content-Length`가 한도를 넘으면 실패합니다.
+클라이언트는 `Content-Length`와 실제로 읽은 바이트 수를 확인합니다. `HEAD` 요청의 응답과 `304 Not Modified` 응답에서는 `Content-Length`가 전송할 본문 크기를 뜻하지 않으므로 실제로 읽은 바이트만 셉니다. 한도를 넘으면 상태 코드를 처리하기 전에 `WebClientRequestException`을 던집니다. 예를 들어 404 응답 본문이 한도를 넘으면 `retrieveOrNull()`도 예외를 던집니다.
 
 `read-timeout`은 요청을 보낼 때부터 적용됩니다. JDK 버전에 따라 제한 시간을 재는 구간이 다릅니다.
 

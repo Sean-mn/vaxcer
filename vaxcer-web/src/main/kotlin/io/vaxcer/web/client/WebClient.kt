@@ -149,7 +149,7 @@ public class WebClient private constructor(
                     ClientResponse(request.method, uri, status, headers, null, codec, chunks, subscription)
                 }
             } else {
-                BodySubscribers.mapping(limitedBody(options.maxResponseSize).apply(info)) { bytes ->
+                BodySubscribers.mapping(limitedBody(options.maxResponseSize, request.method).apply(info)) { bytes ->
                     ClientResponse(request.method, uri, status, headers, bytes ?: EMPTY, codec)
                 }
             }
@@ -390,9 +390,11 @@ public class ClientResponse internal constructor(
 
 public open class WebClientException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
 
-/** Reads the body into memory and fails once it exceeds [limit] bytes, or at once if `Content-Length` already does. */
-internal fun limitedBody(limit: Long): BodyHandler<ByteArray> = BodyHandler { info ->
-    LimitedBodySubscriber(limit, info.headers().firstValueAsLong("Content-Length").orElse(-1))
+/** Limits buffered bytes. On HEAD and 304, Content-Length describes the selected representation. */
+internal fun limitedBody(limit: Long, method: HttpMethod): BodyHandler<ByteArray> = BodyHandler { info ->
+    val length = if (method == HttpMethod.HEAD || info.statusCode() == 304) -1L
+    else info.headers().firstValueAsLong("Content-Length").orElse(-1)
+    LimitedBodySubscriber(limit, length)
 }
 
 private class LimitedBodySubscriber(private val limit: Long, private val declared: Long) : BodySubscriber<ByteArray> {

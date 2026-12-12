@@ -125,7 +125,7 @@ max-response-size = "10MB"
 
 For buffered calls, `max-response-size` sets the limit for the entire response. The default is `10MB` (10,485,760 bytes). In code, set `WebClientOptions.maxResponseSize` to a positive number of bytes.
 
-The client checks `Content-Length` first, then counts the bytes it reads. If either exceeds the limit, it throws `WebClientRequestException` before handling the status code. For example, `retrieveOrNull()` throws this exception for an oversized 404 response. A HEAD or 304 response with no body also fails if its `Content-Length` exceeds the limit.
+The client checks `Content-Length` and counts the bytes it reads. For responses to `HEAD` and for `304 Not Modified`, the header describes the representation size, so only received bytes count toward the limit. If the limit is exceeded, the client throws `WebClientRequestException` before handling the status code. For example, `retrieveOrNull()` throws this exception for an oversized 404 response.
 
 The `read-timeout` period starts when the request is sent. Its end depends on the JDK version.
 
