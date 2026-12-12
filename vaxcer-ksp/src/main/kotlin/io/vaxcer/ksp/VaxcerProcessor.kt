@@ -1,5 +1,6 @@
 package io.vaxcer.ksp
 
+import com.google.devtools.ksp.getAllSuperTypes
 import com.google.devtools.ksp.getConstructors
 import com.google.devtools.ksp.getDeclaredFunctions
 import com.google.devtools.ksp.isPrivate
@@ -59,7 +60,7 @@ internal class VaxcerProcessor(
         val clientInterfaces = classes
             .filter { it.classKind == ClassKind.INTERFACE && it.annotation(HTTP_CLIENT) != null }
             .sortedBy { it.qualifiedName!!.asString() }
-        generateNativeMetadata(classes, components, clientInterfaces, files)
+        generateNativeMetadata(classes, components, clientInterfaces, files, resolver)
         if (components.isEmpty() && clientInterfaces.isEmpty()) return emptyList()
 
         val rendered = components.map { component ->
@@ -550,6 +551,7 @@ internal class VaxcerProcessor(
         components: List<KSClassDeclaration>,
         interfaces: List<KSClassDeclaration>,
         files: List<KSFile>,
+        resolver: Resolver,
     ) {
         val types = LinkedHashSet<String>()
         val seen = HashSet<String>()
@@ -574,6 +576,24 @@ internal class VaxcerProcessor(
             val selects = type.getDeclaredFunctions().filter { it.annotation(SELECT) != null }.toList()
             if (handlers.isEmpty() && selects.isEmpty() && type !in interfaces) continue
             visitClass(type, types, seen, ::visit)
+            // A reflective handler can use a default argument declared on a superclass or interface.
+            val inheritedDefaults = handlers.filter { function ->
+                (function.parentDeclaration != type || Modifier.OVERRIDE in function.modifiers) && function.parameters.any { it.hasDefault }
+            }
+            if (inheritedDefaults.isNotEmpty()) {
+                for (parent in type.getAllSuperTypes().mapNotNull { it.declaration as? KSClassDeclaration }) {
+                    val suppliesDefault = parent.getDeclaredFunctions().any { candidate ->
+                        candidate.parameters.any { it.hasDefault } && inheritedDefaults.any { handler ->
+                            handler.simpleName == candidate.simpleName && (handler == candidate || resolver.overrides(handler, candidate, type))
+                        }
+                    }
+                    if (suppliesDefault) {
+                        val owner = binaryName(parent)
+                        types += owner
+                        if (parent.classKind == ClassKind.INTERFACE) types += "${owner}\$DefaultImpls"
+                    }
+                }
+            }
             val functions = if (type in interfaces) type.getAllFunctions().filter { Modifier.ABSTRACT in it.modifiers || it.isAbstract } else (handlers + selects).asSequence()
             for (function in functions) {
                 function.parameters.forEach { visit(it.type.resolve()) }

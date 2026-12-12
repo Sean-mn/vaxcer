@@ -20,8 +20,11 @@ private val jakartaAvailable = runCatching {
 }.isSuccess
 
 /** Collect the handler and its overridden declarations once for both body and executable validation. */
-internal fun httpParameterDeclarations(controller: KClass<*>, method: Method): List<Method> {
-    if (!jakartaAvailable) return emptyList()
+internal fun httpParameterDeclarations(controller: KClass<*>, method: Method): List<Method> =
+    if (jakartaAvailable) handlerDeclarations(controller, method) else emptyList()
+
+/** Finds the target method and inherited declarations with matching parameter types in this controller. */
+internal fun handlerDeclarations(controller: KClass<*>, method: Method): List<Method> {
     val declarations = mutableListOf(method)
     val supertypes by lazy { controller.allSupertypes.associateBy { it.jvmErasure.java } }
     val visited = mutableSetOf<Class<*>>()

@@ -70,6 +70,8 @@ Different paths can use different variable names, as in `GET /orders/{id}` and `
 
 When a request omits a single value, the handler receives its Kotlin default, or `null` for a nullable parameter with no default. A missing required value produces HTTP 400. If you put `@NotNull` on a validated parameter, validation runs before Kotlin supplies the default. [HTTP parameter validation](./validation#validate-path-and-query-parameters)
 
+An overriding handler can use a default declared on an interface or superclass. For example, if the interface declares the query parameter as `limit: Int = 10`, omitting it from the request passes `10` to the handler.
+
 For a query, header, or form parameter of type `List<T>` or `Set<T>` with no default, omitting all values gives the handler an empty collection. A nullable collection with no default receives `null`.
 
 Startup fails if the default rules cannot bind an unannotated complex type. To [read a large request body incrementally](./streaming#request-body), use `Flow` or `RequestBodyStream`.
