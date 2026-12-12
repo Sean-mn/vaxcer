@@ -43,11 +43,13 @@ class OrderController(private val orders: OrderService) {
 - 같은 HTTP 메서드와 경로를 두 번 등록하면 애플리케이션이 시작할 때 오류가 발생합니다.
 - 등록된 경로가 없으면 404로 응답합니다. 경로는 있지만 요청 메서드를 지원하지 않으면 405로 응답하고 `Allow` 헤더에 허용하는 메서드를 담습니다.
 
+`GET /orders/{id}`와 `POST /orders/{orderId}/items`처럼 경로가 다르면 각 핸들러에서 변수 이름을 따로 정할 수 있습니다. 같은 경로에 메서드를 추가할 때는 변수 이름을 맞추세요. `GET /orders/{id}`가 있으면 `PATCH /orders/{id}`를 등록할 수 있습니다. `PATCH /orders/{orderId}`를 등록하면 앱이 시작되지 않습니다.
+
 ## 파라미터
 
 | 선언 | 값 |
 |---|---|
-| `@PathVariable id: Long` | 경로 변수. 이름을 바꾸려면 `@PathVariable("orderId")` |
+| `@PathVariable("id") orderId: Long` | 경로의 `{id}` 값을 Kotlin 파라미터 `orderId`에 바인딩합니다. 두 이름이 같으면 `@PathVariable`만 써도 됩니다. |
 | `@RequestParam q: String` | 쿼리 파라미터 `q`. `List<T>`로 선언하면 같은 이름의 값을 모두 받습니다 |
 | `@RequestHeader(header = HttpHeader.AUTHORIZATION) token: String` | `Authorization` 헤더 |
 | `@RequestHeader("X-Tenant") tenant: String` | 직접 지정한 이름의 헤더 |

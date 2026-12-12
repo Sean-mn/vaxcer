@@ -43,11 +43,13 @@ class OrderController(private val orders: OrderService) {
 - Registering the same HTTP method and path twice causes startup to fail.
 - If no route matches the path, the server returns 404. If the path exists but the method is unsupported, it returns 405 and lists the supported methods in the `Allow` header.
 
+Different paths can use different variable names, as in `GET /orders/{id}` and `POST /orders/{orderId}/items`. When you add a method to the same path, keep the variable names. If `GET /orders/{id}` is registered, you can add `PATCH /orders/{id}`. Registering `PATCH /orders/{orderId}` instead causes startup to fail.
+
 ## Parameters
 
 | Declaration | Value |
 |---|---|
-| `@PathVariable id: Long` | Path variable. Use `@PathVariable("orderId")` to bind a different name. |
+| `@PathVariable("id") orderId: Long` | Binds `{id}` from the path to the Kotlin parameter `orderId`. When both names match, `@PathVariable` alone is enough. |
 | `@RequestParam q: String` | Query parameter `q`. Declare `List<T>` to receive all values with that name. |
 | `@RequestHeader(header = HttpHeader.AUTHORIZATION) token: String` | The `Authorization` header |
 | `@RequestHeader("X-Tenant") tenant: String` | Header with the specified name |
