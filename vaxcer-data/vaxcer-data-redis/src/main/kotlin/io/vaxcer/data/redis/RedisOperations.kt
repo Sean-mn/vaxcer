@@ -6,9 +6,11 @@ import io.lettuce.core.ScanCursor
 import io.lettuce.core.SetArgs
 import io.lettuce.core.ZRange
 import io.lettuce.core.api.coroutines.RedisCoroutinesCommands
+import io.vaxcer.cache.Cache
 import kotlinx.coroutines.flow.toList
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /** One Redis SCAN result. A null [nextCursor] marks the last page. */
 public class RedisScanPage<T>(public val values: T, public val nextCursor: String?)
@@ -34,6 +36,24 @@ internal fun Duration.toRedisTtlMillis(): Long {
 @OptIn(ExperimentalLettuceCoroutinesApi::class)
 public class RedisOperations(private val redis: Redis) {
     private suspend fun commands(): RedisCoroutinesCommands<String, String> = redis.awaitCommands()
+
+    /** Opens a shared string cache. Use the same namespace on each server that shares its values. */
+    public fun cache(namespace: String, ttl: Duration, loadLease: Duration = 30.seconds): Cache<String, String> =
+        cache(namespace, ttl, { it }, { it }, { it }, loadLease)
+
+    /**
+     * Opens a shared cache with application-defined encodings. Use a distinct namespace for each data format.
+     * [encodeKey] must produce a stable, unique string for each key. [decodeValue] must reverse [encodeValue].
+     * [ttl] starts when a value is stored. Choose a [loadLease] longer than the expected load time.
+     */
+    public fun <K : Any, V : Any> cache(
+        namespace: String,
+        ttl: Duration,
+        encodeKey: (K) -> String,
+        encodeValue: (V) -> String,
+        decodeValue: (String) -> V,
+        loadLease: Duration = 30.seconds,
+    ): Cache<K, V> = RedisCache(redis, namespace, ttl, encodeKey, encodeValue, decodeValue, loadLease)
 
     // ---------- Strings ----------
 
