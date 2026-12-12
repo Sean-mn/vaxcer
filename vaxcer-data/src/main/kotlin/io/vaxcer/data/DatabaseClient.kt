@@ -151,15 +151,19 @@ public class DatabaseClient(public val database: Database) {
      * Uses the active transaction's connection, or borrows a connection until [block] returns.
      * Use the supplied connection for all session-scoped work. Leave closing it to this client.
      * Inside [transactional], the surrounding transaction owns commit and rollback.
+     * A release failure propagates after success and is suppressed on a failure from [block].
      */
     public suspend fun <T> withConnection(block: suspend (Connection) -> T): T {
         currentTransactionConnection()?.let { return block(it) }
         val connection = database.connectionFactory.create().awaitSingle()
+        val outcome = runCatching { block(connection) }
         try {
-            return block(connection)
-        } finally {
-            withContext(NonCancellable) { runCatching { connection.close().awaitFirstOrNull() } }
+            withContext(NonCancellable) { connection.close().awaitFirstOrNull() }
+        } catch (cleanup: Throwable) {
+            val failure = outcome.exceptionOrNull() ?: throw cleanup
+            failure.addSuppressed(cleanup)
         }
+        return outcome.getOrThrow()
     }
 
     private fun definition(isolation: IsolationLevel?, readOnly: Boolean) = object : TransactionDefinition {

@@ -300,7 +300,7 @@ In this example, `accounts.id` is the primary key. If either account is missing,
 
 Borrow an R2DBC connection with `db.withConnection { connection -> … }` for driver statements or session locks. Inside a transaction, you receive that transaction's connection. Let the outer `transactional` block handle commits and rollbacks.
 
-Outside a transaction, use the callback's `connection` for all operations that require one session. Separate calls to `db.sql` and `db.transactional` can borrow other connections. Release session locks inside the callback. vaxcer returns the connection to the pool when the callback ends.
+Outside a transaction, use the callback's `connection` for all operations that require one session. Separate calls to `db.sql` and `db.transactional` can borrow other connections. Release session locks inside the callback. vaxcer returns the connection to the pool when the callback ends. If only the release fails, `withConnection` throws the release exception. If both the callback and the release fail, it throws the callback exception with the release error in its `suppressed` list.
 
 Use `db.sql(connection, sql)` for named or indexed bindings and result mapping on the borrowed session. It leaves commit, rollback, and close to the owner. Execute queries sequentially and consume each result before the callback returns.
 

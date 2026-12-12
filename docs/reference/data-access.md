@@ -300,7 +300,7 @@ suspend fun transfer(from: Long, to: Long, amount: Long) = db.transactional {
 
 드라이버의 statement API나 세션 잠금이 필요하면 `db.withConnection { connection -> … }`으로 R2DBC 연결을 빌리세요. 트랜잭션 안에서는 그 트랜잭션의 연결을 받습니다. 커밋과 롤백은 바깥 `transactional` 블록에 맡기세요.
 
-트랜잭션 밖에서 여러 작업에 같은 세션이 필요하면 콜백이 받은 `connection`으로 모든 작업을 실행하세요. 별도로 호출한 `db.sql`과 `db.transactional`은 풀에서 다른 연결을 빌릴 수 있습니다. 세션 잠금은 콜백 안에서 해제하세요. 콜백이 끝나면 프레임워크가 연결을 풀에 반환합니다.
+트랜잭션 밖에서 여러 작업에 같은 세션이 필요하면 콜백이 받은 `connection`으로 모든 작업을 실행하세요. 별도로 호출한 `db.sql`과 `db.transactional`은 풀에서 다른 연결을 빌릴 수 있습니다. 세션 잠금은 콜백 안에서 해제하세요. 콜백이 끝나면 프레임워크가 연결을 풀에 반환합니다. 연결 반납만 실패하면 `withConnection`이 그 예외를 던집니다. 콜백과 반납이 모두 실패하면 콜백 예외를 던지며, 그 예외의 `suppressed` 목록에 반납 오류가 들어갑니다.
 
 빌린 세션에서 이름·위치 바인딩과 결과 매핑을 쓰려면 `db.sql(connection, sql)`을 호출하세요. 커밋, 롤백, 연결 반환은 소유자가 담당합니다. 쿼리를 순서대로 실행하고 콜백이 끝나기 전에 결과를 수집하세요.
 
