@@ -18,11 +18,12 @@ import io.vaxcer.web.http.HttpHeaders
 import io.vaxcer.web.http.HttpRequest
 import io.vaxcer.web.http.HttpStatus
 import io.vaxcer.web.http.RequestBodyStream
+import io.vaxcer.web.http.bodyLines
+import io.vaxcer.web.http.isNdjson
+import io.vaxcer.web.json.JsonCodec
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
-import io.vaxcer.web.json.JsonCodec
 import java.math.BigInteger
 import kotlin.reflect.KClass
 import kotlin.reflect.jvm.javaType
@@ -216,7 +217,7 @@ internal class BuiltinArgumentResolver(
         val javaType = element.javaType
         return ArgumentBinder { request ->
             val contentType = request.headers[HttpHeaders.CONTENT_TYPE]
-            if (contentType != null && contentType.substringBefore(';').trim().lowercase() !in NDJSON_TYPES) {
+            if (contentType != null && !isNdjson(contentType)) {
                 throw ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Expected Content-Type application/x-ndjson for newline-delimited JSON, got $contentType")
             }
             var line = 0
@@ -231,28 +232,8 @@ internal class BuiltinArgumentResolver(
         }
     }
 
-    /** Splits byte chunks into lines, skipping empty lines and stripping trailing carriage returns. A line longer than [MAX_LINE] bytes yields 413. */
-    private fun lines(source: Flow<ByteArray>): Flow<ByteArray> = flow {
-        val current = java.io.ByteArrayOutputStream()
-        suspend fun flushLine() {
-            var bytes = current.toByteArray()
-            current.reset()
-            if (bytes.isNotEmpty() && bytes.last() == '\r'.code.toByte()) bytes = bytes.copyOf(bytes.size - 1)
-            if (bytes.any { it != ' '.code.toByte() && it != '\t'.code.toByte() }) emit(bytes)
-        }
-        source.collect { chunk ->
-            var start = 0
-            for (i in chunk.indices) {
-                if (chunk[i] == '\n'.code.toByte()) {
-                    current.write(chunk, start, i - start)
-                    flushLine()
-                    start = i + 1
-                }
-            }
-            current.write(chunk, start, chunk.size - start)
-            if (current.size() > MAX_LINE) throw ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Request body line exceeds $MAX_LINE bytes")
-        }
-        flushLine()
+    private fun lines(source: Flow<ByteArray>): Flow<ByteArray> = source.bodyLines(MAX_LINE.toLong()) {
+        ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Request body line exceeds $MAX_LINE bytes")
     }
 
     private fun missing(parameter: MethodParameter, description: String): Any? = when {
@@ -276,7 +257,6 @@ internal class BuiltinArgumentResolver(
         val STRICT_INTEGERS = setOf(Byte::class, Short::class, Int::class, Long::class, BigInteger::class)
         val DECIMAL_INTEGER = Regex("[+-]?[0-9]+")
         val COLLECTIONS: Set<KClass<*>> = setOf(List::class, Collection::class, Iterable::class, Set::class)
-        val NDJSON_TYPES = setOf("application/x-ndjson", "application/jsonl", "application/json-lines")
         const val MAX_LINE = 10 * 1024 * 1024
     }
 }

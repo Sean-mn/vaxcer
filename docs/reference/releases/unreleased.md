@@ -12,6 +12,7 @@ description: OpenAPI 3.2, Flyway 마이그레이션, HTTP 파라미터 검증
 - **Kafka** — 토픽 ID와 파티션별 오프셋 범위를 조회할 수 있습니다. 기존 프로젝션에서 `verifyTopicId = true`를 켜려면 먼저 체크포인트에 `topic_id` 열을 추가하고 기존 행의 ID를 확인해 채우세요. 기본값은 `false`입니다. [토픽 조회](../../guide/messaging#topic-state) · [체크포인트 이관](../../guide/kafka-projection)
 - **설정** — `[vaxcer.env]`에서 속성별로 환경 변수 이름을 지정할 수 있습니다. [환경 변수 연결](../../guide/configuration#env-bindings)
 - **백그라운드 작업** — `fixedDelayWorker`는 작업이 끝난 뒤 지정한 시간만큼 기다립니다. `cronWorker`는 지정한 시간대에서 cron 식과 일치하는 시각에 실행합니다. [백그라운드 작업 가이드](../../guide/background-jobs)
+- **WebClient** — `retrieveNdjson<T>()`로 응답을 한 레코드씩 읽습니다. 수집을 중단하면 HTTP 구독도 취소됩니다. [NDJSON 응답 읽기](../../guide/http-client#ndjson)
 - **HTTP** — 중첩 경로는 상위 경로와 다른 변수 이름을 쓸 수 있습니다. 허용 출처를 목록으로 지정한 CORS 응답은 출처에 따라 캐시를 구분합니다. HTTP/1.0 스트리밍 응답은 길이를 모르면 연결을 닫아 본문의 끝을 알립니다. [라우팅](../../guide/controllers) · [CORS](../../guide/filters) · [스트리밍](../../guide/streaming)
 
 [전체 버전 목록](../changelog)
