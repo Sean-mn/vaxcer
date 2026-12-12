@@ -181,24 +181,27 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
                 val name = parameter.name ?: continue
                 val required = !parameter.type.isMarkedNullable && !parameter.isOptional
                 val classifier = parameter.type.classifier as? KClass<*>
+                val collection = classifier in COLLECTIONS
                 val doc = parameter.findAnnotation<Schema>()
                 fun parameterSchema() = withValidationConstraints(schema(parameter.type), parameter.annotations)
+                fun requiredQueryOrHeader() =
+                    if (collection) requiresCollectionInput(parameter.annotations, missingIsNull = !required) else required
                 parameter.findAnnotation<PathVariable>()?.let {
                     val variable = it.name.ifBlank { name }
                     bound += variable
                     parameters += parameter(variable, "path", true, parameterSchema(), doc)
                     return@let
                 } ?: parameter.findAnnotation<RequestParam>()?.let {
-                    parameters += parameter(it.name.ifBlank { name }, "query", required, parameterSchema(), doc)
+                    parameters += parameter(it.name.ifBlank { name }, "query", requiredQueryOrHeader(), parameterSchema(), doc)
                 } ?: parameter.findAnnotation<RequestHeader>()?.let {
                     val header = if (it.header == HttpHeader.PARAMETER_NAME) it.name.ifBlank { headerName(name) } else it.header.fieldName
-                    parameters += parameter(header, "header", required, parameterSchema(), doc)
+                    parameters += parameter(header, "header", requiredQueryOrHeader(), parameterSchema(), doc)
                 } ?: parameter.findAnnotation<CookieValue>()?.let {
                     parameters += parameter(it.name.ifBlank { name }, "cookie", required, parameterSchema(), doc)
                 } ?: parameter.findAnnotation<FormField>()?.let {
                     val field = it.name.ifBlank { name }
                     form[field] = documentSchema(parameterSchema(), doc)
-                    if (required) formRequired += field
+                    if (required && !collection) formRequired += field
                     if (classifier == FilePart::class || parameter.type.arguments.firstOrNull()?.type?.classifier == FilePart::class) multipart = true
                 } ?: parameter.findAnnotation<RequestBody>()?.let {
                     operation["requestBody"] = buildMap {
@@ -208,7 +211,7 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
                     }
                 } ?: run {
                     if (classifier != null && isSimpleOrCollection(parameter.type)) {
-                        parameters += parameter(name, "query", required, parameterSchema(), doc)
+                        parameters += parameter(name, "query", required && !collection, parameterSchema(), doc)
                     }
                 }
                 hasInput = true

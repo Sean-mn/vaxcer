@@ -51,11 +51,13 @@ Vaxcer reads the file once during startup and checks that it contains a single J
 
 | Source | Document content |
 |---|---|
-| `@PathVariable`, `@RequestParam`, `@RequestHeader`, `@CookieValue`, and unannotated scalar parameters | Path parameters are always required. Other parameters are required if they have no default and their type is non-nullable. |
+| `@PathVariable`, `@RequestParam`, `@RequestHeader`, `@CookieValue`, and unannotated scalar parameters | Path parameters are always required. Other scalar parameters are required if they have no default and their type is non-nullable. |
 | `@RequestBody` | Objects use JSON, strings use plain text, and byte arrays use binary. A `Flow<T>` of objects uses NDJSON. |
 | `@FormField` | A `multipart/form-data` schema if a field is a file, otherwise `application/x-www-form-urlencoded` |
 | Return type | Response schema. For `ResponseEntity<T>`, `Flow<T>`, and similar types, the schema uses `T`. `@ResponseStatus` sets the status code. |
 | Data classes | `components.schemas`, with Jackson `@JsonProperty` and `@JsonIgnore`, nullability, enums, and generic type arguments |
+
+List and set parameters in the query or headers, and collection-valued form fields, are optional by default. For example, omitting `@RequestParam tags: List<String>` gives the handler an empty list. Adding `@Size(min = 1)` in the default validation group marks this parameter as required. For a nullable query parameter such as `List<String>?` that receives `null` when omitted, `@Size` alone leaves the parameter optional.
 
 Jackson's `ObjectNode` describes a JSON object with arbitrary keys. `ArrayNode` describes an array. Scalar nodes use their Jackson JSON representation. For example, a `BinaryNode` is a Base64 string. `JsonNode` accepts objects, arrays, and scalar values.
 

@@ -8,6 +8,7 @@ import io.vaxcer.web.annotation.PathVariable
 import io.vaxcer.web.annotation.RateLimit
 import io.vaxcer.web.annotation.RequestBody
 import io.vaxcer.web.annotation.RequestHeader
+import io.vaxcer.web.annotation.RequestParam
 import io.vaxcer.web.annotation.ResponseStatus
 import io.vaxcer.web.http.FilePart
 import io.mockk.every
@@ -21,6 +22,9 @@ import io.vaxcer.web.http.HttpMethod.GET
 import io.vaxcer.web.http.HttpMethod.POST
 import io.vaxcer.web.routing.Router
 import io.vaxcer.web.routing.routes
+import jakarta.validation.constraints.NotEmpty
+import jakarta.validation.constraints.NotNull
+import jakarta.validation.constraints.Size
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import org.junit.jupiter.api.Test
@@ -57,6 +61,18 @@ class OpenApiGeneratorTest {
         suspend fun create(@RequestBody body: CreateUser): User = error("unused")
 
         fun avatar(@PathVariable id: UUID, @FormField file: FilePart, @FormField note: String?) = Unit
+
+        fun filter(
+            @RequestParam tags: Set<String>,
+            @RequestHeader ids: List<Int>,
+            @RequestParam @Size(min = 1) regions: List<String>,
+            @RequestParam @Size(min = 1) labels: List<String>?,
+            @RequestParam @NotEmpty codes: Set<String>?,
+            @RequestHeader @NotNull groups: Set<String> = emptySet(),
+            @RequestBody records: List<Int>,
+        ) = Unit
+
+        fun attachments(@FormField files: List<FilePart>, @FormField title: String) = Unit
 
         fun stream(): Flow<User> = emptyFlow()
         fun text(): Flow<String> = emptyFlow()
@@ -95,10 +111,30 @@ class OpenApiGeneratorTest {
         assertEquals(
             listOf(
                 mapOf("name" to "limit", "in" to "query", "required" to false, "schema" to mapOf("type" to "integer", "format" to "int32")),
-                mapOf("name" to "status", "in" to "query", "required" to true, "schema" to mapOf("type" to "array", "items" to mapOf("type" to "string", "enum" to listOf("ACTIVE", "CLOSED")))),
+                mapOf("name" to "status", "in" to "query", "required" to false, "schema" to mapOf("type" to "array", "items" to mapOf("type" to "string", "enum" to listOf("ACTIVE", "CLOSED")))),
             ),
             at("paths", "/users", "get", "parameters"),
         )
+    }
+
+    @Test
+    fun `collection inputs are optional when the binder accepts an empty collection`() {
+        val router = Router()
+        val controller = UserController()
+        router.documentedRoute(UserController::class, POST, "/filter", controller::filter)
+        router.documentedRoute(UserController::class, POST, "/attachments", controller::attachments)
+        val doc = OpenApiGenerator().generate(router.routes)
+
+        val parameters = at("paths", "/filter", "post", "parameters", source = doc) as List<*>
+        val required = parameters.associate {
+            val parameter = it as Map<*, *>
+            (parameter["name"] as String) to (parameter["required"] as Boolean)
+        }
+        assertEquals(mapOf("tags" to false, "ids" to false, "regions" to true,
+            "labels" to false, "codes" to true, "groups" to true), required)
+        assertEquals(true, at("paths", "/filter", "post", "requestBody", "required", source = doc))
+        assertEquals(listOf("title"), at("paths", "/attachments", "post", "requestBody", "content",
+            "multipart/form-data", "schema", "required", source = doc))
     }
 
     @Test

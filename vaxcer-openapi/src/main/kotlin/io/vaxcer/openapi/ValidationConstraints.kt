@@ -6,12 +6,27 @@ import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.Negative
 import jakarta.validation.constraints.NegativeOrZero
+import jakarta.validation.constraints.NotEmpty
+import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Pattern
 import jakarta.validation.constraints.Positive
 import jakarta.validation.constraints.PositiveOrZero
 import jakarta.validation.constraints.Size
 import jakarta.validation.groups.Default
 import kotlin.reflect.KClass
+
+/** Missing collection parameters reach executable validation as an empty collection or as null. */
+internal fun requiresCollectionInput(annotations: List<Annotation>, missingIsNull: Boolean): Boolean = annotations.any {
+    if (it.annotationClass.java.packageName != "jakarta.validation.constraints") return@any false
+    when (it) {
+        is NotEmpty -> defaultGroup(it.groups)
+        is Size -> !missingIsNull && it.min > 0 && defaultGroup(it.groups)
+        is NotNull -> missingIsNull && defaultGroup(it.groups)
+        else -> false
+    }
+}
+
+private fun defaultGroup(groups: Array<KClass<*>>) = groups.isEmpty() || Default::class in groups
 
 internal fun withValidationConstraints(schema: Map<String, Any?>, annotations: List<Annotation>): Map<String, Any?> {
     // Applications can use OpenAPI without putting Jakarta Validation on their runtime classpath.
@@ -26,7 +41,6 @@ internal fun withValidationConstraints(schema: Map<String, Any?>, annotations: L
 
 private fun validationKeywords(constraint: Annotation, schema: Map<String, Any?>): Map<String, Any>? {
     val type = schema["type"]
-    fun defaultGroup(groups: Array<KClass<*>>) = groups.isEmpty() || Default::class in groups
     fun numeric(key: String, value: Number, groups: Array<KClass<*>>) =
         if ((type == "number" || type == "integer") && defaultGroup(groups)) mapOf(key to value) else null
 
