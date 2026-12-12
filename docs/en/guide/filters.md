@@ -69,3 +69,7 @@ max-age = "30m"
 To configure an origin in code, use `runVaxcer<App> { cors(CorsConfig(allowedOrigins = setOf("https://app.example.com"))) }`.
 
 The CORS filter runs before filters with the default order. It responds directly to a browser's `OPTIONS` request when it includes `Origin` and `Access-Control-Request-Method`.
+
+With an explicit origin list, the filter includes `Origin` in `Vary` on ordinary responses, even for requests without an `Origin` header. It preserves an existing `Vary: *`. If the request's origin is on the list, the filter returns it in `Access-Control-Allow-Origin`.
+
+To allow all origins, set `allowed-origins = ["*"]` and `allow-credentials = false`. Ordinary responses then carry `Access-Control-Allow-Origin: *` even when the request has no `Origin` header. Combining the wildcard with `allow-credentials = true` stops the application at startup.
