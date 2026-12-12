@@ -23,9 +23,9 @@ Place the controller in the same package as the application class or in a subpac
 ```kotlin
 package com.example
 
+import io.vaxcer.web.annotation.Controller
 import io.vaxcer.web.annotation.PostMapping
 import io.vaxcer.web.annotation.RequestBody
-import io.vaxcer.web.annotation.RestController
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Email
 import jakarta.validation.constraints.Min
@@ -37,7 +37,7 @@ data class CreateUser(
     @field:Min(0) val age: Int,
 )
 
-@RestController
+@Controller
 class UserPreviewController {
     @PostMapping("/users/preview")
     fun preview(@RequestBody @Valid request: CreateUser): CreateUser = request
@@ -73,14 +73,14 @@ vaxcer validates values bound with `@PathVariable`, `@RequestParam`, `@RequestHe
 ```kotlin
 package com.example
 
+import io.vaxcer.web.annotation.Controller
 import io.vaxcer.web.annotation.GetMapping
 import io.vaxcer.web.annotation.PathVariable
 import io.vaxcer.web.annotation.RequestParam
-import io.vaxcer.web.annotation.RestController
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.Positive
 
-@RestController
+@Controller
 class OrderController {
     @GetMapping("/accounts/{id}/orders")
     suspend fun list(

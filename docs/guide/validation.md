@@ -23,9 +23,9 @@ dependencies {
 ```kotlin
 package com.example
 
+import io.vaxcer.web.annotation.Controller
 import io.vaxcer.web.annotation.PostMapping
 import io.vaxcer.web.annotation.RequestBody
-import io.vaxcer.web.annotation.RestController
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Email
 import jakarta.validation.constraints.Min
@@ -37,7 +37,7 @@ data class CreateUser(
     @field:Min(0) val age: Int,
 )
 
-@RestController
+@Controller
 class UserPreviewController {
     @PostMapping("/users/preview")
     fun preview(@RequestBody @Valid request: CreateUser): CreateUser = request
@@ -73,14 +73,14 @@ JSON 문법이 잘못되면 객체를 읽는 단계에서 HTTP 400을 반환합�
 ```kotlin
 package com.example
 
+import io.vaxcer.web.annotation.Controller
 import io.vaxcer.web.annotation.GetMapping
 import io.vaxcer.web.annotation.PathVariable
 import io.vaxcer.web.annotation.RequestParam
-import io.vaxcer.web.annotation.RestController
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.Positive
 
-@RestController
+@Controller
 class OrderController {
     @GetMapping("/accounts/{id}/orders")
     suspend fun list(

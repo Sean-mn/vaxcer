@@ -21,7 +21,7 @@ data class Order(
 
 data class Problem(val message: String)
 
-@RestController
+@Controller
 @RequestMapping("/orders")
 class OrderController(private val orders: OrderService) {
     @GetMapping("/{id}")
@@ -76,7 +76,7 @@ class SettingsDocumentation : OpenApiDocumentCustomizer {
     }
 }
 
-@RestController
+@Controller
 class SettingsController(private val settingsService: SettingsService) {
     @PutMapping("/settings")
     @ApiOperation(requestBodyRef = SETTINGS_SCHEMA)

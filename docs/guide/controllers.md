@@ -4,10 +4,14 @@ description: 매핑 어노테이션, 파라미터 바인딩, 타입 변환, 반�
 
 # 컨트롤러
 
-컨트롤러 클래스에 `@RestController`를 붙이고 각 함수에 HTTP 메서드와 경로를 지정하세요. 컨트롤러는 Vaxel로 등록되므로 예제의 `OrderService`처럼 필요한 서비스를 생성자로 받을 수 있습니다.
+컨트롤러 클래스에 `@Controller`를 붙이고 각 함수에 HTTP 메서드와 경로를 지정하세요. 컨트롤러는 Vaxel로 등록되므로 예제의 `OrderService`처럼 필요한 서비스를 생성자로 받을 수 있습니다. 주문 생성 요청의 필드를 `@Valid`로 검증하려면 [Hibernate Validator 의존성](./validation)을 추가하세요.
 
 ```kotlin
-@RestController
+import io.vaxcer.web.annotation.*
+import io.vaxcer.web.http.StandardHttpStatus
+import jakarta.validation.Valid
+
+@Controller
 @RequestMapping("/orders")
 class OrderController(private val orders: OrderService) {
     @GetMapping

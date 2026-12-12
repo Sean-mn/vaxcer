@@ -11,12 +11,12 @@ description: 컨트롤러 메서드와 웹 필터에서 클라이언트별 요�
 다음 검색 API는 클라이언트 주소당 1분에 60회까지 요청을 받습니다. 같은 시간 구간에 같은 주소에서 61번째 요청을 보내면 HTTP 429를 받습니다.
 
 ```kotlin
+import io.vaxcer.web.annotation.Controller
 import io.vaxcer.web.annotation.GetMapping
 import io.vaxcer.web.annotation.RateLimit
 import io.vaxcer.web.annotation.RequestParam
-import io.vaxcer.web.annotation.RestController
 
-@RestController
+@Controller
 class SearchController(private val search: SearchService) {
     @GetMapping("/search")
     @RateLimit(requests = 60, windowSeconds = 60)

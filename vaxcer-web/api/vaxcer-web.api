@@ -32,6 +32,10 @@ public abstract interface class io/vaxcer/web/WebHandler$NotFoundHandler {
 public abstract interface annotation class io/vaxcer/web/annotation/Blocking : java/lang/annotation/Annotation {
 }
 
+public abstract interface annotation class io/vaxcer/web/annotation/Controller : java/lang/annotation/Annotation {
+	public abstract fun name ()Ljava/lang/String;
+}
+
 public abstract interface annotation class io/vaxcer/web/annotation/ControllerAdvice : java/lang/annotation/Annotation {
 	public abstract fun name ()Ljava/lang/String;
 }

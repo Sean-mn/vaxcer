@@ -1,10 +1,10 @@
 package bench
 
 import io.vaxcer.runVaxcer
+import io.vaxcer.web.annotation.Controller
 import io.vaxcer.web.annotation.GetMapping
 import io.vaxcer.web.annotation.PathVariable
 import io.vaxcer.web.annotation.RequestParam
-import io.vaxcer.web.annotation.RestController
 import io.vaxcer.web.http.HttpResponse
 import kotlinx.coroutines.delay
 
@@ -13,7 +13,7 @@ class VaxcerBench
 data class Message(val message: String)
 data class UserView(val id: Long, val name: String, val q: String)
 
-@RestController
+@Controller
 class BenchController {
     @GetMapping("/plaintext")
     fun plaintext(): String = "Hello, World!"

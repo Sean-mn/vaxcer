@@ -49,10 +49,10 @@ def main():
         for revision in range(5):
             source.write_text(f"""package bench
 
+import io.vaxcer.web.annotation.Controller
 import io.vaxcer.web.annotation.GetMapping
-import io.vaxcer.web.annotation.RestController
 
-@RestController
+@Controller
 class BuildTimingController {{
     @GetMapping("/build-timing")
     fun version(): Int = {revision}

@@ -11,12 +11,12 @@ Use `@RateLimit` to limit requests to one controller method. Register a `RateLim
 This search endpoint accepts up to 60 requests per client address in one minute. A 61st request from the same address in the same window receives HTTP 429.
 
 ```kotlin
+import io.vaxcer.web.annotation.Controller
 import io.vaxcer.web.annotation.GetMapping
 import io.vaxcer.web.annotation.RateLimit
 import io.vaxcer.web.annotation.RequestParam
-import io.vaxcer.web.annotation.RestController
 
-@RestController
+@Controller
 class SearchController(private val search: SearchService) {
     @GetMapping("/search")
     @RateLimit(requests = 60, windowSeconds = 60)

@@ -19,7 +19,7 @@ vaxcer is a Kotlin web framework built on Netty. Annotate controller functions t
 <header>HelloController.kt</header>
 
 ```kotlin
-@RestController
+@Controller
 class HelloController {
     @GetMapping("/hello/{name}")
     suspend fun hello(

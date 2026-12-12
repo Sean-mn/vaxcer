@@ -13,8 +13,8 @@ import io.vaxcer.netty.NettyHttpServer
 import io.vaxcer.runtime.BlockingDispatcher
 import io.vaxcer.web.HttpExchangeObserver
 import io.vaxcer.web.WebHandler
+import io.vaxcer.web.annotation.Controller
 import io.vaxcer.web.annotation.ControllerAdvice
-import io.vaxcer.web.annotation.RestController
 import io.vaxcer.web.client.ClientInterceptor
 import io.vaxcer.web.client.HttpClient
 import io.vaxcer.web.client.HttpInterfaceClients
@@ -54,7 +54,7 @@ import kotlin.reflect.full.findAnnotation
 import kotlin.time.Duration
 
 /**
- * Scans the package of [T] for Vaxels, registers `@RestController` routes, and starts the server.
+ * Scans the package of [T] for Vaxels, registers [Controller] routes, and starts the server.
  *
  * ```
  * class App
@@ -276,7 +276,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
                 invokers = if (settings.environment["vaxcer.di.mode"].equals("reflection", ignoreCase = true)) GeneratedInvokers.EMPTY else GeneratedInvokers.load(),
             )
             ValidationSupport.configure(registrar, container)
-            container.vaxelsAnnotatedWith(RestController::class).forEach { registrar.register(it) }
+            container.controllers().forEach { registrar.register(it) }
             container.vaxelsAnnotatedWith(ControllerAdvice::class).forEach { registrar.registerAdvice(it) }
             routeBlocks.forEach { router.routes(it) }
             val contributors = container.getAll<RouteContributor>()
@@ -369,5 +369,14 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
 
     private companion object {
         private val log = LoggerFactory.getLogger(VaxcerBuilder::class.java)
+    }
+}
+
+internal fun VaxelContainer.controllers(): List<Any> {
+    // TODO: Remove this lookup and its duplicate check when RestController is removed in 1.6.0.
+    @Suppress("DEPRECATION")
+    val legacy = io.vaxcer.web.annotation.RestController::class
+    return vaxelsAnnotatedWith(legacy) + vaxelsAnnotatedWith(Controller::class).filterNot {
+        it.javaClass.isAnnotationPresent(legacy.java)
     }
 }

@@ -19,7 +19,7 @@ vaxcer는 Kotlin과 Netty로 HTTP 서버를 만드는 웹 프레임워크입니�
 <header>HelloController.kt</header>
 
 ```kotlin
-@RestController
+@Controller
 class HelloController {
     @GetMapping("/hello/{name}")
     suspend fun hello(

@@ -4,10 +4,14 @@ description: Route annotations, parameter binding, type conversion, return value
 
 # Controllers
 
-Annotate the controller class with `@RestController` and give each handler an HTTP method and path. Controllers are registered as Vaxels, so they can receive services such as `OrderService` through the constructor.
+Annotate the controller class with `@Controller` and give each handler an HTTP method and path. Controllers are registered as Vaxels, so they can receive services such as `OrderService` through the constructor. To validate the order request with `@Valid`, [add Hibernate Validator](./validation).
 
 ```kotlin
-@RestController
+import io.vaxcer.web.annotation.*
+import io.vaxcer.web.http.StandardHttpStatus
+import jakarta.validation.Valid
+
+@Controller
 @RequestMapping("/orders")
 class OrderController(private val orders: OrderService) {
     @GetMapping

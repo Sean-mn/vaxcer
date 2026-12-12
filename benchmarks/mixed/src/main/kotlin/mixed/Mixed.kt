@@ -2,14 +2,14 @@ package mixed
 
 import io.vaxcer.runVaxcer
 import io.vaxcer.web.annotation.Blocking
+import io.vaxcer.web.annotation.Controller
 import io.vaxcer.web.annotation.GetMapping
-import io.vaxcer.web.annotation.RestController
 import java.nio.file.Files
 import java.nio.file.Path
 
 class App
 
-@RestController
+@Controller
 class Controller {
     @GetMapping("/fast")
     fun fast(): String = "fast"
