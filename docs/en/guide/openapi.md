@@ -57,6 +57,10 @@ Vaxcer reads the file once during startup and checks that it contains a single J
 | Return type | Response schema. For `ResponseEntity<T>`, `Flow<T>`, and similar types, the schema uses `T`. `@ResponseStatus` sets the status code. |
 | Data classes | `components.schemas`, with Jackson `@JsonProperty` and `@JsonIgnore`, nullability, enums, and generic type arguments |
 
+Jackson's `ObjectNode` describes a JSON object with arbitrary keys. `ArrayNode` describes an array. Scalar nodes use their Jackson JSON representation. For example, a `BinaryNode` is a Base64 string. `JsonNode` accepts objects, arrays, and scalar values.
+
+For a DTO that accepts a value through a `@JsonSetter` method or field, the schema uses the Jackson input name. A property used only for input has `writeOnly: true`. For example, the `avatarUrl` property in the controller guide's `AvatarPatch` accepts both omission and an explicit `null`. [PATCH request example](./controllers#distinguish-a-missing-patch-field-from-null)
+
 In both 3.2 versions, `itemSchema` describes each item in an NDJSON request or response and each event in an SSE response. A route registered with `HttpMethod.QUERY` appears as `query`. A `CONNECT` route appears under `additionalOperations.CONNECT`.
 
 For a `Flow<T>` response, the document includes the default media type and the SSE and NDJSON formats available through the `Accept` header. A `Flow<ServerSentEvent<T>>` response always uses SSE.

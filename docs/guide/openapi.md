@@ -57,6 +57,10 @@ Vaxcer는 시작할 때 파일을 한 번 읽고 JSON 객체 하나가 들어 �
 | 반환 타입 | 응답 스키마. `ResponseEntity<T>`, `Flow<T>` 등은 `T`를 씁니다. `@ResponseStatus`가 있으면 그 상태 코드를 씁니다. |
 | 데이터 클래스 | `components.schemas`. Jackson의 `@JsonProperty`, `@JsonIgnore`, nullable, enum, 제네릭 타입 인자를 반영합니다. |
 
+Jackson의 `ObjectNode`는 임의의 키를 가진 JSON 객체로, `ArrayNode`는 배열로 표시합니다. 스칼라 노드는 Jackson이 쓰는 JSON 형식을 따릅니다. 예를 들어 `BinaryNode`는 Base64 문자열입니다. `JsonNode`는 객체, 배열, 스칼라를 모두 허용합니다.
+
+DTO가 `@JsonSetter`를 붙인 메서드나 필드로 값을 받으면 스키마에 Jackson의 입력 이름이 들어갑니다. 입력으로만 쓰는 필드에는 `writeOnly: true`가 붙습니다. 예를 들어 컨트롤러 가이드의 `AvatarPatch`에서 `avatarUrl`은 생략할 수 있고 명시적인 `null`도 받습니다. [PATCH 요청 예제](./controllers#patch에서-필드-생략과-null-구분하기)
+
 두 3.2 버전 모두 `itemSchema`로 NDJSON 요청·응답의 각 항목과 SSE 응답의 각 이벤트 형식을 나타냅니다. `HttpMethod.QUERY`로 등록한 라우트는 `query`에, `CONNECT` 라우트는 `additionalOperations.CONNECT`에 들어갑니다.
 
 일반 `Flow<T>` 응답에는 기본 형식과 `Accept` 헤더로 선택할 수 있는 SSE·NDJSON 형식이 들어갑니다. `Flow<ServerSentEvent<T>>`는 SSE 응답만 제공합니다.

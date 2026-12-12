@@ -25,7 +25,18 @@ import io.vaxcer.web.routing.Route
 import kotlinx.coroutines.flow.Flow
 import tools.jackson.core.JacksonException
 import tools.jackson.databind.DeserializationFeature
+import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
+import tools.jackson.databind.node.ArrayNode
+import tools.jackson.databind.node.BinaryNode
+import tools.jackson.databind.node.BooleanNode
+import tools.jackson.databind.node.DecimalNode
+import tools.jackson.databind.node.MissingNode
+import tools.jackson.databind.node.NullNode
+import tools.jackson.databind.node.NumericIntNode
+import tools.jackson.databind.node.NumericNode
+import tools.jackson.databind.node.ObjectNode
+import tools.jackson.databind.node.StringNode
 import java.math.BigDecimal
 import java.math.BigInteger
 import java.time.Instant
@@ -375,6 +386,7 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
     internal fun schema(type: KType): Map<String, Any?> {
         val classifier = type.classifier as? KClass<*> ?: return emptyMap()
         simpleSchema(classifier)?.let { return it }
+        if (JsonNode::class.java.isAssignableFrom(classifier.java)) return treeSchema(classifier.java)
         if (classifier.java.isEnum) {
             return mapOf("type" to "string", "enum" to classifier.java.enumConstants.map { (it as Enum<*>).name })
         }
@@ -392,6 +404,22 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
             return emptyMap()
         }
         return mapOf("\$ref" to "#/components/schemas/${component(classifier, arguments)}")
+    }
+
+    private fun treeSchema(node: Class<*>): Map<String, Any?> = when {
+        ObjectNode::class.java.isAssignableFrom(node) -> mapOf("type" to "object")
+        ArrayNode::class.java.isAssignableFrom(node) -> mapOf("type" to "array", "items" to emptyMap<String, Any?>())
+        StringNode::class.java.isAssignableFrom(node) -> mapOf("type" to "string")
+        BinaryNode::class.java.isAssignableFrom(node) -> mapOf("type" to "string", "contentEncoding" to "base64")
+        BooleanNode::class.java.isAssignableFrom(node) -> mapOf("type" to "boolean")
+        NumericIntNode::class.java.isAssignableFrom(node) -> mapOf("type" to "integer")
+        DecimalNode::class.java.isAssignableFrom(node) -> mapOf("type" to "number")
+        // Jackson writes non-finite floating point values as JSON strings.
+        NumericNode::class.java.isAssignableFrom(node) -> mapOf("anyOf" to listOf(
+            mapOf("type" to "number"), mapOf("enum" to listOf("NaN", "Infinity", "-Infinity")),
+        ))
+        NullNode::class.java.isAssignableFrom(node) || node == MissingNode::class.java -> mapOf("type" to "null")
+        else -> emptyMap()
     }
 
     /** Null is a JSON value in a property, collection, map, or stream. */
@@ -424,7 +452,8 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
 
         val bindings = classifier.typeParameters.zip(arguments).toMap()
         val constructorParameters = classifier.primaryConstructor?.parameters.orEmpty().associateBy { it.name }
-        val properties = linkedMapOf<String, Any?>()
+        val setters = jacksonSetterProperties(classifier, schemaMapper)
+        val properties = linkedMapOf<String, Map<String, Any?>>()
         val required = mutableListOf<String>()
         for (property in classifier.memberProperties) {
             if (property.visibility != KVisibility.PUBLIC) continue
@@ -433,13 +462,23 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
             val annotations = listOfNotNull(constructorParameter?.annotations, property.annotations, property.getter.annotations,
                 property.javaField?.annotations?.toList()).flatten()
             if (annotations.any { it is JsonIgnore && it.value }) continue
-            val jsonName = annotations.filterIsInstance<JsonProperty>().firstOrNull()?.value?.takeIf { it.isNotEmpty() } ?: property.name
+            val setter = setters.find { it.internalName == property.name }
+            if (setter != null && setter.outputName == null) continue
+            val jsonName = setter?.outputName ?: annotations.filterIsInstance<JsonProperty>().firstOrNull()?.value?.takeIf { it.isNotEmpty() } ?: property.name
             val propertyType = substitute(property.returnType, bindings)
-            var propertySchema = withValidationConstraints(schema(propertyType), annotations)
-            if (propertyType.isMarkedNullable) propertySchema = nullable(propertySchema)
-            propertySchema = documentSchema(propertySchema, annotations.filterIsInstance<Schema>().firstOrNull())
-            properties[jsonName] = propertySchema
-            if (!propertyType.isMarkedNullable && constructorParameter?.isOptional != true) required += jsonName
+            val output = propertySchema(propertyType, annotations)
+            properties[jsonName] = if (setter != null && setter.name != jsonName) output + ("readOnly" to true) else output
+            if (!propertyType.isMarkedNullable && constructorParameter?.isOptional != true && (setter == null || constructorParameter != null)) required += jsonName
+        }
+        for (setter in setters) {
+            val type = substitute(setter.type, bindings)
+            val input = propertySchema(type, setter.annotations, setter.acceptsNull ?: type.isMarkedNullable)
+            val output = properties[setter.name]
+            properties[setter.name] = when {
+                setter.writeOnly -> input + ("writeOnly" to true)
+                output == null || output == input -> input
+                else -> mapOf("anyOf" to listOf(input, output))
+            }
         }
         schemas[name] = buildMap {
             put("type", "object")
@@ -449,6 +488,11 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
             if (classifier.isSealed) putAll(discriminatedVariants(classifier))
         }
         return name
+    }
+
+    private fun propertySchema(type: KType, annotations: List<Annotation>, acceptsNull: Boolean = type.isMarkedNullable): Map<String, Any?> {
+        val value = withValidationConstraints(schema(type), annotations)
+        return documentSchema(if (acceptsNull) nullable(value) else value, annotations.filterIsInstance<Schema>().firstOrNull())
     }
 
     private fun discriminatedVariants(base: KClass<*>): Map<String, Any?> {
@@ -473,6 +517,7 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
     }
 
     private fun nullable(schema: Map<String, Any?>): Map<String, Any?> = when (val type = schema["type"]) {
+        "null" -> schema
         is String -> buildMap {
             putAll(schema)
             put("type", listOf(type, "null"))

@@ -602,6 +602,9 @@ internal class VaxcerProcessor(
         declaration.getDeclaredFunctions().filter { it.annotation(VAXEL) != null }.forEach { visit(it.returnType?.resolve()) }
         // Property types for Jackson and property binding, sealed subclasses, and companion objects.
         declaration.getAllProperties().forEach { visit(it.type.resolve()) }
+        declaration.getAllFunctions().filter { it.annotation(JSON_SETTER) != null }.forEach {
+            visit(it.parameters.singleOrNull()?.type?.resolve())
+        }
         declaration.primaryConstructor?.parameters?.forEach { visit(it.type.resolve()) }
         declaration.getSealedSubclasses().forEach { visitClass(it, types, seen, visit) }
         declaration.declarations.filterIsInstance<KSClassDeclaration>().filter { it.isCompanionObject }.forEach { visitClass(it, types, seen, visit) }
@@ -671,6 +674,7 @@ internal class VaxcerProcessor(
         const val CONFIGURATION = "io.vaxcer.core.Configuration"
         const val CONFIGURATION_PROPERTIES = "io.vaxcer.core.ConfigurationProperties"
         const val VAXEL = "io.vaxcer.core.Vaxel"
+        const val JSON_SETTER = "com.fasterxml.jackson.annotation.JsonSetter"
         const val PRIMARY = "io.vaxcer.core.Primary"
         const val QUALIFIER = "io.vaxcer.core.Qualifier"
         const val VALUE = "io.vaxcer.core.Value"
