@@ -3,6 +3,7 @@ package io.vaxcer.web.mvc
 import io.vaxcer.web.annotation.Blocking
 import io.vaxcer.web.annotation.FormField
 import io.vaxcer.web.annotation.PathVariable
+import io.vaxcer.web.annotation.RateLimit
 import io.vaxcer.web.annotation.RequestBody
 import io.vaxcer.web.annotation.RequestHeader
 import io.vaxcer.web.annotation.RequestMapping
@@ -11,6 +12,7 @@ import io.vaxcer.web.annotation.ResponseStatus
 import io.vaxcer.web.annotation.resolveMapping
 import io.vaxcer.web.annotation.resolveStatus
 import io.vaxcer.web.error.ErrorHandler
+import io.vaxcer.web.filter.RateLimitFilter
 import io.vaxcer.web.http.Form
 import io.vaxcer.web.http.HttpRequest
 import io.vaxcer.web.http.HttpResponse
@@ -33,6 +35,7 @@ import kotlin.reflect.full.hasAnnotation
 import kotlin.reflect.full.memberFunctions
 import kotlin.reflect.jvm.isAccessible
 import kotlin.reflect.jvm.javaMethod
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Registers the mapped methods of a controller instance with the [Router]. Validation runs during registration, before server startup.
@@ -156,6 +159,10 @@ public class ControllerRegistrar(
         val chain = applicable.foldRight(withLocalHandlers) { interceptor, next ->
             HandlerChain { request -> interceptor.intercept(request, info, next) }
         }
+        val handler = function.findAnnotation<RateLimit>()?.let { policy ->
+            val limit = RateLimitFilter(policy.requests, policy.windowSeconds.seconds, policy.maxKeys)
+            HandlerChain { request -> limit.rejectIfLimited(request) ?: chain.proceed(request) }
+        } ?: chain
         // Form parameters also stream, so large uploads go to temporary files instead of the aggregated body.
         val streaming = parameters.any {
             (it.annotation<RequestBody>() != null && it.classifier in STREAMING_BODY_TYPES) || it.annotation<FormField>() != null || it.classifier == Form::class
@@ -163,7 +170,7 @@ public class ControllerRegistrar(
         return object : RouteHandler {
             override val streamingBody: Boolean get() = streaming
             override val handlerInfo: HandlerInfo get() = info
-            override suspend fun handle(request: HttpRequest): HttpResponse = chain.proceed(request)
+            override suspend fun handle(request: HttpRequest): HttpResponse = handler.proceed(request)
         }
     }
 

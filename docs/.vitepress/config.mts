@@ -42,6 +42,7 @@ function sidebar(locale: 'ko' | 'en'): DefaultTheme.SidebarItem[] {
         page('/guide/validation', '요청 검증', 'Request validation'),
         page('/guide/errors', '예외 처리', 'Exception handling'),
         page('/guide/filters', '필터, 인터셉터, CORS', 'Filters, interceptors, and CORS'),
+        page('/guide/rate-limiting', '요청 횟수 제한', 'Rate limiting'),
         page('/guide/streaming', '스트리밍', 'Streaming'),
         page('/guide/websocket', 'WebSocket', 'WebSocket'),
         page('/guide/static-files', '정적 파일', 'Static files'),

@@ -31,6 +31,8 @@ class TimingFilter : WebFilter {
 
 If a filter returns a response without calling `chain.proceed`, the remaining filters and handler do not run. To register a filter directly, use `runVaxcer<App> { filter(MyFilter()) }`.
 
+To limit the number of requests per client, see [Rate limiting](./rate-limiting).
+
 ## HandlerInterceptor
 
 ```kotlin

@@ -73,6 +73,12 @@ public abstract interface annotation class io/vaxcer/web/annotation/PutMapping :
 	public abstract fun path ()Ljava/lang/String;
 }
 
+public abstract interface annotation class io/vaxcer/web/annotation/RateLimit : java/lang/annotation/Annotation {
+	public abstract fun maxKeys ()I
+	public abstract fun requests ()I
+	public abstract fun windowSeconds ()I
+}
+
 public abstract interface annotation class io/vaxcer/web/annotation/RequestBody : java/lang/annotation/Annotation {
 }
 
@@ -285,6 +291,18 @@ public final class io/vaxcer/web/filter/ForwardedHeadersFilter : io/vaxcer/core/
 
 public final class io/vaxcer/web/filter/ForwardedHeadersFilter$Companion {
 	public final fun getDEFAULT_TRUSTED_PROXIES ()Ljava/util/List;
+}
+
+public final class io/vaxcer/web/filter/RateLimitFilter : io/vaxcer/web/filter/WebFilter {
+	public static final field Companion Lio/vaxcer/web/filter/RateLimitFilter$Companion;
+	public static final field DEFAULT_MAX_KEYS I
+	public synthetic fun <init> (IJILkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (IJILkotlin/jvm/functions/Function1;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun filter (Lio/vaxcer/web/http/HttpRequest;Lio/vaxcer/web/filter/FilterChain;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun rejectIfLimited (Lio/vaxcer/web/http/HttpRequest;)Lio/vaxcer/web/http/HttpResponse;
+}
+
+public final class io/vaxcer/web/filter/RateLimitFilter$Companion {
 }
 
 public abstract interface class io/vaxcer/web/filter/WebFilter {

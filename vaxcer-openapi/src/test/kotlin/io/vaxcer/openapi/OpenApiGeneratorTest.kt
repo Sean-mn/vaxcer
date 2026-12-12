@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonProperty
 import io.vaxcer.web.annotation.CookieValue
 import io.vaxcer.web.annotation.FormField
 import io.vaxcer.web.annotation.PathVariable
+import io.vaxcer.web.annotation.RateLimit
 import io.vaxcer.web.annotation.RequestBody
 import io.vaxcer.web.annotation.RequestHeader
 import io.vaxcer.web.annotation.ResponseStatus
@@ -49,6 +50,7 @@ class OpenApiGeneratorTest {
     class UserController {
         fun get(@PathVariable id: UUID, @RequestHeader("X-Tenant") tenant: String?, @CookieValue session: String): User = error("unused")
 
+        @RateLimit(requests = 60)
         fun list(limit: Int = 20, status: List<Status>): Page<User> = error("unused")
 
         @ResponseStatus(status = StandardHttpStatus.CREATED)
@@ -97,6 +99,15 @@ class OpenApiGeneratorTest {
             ),
             at("paths", "/users", "get", "parameters"),
         )
+    }
+
+    @Test
+    fun `only a rate limited method declares a retry interval`() {
+        assertEquals(
+            mapOf("type" to "integer", "minimum" to 1),
+            at("paths", "/users", "get", "responses", "429", "headers", "Retry-After", "schema"),
+        )
+        assertNull(at("paths", "/users", "post", "responses", "429"))
     }
 
     @Test

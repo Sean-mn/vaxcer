@@ -7,6 +7,7 @@ import io.vaxcer.core.convert.StringConverters
 import io.vaxcer.web.annotation.CookieValue
 import io.vaxcer.web.annotation.FormField
 import io.vaxcer.web.annotation.PathVariable
+import io.vaxcer.web.annotation.RateLimit
 import io.vaxcer.web.annotation.RequestBody
 import io.vaxcer.web.annotation.RequestHeader
 import io.vaxcer.web.annotation.RequestParam
@@ -311,6 +312,16 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
                 put("description", describe(status))
                 responseContent(handler.function.returnType)?.let { put("content", it) }
             }
+        }
+        if (handler.function.findAnnotation<RateLimit>() != null && "429" !in responses) {
+            responses["429"] = mapOf(
+                "description" to "Too many requests",
+                "headers" to mapOf(HttpHeader.RETRY_AFTER.fieldName to mapOf(
+                    "description" to "Seconds until the current rate limit window ends",
+                    "schema" to mapOf("type" to "integer", "minimum" to 1),
+                )),
+                "content" to mapOf("text/plain" to mapOf("schema" to mapOf("type" to "string"))),
+            )
         }
         for ((code, response) in documented) {
             responses[code] = documentedResponse(response)

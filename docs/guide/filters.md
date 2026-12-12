@@ -31,6 +31,8 @@ class TimingFilter : WebFilter {
 
 필터가 `chain.proceed`를 호출하지 않고 응답을 반환하면 이후 필터와 핸들러는 실행되지 않습니다. 필터를 직접 등록하려면 `runVaxcer<App> { filter(MyFilter()) }`를 사용하세요.
 
+클라이언트별 호출 한도를 적용하려면 [요청 횟수 제한](./rate-limiting)을 참고하세요.
+
 ## HandlerInterceptor
 
 ```kotlin
