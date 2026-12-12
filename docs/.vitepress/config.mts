@@ -90,6 +90,15 @@ function sidebar(locale: 'ko' | 'en'): DefaultTheme.SidebarItem[] {
     {
       text: label('참고', 'Reference'),
       items: [
+        {
+          ...page('/reference/changelog', '버전별 변경 사항', 'Changelog'),
+          collapsed: true,
+          items: [
+            page('/reference/releases/unreleased', '미출시', 'Unreleased'),
+            ...['1.3.0', '1.2.1', '1.2.0', '1.1.0', '1.0.1', '1.0.0'].map(version =>
+              page('/reference/releases/v' + version.replaceAll('.', '-'), version, version)),
+          ],
+        },
         page('/reference/configuration', '설정 레퍼런스', 'Configuration reference'),
         page('/reference/data-access', 'vaxcer-data API', 'vaxcer-data API'),
         page('/reference/benchmarks', '벤치마크', 'Benchmarks'),

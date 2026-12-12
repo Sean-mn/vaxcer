@@ -1,0 +1,17 @@
+---
+description: OpenAPI 3.2, Flyway migrations, and HTTP parameter validation
+---
+
+# Unreleased changes (1.4.0-SNAPSHOT)
+
+These changes are on `main` after 1.3.0. To use them, build from `main` or use a snapshot that includes the change you need. [Use a development snapshot](../../guide/getting-started#development-snapshot)
+
+- **OpenAPI** — In 1.3.0, the first document request triggered OpenAPI 3.1.0 generation. The application now prepares the document at startup. The default is still 3.1.0, with 3.2.0 and 3.2.1 also available. You can serve a JSON file from the classpath or exclude paths and reference request and response schemas in a generated document. [OpenAPI guide](../../guide/openapi)
+- **Controllers** — You can apply Jakarta Validation constraints to path and query parameters. To check the input format of an integer or enum, set `strict = true` on `@PathVariable` or `@RequestParam`. [Request validation](../../guide/validation) · [Parameter conversion](../../guide/controllers)
+- **SQL** — You can run Flyway migrations before the server accepts requests. KSP can generate implementations of `@Select` methods on a `@Repository` interface. [Configure Flyway](../../guide/data/flyway) · [SQL repositories](../../guide/data/sql-repositories)
+- **Kafka** — You can inspect topic IDs and partition offset ranges. Before enabling `verifyTopicId = true` for an existing projection, add a `topic_id` checkpoint column and populate existing rows with verified IDs. The default is `false`. [Inspect a topic](../../guide/messaging#topic-state) · [Migrate checkpoints](../../guide/kafka-projection)
+- **Configuration** — Use `[vaxcer.env]` to name the environment variable for a property. [Environment bindings](../../guide/configuration#env-bindings)
+- **Background jobs** — A `fixedDelayWorker` waits for the specified interval after a run finishes. A `cronWorker` runs at times that match a cron expression in the selected time zone. [Background jobs guide](../../guide/background-jobs)
+- **HTTP** — A nested route can use a different variable name from its parent route. With an explicit CORS origin list, responses vary by origin for caching. An HTTP/1.0 stream with no declared length ends when the server closes the connection. [Routing](../../guide/controllers) · [CORS](../../guide/filters) · [Streaming](../../guide/streaming)
+
+[All versions](../changelog)
