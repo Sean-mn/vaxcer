@@ -4,12 +4,16 @@ description: Check HTTP responses with vaxcer-test, test forms, files, cookies, 
 
 # Testing
 
-Add `vaxcer-test` as a test dependency to send requests to your application with `TestClient` and check the responses.
+Add `vaxcer-test` to use `TestClient` and the `@VaxcerTest` extension. To run the tests with Gradle, enable JUnit Platform and add the Jupiter engine and platform launcher to the test runtime. `vaxcer-test` supplies the JUnit API and its version constraints.
 
 ```kotlin
 dependencies {
-    testImplementation("io.github.vaxcer:vaxcer-test:1.3.0-SNAPSHOT")
+    testImplementation("io.github.vaxcer:vaxcer-test:1.4.0-SNAPSHOT")
+    testRuntimeOnly("org.junit.jupiter:junit-jupiter-engine")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
+
+tasks.test { useJUnitPlatform() }
 ```
 
 ## @VaxcerTest
@@ -58,7 +62,7 @@ client.post("/events") {
 
 ## Forms, files, and cookies
 
-`form` builds an `application/x-www-form-urlencoded` body, and `multipart` builds a `multipart/form-data` body. `cookie` adds a value to the `Cookie` header.
+`form` builds an `application/x-www-form-urlencoded` body, and `multipart` builds a `multipart/form-data` body. `cookie` adds a value to the `Cookie` header. [Handle forms and file uploads](./forms-and-uploads)
 
 ```kotlin
 client.post("/login") { form("user" to "kim", "password" to "secret") }
@@ -113,11 +117,11 @@ class CheckoutTest(private val client: TestClient)
 
 ## Manage the application lifecycle
 
-Call `startTestApplication` to control startup and shutdown in your test. Call `close()` after the assertions finish.
+Call `startTestApplication` to start the app from test code. Wrap the assertions in `use` so the app closes even if an assertion fails.
 
 ```kotlin
-val app = startTestApplication<App> { properties("feature.beta" to true) }
-app.client.get("/health").expectStatus(200)
-val repo = app.vaxel<UserRepository>()
-app.close()
+startTestApplication<App> { properties("feature.beta" to true) }.use { app ->
+    app.client.get("/health").expectStatus(200)
+    val repo = app.vaxel<UserRepository>()
+}
 ```

@@ -7,7 +7,6 @@ import io.r2dbc.spi.ConnectionFactory
 import io.r2dbc.spi.ValidationDepth
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -18,22 +17,34 @@ import kotlin.test.assertTrue
 
 class DatabaseHealthIndicatorTest {
     @Test
-    fun `when validation is cancelled then the check releases the connection`() = runBlocking {
+    fun `cancelling a readiness check during validation returns its connection to the pool`() = runBlocking {
         val validating = CompletableDeferred<Unit>()
-        val released = CompletableDeferred<Unit>()
+        val closeRequested = CompletableDeferred<Unit>()
+        val finishClose = CompletableDeferred<Unit>()
+        var released = false
         val connection = mockk<Connection>()
         every { connection.validate(ValidationDepth.REMOTE) } returns flow<Boolean> {
             validating.complete(Unit)
             awaitCancellation()
         }.asPublisher()
-        every { connection.close() } returns flow<Void> { released.complete(Unit) }.asPublisher()
+        every { connection.close() } answers {
+            closeRequested.complete(Unit)
+            flow<Void> {
+                finishClose.await()
+                released = true
+            }.asPublisher()
+        }
         val factory = mockk<ConnectionFactory> { every { create() } returns flowOf(connection).asPublisher() }
         val database = mockk<Database> { every { connectionFactory } returns factory }
 
         val check = launch { DatabaseHealthIndicator(database).check() }
         validating.await()
-        check.cancelAndJoin()
+        check.cancel()
+        closeRequested.await()
+        finishClose.complete(Unit)
+        check.join()
 
-        assertTrue(released.isCompleted)
+        assertTrue(check.isCancelled)
+        assertTrue(released)
     }
 }

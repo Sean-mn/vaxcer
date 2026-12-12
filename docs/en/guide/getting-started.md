@@ -4,17 +4,19 @@ description: Install vaxcer with Gradle and send your first HTTP request
 
 # Getting started
 
-Start a vaxcer server from the current source on Java 25 or later and send a request to `/greet/kim`. See [Compatibility](#compatibility) for supported tool versions.
+Build a controller with JDK 25 and the `main` branch of vaxcer, then send a request to `/greet/kim`. See [Compatibility](#compatibility) for supported tool versions.
 
-## Dependencies
+## Build from source
 
-Install JDK 25. Place your application (with its Gradle Wrapper) and the vaxcer checkout in sibling directories. In the application’s `settings.gradle.kts`, include the checkout so Gradle builds the `1.3.0-SNAPSHOT` dependencies from source. Adjust the path if the checkout is elsewhere.
+Install JDK 25 and prepare a Kotlin application with a Gradle Wrapper. Check out the `main` branch of vaxcer beside the application directory. Add this line to the application's `settings.gradle.kts`.
 
 ```kotlin
 includeBuild("../vaxcer")
 ```
 
-In the application’s `build.gradle.kts`, add the Kotlin and application plugins and the vaxcer dependency.
+## Dependencies
+
+Add `vaxcer` to the application's `build.gradle.kts`. The version below matches `releaseVersion` in the checkout's `gradle.properties`. Gradle builds the vaxcer modules from the local source and resolves third-party dependencies from Maven Central.
 
 ```kotlin
 // build.gradle.kts
@@ -29,8 +31,7 @@ kotlin { jvmToolchain(25) }
 application { mainClass.set("com.example.AppKt") }
 
 dependencies {
-    implementation("io.github.vaxcer:vaxcer:1.3.0-SNAPSHOT")
-    runtimeOnly("ch.qos.logback:logback-classic:1.6.8") // SLF4J implementation. Other providers also work.
+    implementation("io.github.vaxcer:vaxcer:1.4.0-SNAPSHOT")
 }
 ```
 
@@ -41,9 +42,11 @@ Save this code in `src/main/kotlin/com/example/App.kt`.
 ```kotlin
 package com.example
 
-import io.vaxcer.runVaxcer
 import io.vaxcer.core.Service
-import io.vaxcer.web.annotation.*
+import io.vaxcer.runVaxcer
+import io.vaxcer.web.annotation.Controller
+import io.vaxcer.web.annotation.GetMapping
+import io.vaxcer.web.annotation.PathVariable
 
 data class Greeting(val message: String)
 
@@ -52,7 +55,7 @@ class GreetingService {
     fun greet(name: String) = Greeting("hello, $name")
 }
 
-@RestController
+@Controller
 class GreetingController(private val service: GreetingService) {
     @GetMapping("/greet/{name}")
     suspend fun greet(@PathVariable name: String): Greeting = service.greet(name)
@@ -65,7 +68,7 @@ fun main() {
 }
 ```
 
-`runVaxcer<App>()` looks for Vaxels in the package containing `App` (`com.example`) and its subpackages. It registers `@RestController` controllers and starts the server. Call `awaitTermination()` on the returned `VaxcerApplication` to wait for the app to shut down.
+`runVaxcer<App>()` scans the package containing `App` and its subpackages. The container injects `GreetingService` into `GreetingController`. A request to `/greet/{name}` returns the `Greeting` as JSON.
 
 Start the server from the project root.
 
@@ -83,7 +86,47 @@ curl localhost:8080/greet/kim
 {"message":"hello, kim"}
 ```
 
-[Database access](./data/), [Redis](./redis), and [KSP code generation](./ksp) each require a separate module.
+[Database access](./data/rdb/), [Redis](./redis), and [KSP code generation](./ksp) each require a separate module.
+
+## Development snapshot
+
+If the snapshot repository contains a `1.4.0-SNAPSHOT` build with the change you need, you can use the published build in your application. If you configured the local checkout above, remove `includeBuild("../vaxcer")` from your application's `settings.gradle.kts`.
+
+Add the snapshot repository alongside Maven Central in your application's `build.gradle.kts`. The filter limits it to snapshots in the `io.github.vaxcer` group.
+
+```kotlin
+repositories {
+    mavenCentral()
+    maven("https://central.sonatype.com/repository/maven-snapshots/") {
+        mavenContent {
+            includeGroup("io.github.vaxcer")
+            snapshotsOnly()
+        }
+    }
+}
+
+dependencies {
+    implementation("io.github.vaxcer:vaxcer:1.4.0-SNAPSHOT")
+}
+```
+
+## Replace the logging provider
+
+The `vaxcer` dependency includes Logback at runtime. Set log levels and output formats in the application's `src/main/resources/logback.xml`.
+
+To use another SLF4J 2.x provider, exclude the default Logback dependency in the application's `build.gradle.kts`. This example uses `slf4j-simple` for both the application and its tests. If the app already includes the desired provider, add only the exclusion.
+
+```kotlin
+configurations.configureEach {
+    exclude(group = "ch.qos.logback", module = "logback-classic")
+}
+
+dependencies {
+    runtimeOnly("org.slf4j:slf4j-simple:2.0.20")
+}
+```
+
+Run `./gradlew dependencies --configuration runtimeClasspath` to check which provider the app will use. Keep one SLF4J provider on the runtime classpath. [SLF4J guide to multiple providers](https://www.slf4j.org/codes.html#multiple_bindings)
 
 ## Configuration file
 
@@ -148,13 +191,13 @@ Build vaxcer with JDK 25. Applications run on Java 25 or later.
 | GraalVM (native image) | GraalVM for JDK 25 | Oracle GraalVM 25.0.4 |
 | Operating system | Any OS that can run the JDK | Linux, macOS |
 
-`vaxcer` brings in the following libraries. If your app sets their versions directly, check for compatibility.
+The table lists dependency versions on `main`. If your app sets these versions directly, check for compatibility.
 
 | Library | Version |
 |---|---|
 | kotlinx-coroutines | 1.11.0 |
-| Netty | 4.2.21.Final |
+| Netty | 4.2.22.Final |
 | Jackson | 3.3.0 (`tools.jackson`, a different package from Jackson 2) |
-| SLF4J | 2.x API. Choose a logging provider in the application. |
+| SLF4J | 2.x API. The default runtime provider for `vaxcer` is Logback. [Replace the provider](#replace-the-logging-provider) |
 
 The native epoll (Linux) and kqueue (macOS) libraries ship for x86_64 and aarch64. Other environments use NIO.
