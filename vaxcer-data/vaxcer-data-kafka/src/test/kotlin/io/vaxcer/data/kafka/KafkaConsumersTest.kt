@@ -10,13 +10,23 @@ import org.apache.kafka.clients.consumer.MockConsumer
 import org.apache.kafka.common.KafkaException
 import org.apache.kafka.common.TopicPartition
 import org.apache.kafka.common.errors.AuthenticationException
+import org.apache.kafka.common.errors.InvalidTopicException
 import org.apache.kafka.common.errors.TimeoutException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertSame
 
 class KafkaConsumersTest {
+    @Test
+    fun `an invalid topic stops retries while a metadata timeout allows a retry`() {
+        val invalidTopic = InvalidTopicException(setOf("order events"))
+        assertSame(invalidTopic, fatalConsumerError(KafkaException(invalidTopic)))
+        assertNull(fatalConsumerError(TimeoutException("Metadata request timed out")))
+    }
+
     @Test
     fun `when a subscription stops retrying before its first record then only its terminal cause is reported`() = runBlocking {
         val fatal = AuthenticationException("credentials rejected")

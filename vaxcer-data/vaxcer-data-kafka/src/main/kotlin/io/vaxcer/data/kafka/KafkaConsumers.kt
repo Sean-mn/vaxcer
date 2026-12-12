@@ -26,6 +26,7 @@ import org.apache.kafka.common.config.ConfigException
 import org.apache.kafka.common.errors.AuthenticationException
 import org.apache.kafka.common.errors.AuthorizationException
 import org.apache.kafka.common.errors.FencedInstanceIdException
+import org.apache.kafka.common.errors.InvalidTopicException
 import org.apache.kafka.common.errors.UnsupportedVersionException
 import org.apache.kafka.common.serialization.ByteArrayDeserializer
 import org.slf4j.LoggerFactory
@@ -129,6 +130,6 @@ internal class KafkaConsumers(
 internal fun fatalConsumerError(failure: Exception): Throwable? =
     generateSequence<Throwable>(failure) { it.cause }.firstOrNull {
         it is InvalidKafkaCheckpointException || it is InvalidOffsetException || it is ConfigException ||
-            it is AuthenticationException || it is AuthorizationException ||
+            it is InvalidTopicException || it is AuthenticationException || it is AuthorizationException ||
             it is FencedInstanceIdException || it is UnsupportedVersionException
     }
