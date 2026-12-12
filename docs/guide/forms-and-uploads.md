@@ -52,7 +52,7 @@ location = "/var/tmp/uploads" # Defaults to java.io.tmpdir
 ```
 
 - 파일 하나가 `max-file-size`를 넘거나 전체 본문이 `max-request-size`를 넘으면 413으로 응답합니다. 요청의 `Content-Length`가 전체 한도를 넘으면 폼을 읽기 전에 응답합니다. 그 밖에는 본문을 읽으면서 두 한도를 검사합니다.
-- 텍스트 필드와 작은 파일은 요청 하나당 모두 합쳐 10MB까지 메모리에 둡니다. 텍스트 필드가 이 값을 넘으면 413으로 응답하고, 파일은 임시 파일로 옮깁니다.
+- 스트리밍 라우트에서 `multipart/form-data`를 읽을 때는 텍스트 필드와 작은 파일이 요청당 10 MiB의 메모리를 공유합니다. 파일을 더 읽다가 이 한도나 `file-size-threshold`를 넘으면 해당 파일을 임시 파일에 씁니다. 텍스트 필드를 더 읽다가 메모리 한도를 넘으면 413으로 응답합니다.
 
 ## 람다 라우트에서 폼 읽기 {#lambda-routes}
 
@@ -65,5 +65,7 @@ post("/upload/size", streamingBody = true) { request ->
     HttpResponse.ok(file.size.toString())
 }
 ```
+
+버퍼링하는 라우트에서는 업로드한 파일도 메모리에 둡니다. `file-size-threshold`로 임시 파일을 쓰려면 위 예제처럼 스트리밍을 켜세요.
 
 업로드 요청을 테스트하려면 `TestClient`의 `multipart`를 사용하세요. [파일을 보내는 테스트 예제](./testing#폼-파일-쿠키)

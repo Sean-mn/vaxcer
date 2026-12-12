@@ -52,7 +52,7 @@ location = "/var/tmp/uploads" # Defaults to java.io.tmpdir
 ```
 
 - The server returns 413 if one file exceeds `max-file-size` or the entire body exceeds `max-request-size`. If the request's `Content-Length` exceeds the total limit, the server responds before reading the form. Otherwise, it checks both limits as it reads.
-- Text fields and small files share 10MB of memory per request. Text fields over that return 413. Files move to temporary files.
+- When a streaming route reads `multipart/form-data`, text fields and small files share 10 MiB of memory per request. If reading more file data would exceed this budget or `file-size-threshold`, the server writes that file to a temporary file. If reading more text would exceed the memory budget, the server returns 413.
 
 ## Read a form in a lambda route {#lambda-routes}
 
@@ -65,5 +65,7 @@ post("/upload/size", streamingBody = true) { request ->
     HttpResponse.ok(file.size.toString())
 }
 ```
+
+A buffered route keeps uploaded files in memory. To spool files at `file-size-threshold`, enable streaming as in the example above.
 
 To test an upload, use the `multipart` builder on `TestClient`. [Send a file in a test](./testing#forms-files-and-cookies)
