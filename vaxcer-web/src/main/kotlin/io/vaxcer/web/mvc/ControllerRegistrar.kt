@@ -10,6 +10,7 @@ import io.vaxcer.web.annotation.RequestMapping
 import io.vaxcer.web.annotation.RequestParam
 import io.vaxcer.web.annotation.ResponseStatus
 import io.vaxcer.web.annotation.resolveMapping
+import io.vaxcer.web.annotation.resolveName
 import io.vaxcer.web.annotation.resolveStatus
 import io.vaxcer.web.error.ErrorHandler
 import io.vaxcer.web.filter.RateLimitFilter
@@ -183,7 +184,7 @@ public class ControllerRegistrar(
         val names = parameters.map { parameter ->
             parameter.annotation<PathVariable>()?.name?.ifBlank { parameter.name }
                 ?: parameter.annotation<RequestParam>()?.name?.ifBlank { parameter.name }
-                ?: parameter.annotation<RequestHeader>()?.bindingName(parameter)
+                ?: parameter.annotation<RequestHeader>()?.resolveName(parameter.name)
                 ?: parameter.annotation<RequestBody>()?.let { parameter.name }
         }
         if (names.all { it == null }) return null

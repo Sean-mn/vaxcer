@@ -34,7 +34,7 @@ class SignupService(private val users: UserClient)
 
 - 인터페이스의 요청 메서드는 모두 `suspend`로 선언하세요. 선언이 잘못되면 애플리케이션 시작 시 오류가 발생합니다.
 - 함수마다 매핑 어노테이션을 하나만 붙이세요. `@RequestMapping`에는 `methods = [HttpMethod.GET]`처럼 HTTP 메서드 하나를 지정하세요.
-- 헤더 이름은 `@RequestHeader(header = HttpHeader.AUTHORIZATION)`처럼 enum으로도 지정할 수 있습니다.
+- `@RequestHeader`에서 이름을 생략하면 파라미터 `xRevision`은 `x-revision` 헤더로 전송됩니다. 하이픈 없는 이름이 필요하면 `@RequestHeader("xRevision")`을 쓰세요. 표준 헤더는 `@RequestHeader(header = HttpHeader.AUTHORIZATION)`처럼 지정할 수 있습니다.
 - `url`에는 설정값을 참조하는 `${...}` 표현식을 쓸 수 있습니다. Vaxel 이름은 `name`으로 지정합니다. 생략하면 인터페이스 이름의 첫 글자를 소문자로 바꾼 이름을 사용합니다.
 
 응답 본문이 크기 제한 안에 있으면 반환 타입에 따라 다음과 같이 처리합니다.

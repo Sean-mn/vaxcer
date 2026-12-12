@@ -34,7 +34,7 @@ class SignupService(private val users: UserClient)
 
 - Declare every request method as `suspend`. An invalid declaration causes startup to fail.
 - Use one mapping annotation per method. For `@RequestMapping`, specify one HTTP method, as in `methods = [HttpMethod.GET]`.
-- You can specify a header name with an enum, as in `@RequestHeader(header = HttpHeader.AUTHORIZATION)`.
+- If you omit the name in `@RequestHeader`, the parameter `xRevision` sends the `x-revision` header. Use `@RequestHeader("xRevision")` if the API expects the name without a hyphen. For a standard header, you can also use an enum such as `@RequestHeader(header = HttpHeader.AUTHORIZATION)`.
 - `url` accepts `${...}` configuration placeholders. Set `name` to choose the Vaxel name. The default is the interface name with its first letter in lowercase.
 
 When the response fits within the size limit, the return type determines how the client handles it.

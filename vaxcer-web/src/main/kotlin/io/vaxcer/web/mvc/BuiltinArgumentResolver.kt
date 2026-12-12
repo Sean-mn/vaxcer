@@ -53,7 +53,7 @@ internal class BuiltinArgumentResolver(
             return requestParam(parameter, type, annotation.name.ifBlank { parameter.name }, annotation.strict)
         }
         parameter.annotation<RequestHeader>()?.let { annotation ->
-            val name = annotation.bindingName(parameter)
+            val name = annotation.resolveName(parameter.name)
             return if (type in COLLECTIONS) {
                 multiple(parameter, "header '$name'") { it.headers.getAll(name) }
             } else {
@@ -259,9 +259,4 @@ internal class BuiltinArgumentResolver(
         val COLLECTIONS: Set<KClass<*>> = setOf(List::class, Collection::class, Iterable::class, Set::class)
         const val MAX_LINE = 10 * 1024 * 1024
     }
-}
-
-/** Uses the same HTTP header name for binding and validation errors. */
-internal fun RequestHeader.bindingName(parameter: MethodParameter): String = resolveName {
-    parameter.name.replace(Regex("([a-z0-9])([A-Z])"), "$1-$2").lowercase()
 }
