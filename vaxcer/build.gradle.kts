@@ -11,6 +11,7 @@ dependencies {
     api(project(":vaxcer-runtime"))
     api(project(":vaxcer-web"))
     implementation(libs.slf4j.api)
+    runtimeOnly(libs.logback.classic)
 
     implementation(platform(libs.netty.bom))
     implementation(libs.netty.codec.http)

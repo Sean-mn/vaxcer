@@ -10,7 +10,6 @@ sourceSets["main"].resources.srcDir("../vaxcer-app/src/main/resources")
 dependencies {
     implementation(project(":vaxcer"))
     ksp(project(":vaxcer-ksp"))
-    runtimeOnly(libs.logback.classic)
 }
 
 application {

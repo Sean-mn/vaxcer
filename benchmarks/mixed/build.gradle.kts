@@ -2,7 +2,6 @@ plugins { id("vaxcer.kotlin-app") }
 
 dependencies {
     implementation(project(":vaxcer"))
-    runtimeOnly(libs.logback.classic)
 }
 
 sourceSets["main"].resources.srcDir("../vaxcer-app/src/main/resources")
