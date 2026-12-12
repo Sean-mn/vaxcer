@@ -6,19 +6,23 @@ description: Flow 응답 (JSON 배열, NDJSON, SSE), 요청 본문 스트리밍,
 
 ## 응답
 
-핸들러가 `Flow<T>`를 반환하면 서버는 각 요소가 준비될 때마다 전송합니다. 요소 타입과 요청의 `Accept` 헤더에 따라 응답 형식이 달라집니다.
+핸들러가 `Flow<T>`를 반환하면 서버는 각 요소가 준비될 때마다 전송합니다. 형식을 직접 지정하려면 `ResponseEntity<Flow<T>>`에 `Content-Type`을 설정하세요. 예를 들어 `application/x-ndjson`을 지정하면 클라이언트가 JSON 배열을 요청해도 JSON 값을 한 줄에 하나씩 보냅니다. `application/json`이나 `application/vnd.example+json`을 지정하면 JSON 배열을 보냅니다. PDF처럼 인코딩을 마친 바이트는 `Flow<ByteArray>`에 담고 `application/pdf`를 지정하면 그대로 전송합니다.
 
-| 조건 | 형식 |
+핸들러에 `Content-Type`을 지정하지 않으면 `Flow<ServerSentEvent<T>>`는 SSE로 전송합니다. 다른 스트림은 `Accept`에 명시된 지원 형식 중 `q` 값이 가장 큰 형식을 사용합니다. 0보다 크고 1 이하인 값만 비교하며, `q`를 생략하면 1입니다. 값이 같으면 먼저 나온 형식을 선택합니다. 요청의 `Accept`를 확인하는 응답에는 `Vary: Accept`를 표시합니다. 기존 `Vary` 값이 있으면 거기에 `Accept`를 추가하고, `*`이면 그대로 둡니다.
+
+| 요청 형식 | 본문 |
 |---|---|
-| 요소가 `ServerSentEvent`, 또는 `Accept: text/event-stream` | SSE |
-| `Accept: application/x-ndjson` | 줄마다 JSON 하나 |
-| 요소가 `String` | `text/plain`, 받은 문자열 그대로 |
-| 요소가 `ByteArray` | `application/octet-stream`, 바이트 그대로 |
-| 그 밖의 요소 타입과 요청 | JSON 배열 |
+| `text/event-stream` | SSE |
+| `application/x-ndjson`, `application/jsonl`, `application/json-lines` | 줄마다 JSON 값 하나 |
+| `application/json` | JSON 배열 |
+| `Flow<String>`에 `text/plain` | 원본 문자열 |
+| `Flow<ByteArray>`에 `application/octet-stream` | 원본 바이트 |
+
+`Accept`가 없거나 선택할 형식이 없으면 요소 타입의 기본 형식을 사용합니다. 예를 들어 `Accept: */*`만 보내면 문자열은 텍스트로, 바이트 배열은 원본 바이트로, 일반 객체는 JSON 배열로 전송합니다.
 
 ```kotlin
 @GetMapping("/orders/export")
-fun export(): Flow<Order> = orderRepository.streamAll()      // The client's Accept header selects a JSON array or NDJSON.
+fun export(): Flow<Order> = orderRepository.streamAll()      // The Accept header selects the response format.
 
 @GetMapping("/prices")
 fun prices(): Flow<ServerSentEvent<Price>> =

@@ -67,7 +67,7 @@ The generator reads default-group Jakarta Validation constraints on DTO properti
 
 In both 3.2 versions, `itemSchema` describes each item in an NDJSON request or response and each event in an SSE response. A route registered with `HttpMethod.QUERY` appears as `query`. A `CONNECT` route appears under `additionalOperations.CONNECT`.
 
-For a `Flow<T>` response, the document includes the default media type and the SSE and NDJSON formats available through the `Accept` header. A `Flow<ServerSentEvent<T>>` response always uses SSE.
+The generator infers response formats from the element type of a `Flow<T>`. For an ordinary stream it lists the default format, SSE, and NDJSON. For `Flow<ServerSentEvent<T>>` it lists only SSE. If the handler sets a fixed `Content-Type` on a `ResponseEntity`, specify the actual response format in [the `content` of `@ApiResponse`](./openapi-customization#annotations).
 
 A controller function gets the `operationId` `Controller.function` and a tag with the controller name. A lambda route contributes only its path variables automatically.
 

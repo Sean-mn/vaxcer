@@ -3,11 +3,11 @@ package io.vaxcer.web.cors
 import io.vaxcer.core.Ordered
 import io.vaxcer.web.filter.FilterChain
 import io.vaxcer.web.filter.WebFilter
-import io.vaxcer.web.http.HttpHeaders
 import io.vaxcer.web.http.HttpMethod
 import io.vaxcer.web.http.HttpRequest
 import io.vaxcer.web.http.HttpResponse
 import io.vaxcer.web.http.HttpStatus
+import io.vaxcer.web.http.varyBy
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 
@@ -53,23 +53,13 @@ public class CorsFilter(private val config: CorsConfig) : WebFilter, Ordered {
         val response = chain.proceed(request)
         // A handler can reuse its response across requests with different origins.
         val headers = response.headers.copy()
-        if (!config.anyOrigin) headers.varyByOrigin()
+        if (!config.anyOrigin) headers.varyBy(ORIGIN)
         if (allowedOrigin != null) {
             headers[ALLOW_ORIGIN] = allowedOrigin
             if (config.allowCredentials) headers[ALLOW_CREDENTIALS] = "true"
             if (config.exposedHeaders.isNotEmpty()) headers[EXPOSE_HEADERS] = config.exposedHeaders.joinToString(", ")
         }
         return HttpResponse(response.status, headers, response.body, response.stream, response.webSocket)
-    }
-
-    private fun HttpHeaders.varyByOrigin() {
-        val alreadyVaries = getAll(VARY).any { value ->
-            value.split(',').any { token ->
-                val field = token.trim()
-                field == "*" || field.equals(ORIGIN, ignoreCase = true)
-            }
-        }
-        if (!alreadyVaries) add(VARY, ORIGIN)
     }
 
     private fun preflight(request: HttpRequest, allowedOrigin: String?): HttpResponse {

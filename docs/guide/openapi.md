@@ -67,7 +67,7 @@ DTO가 `@JsonSetter`를 붙인 메서드나 필드로 값을 받으면 스키마
 
 두 3.2 버전 모두 `itemSchema`로 NDJSON 요청·응답의 각 항목과 SSE 응답의 각 이벤트 형식을 나타냅니다. `HttpMethod.QUERY`로 등록한 라우트는 `query`에, `CONNECT` 라우트는 `additionalOperations.CONNECT`에 들어갑니다.
 
-일반 `Flow<T>` 응답에는 기본 형식과 `Accept` 헤더로 선택할 수 있는 SSE·NDJSON 형식이 들어갑니다. `Flow<ServerSentEvent<T>>`는 SSE 응답만 제공합니다.
+생성기는 `Flow<T>`의 요소 타입으로 응답 형식을 추론합니다. 일반 스트림에는 기본 형식과 SSE·NDJSON을 기록하고, `Flow<ServerSentEvent<T>>`에는 SSE만 기록합니다. 핸들러에서 `ResponseEntity`의 `Content-Type`으로 형식을 고정했다면 [`@ApiResponse`의 `content`](./openapi-customization#annotations)에 실제 응답 형식을 명시하세요.
 
 컨트롤러 함수는 `operationId`가 `컨트롤러.함수`, 태그가 컨트롤러 이름입니다. 람다 라우트는 경로 변수만 자동으로 문서화합니다.
 
