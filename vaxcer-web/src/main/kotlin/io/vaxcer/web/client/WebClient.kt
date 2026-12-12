@@ -265,11 +265,16 @@ public class ClientRequest internal constructor(
     /** Reads the body as [type]. Throws [WebClientResponseException] for non-2xx responses. */
     public suspend fun retrieve(type: Type): Any? = exchange().requireSuccess().bodyAs(type)
 
+    /** Throws [WebClientDecodingException] if the body is JSON `null` and [T] does not allow null. */
     public suspend inline fun <reified T> retrieve(): T {
+        val type = typeOf<T>()
         @OptIn(ExperimentalStdlibApi::class)
         @Suppress("UNCHECKED_CAST")
-        return retrieve(typeOf<T>().javaType) as T
+        return retrieve(type.javaType, type.isMarkedNullable) as T
     }
+
+    @PublishedApi
+    internal suspend fun retrieve(type: Type, nullable: Boolean): Any? = exchange().requireSuccess().bodyAs(type, nullable)
 
     /**
      * Reads one JSON value per nonblank line. Each collection sends a fresh request and uses the client's
@@ -357,11 +362,17 @@ public class ClientResponse internal constructor(
         }
     }
 
+    /** Throws [WebClientDecodingException] if the body is JSON `null` and [T] does not allow null. */
     public inline fun <reified T> body(): T {
+        val type = typeOf<T>()
         @OptIn(ExperimentalStdlibApi::class)
         @Suppress("UNCHECKED_CAST")
-        return bodyAs(typeOf<T>().javaType) as T
+        return bodyAs(type.javaType, type.isMarkedNullable) as T
     }
+
+    @PublishedApi
+    internal fun bodyAs(type: Type, nullable: Boolean): Any? =
+        bodyAs(type) ?: if (nullable) null else throw WebClientDecodingException(method, uri, "Response body is null, expected ${type.typeName}")
 
     internal fun ndjson(type: Type, limit: Long): Flow<Any> = flow {
         if (method == HttpMethod.HEAD || status.code == 204 || status.code == 205) return@flow

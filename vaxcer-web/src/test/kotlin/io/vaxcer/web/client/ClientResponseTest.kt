@@ -35,4 +35,13 @@ class ClientResponseTest {
         assertEquals(Unit, empty.body<Unit>())
         assertFailsWith<WebClientDecodingException> { empty.body<Int>() }
     }
+
+    data class Item(val name: String)
+
+    @Test
+    fun `a JSON null satisfies only a nullable type`() {
+        val error = assertFailsWith<WebClientDecodingException> { response("null").body<Item>() }
+        assertEquals(uri, error.uri)
+        assertEquals(null, response("null").body<Item?>())
+    }
 }
