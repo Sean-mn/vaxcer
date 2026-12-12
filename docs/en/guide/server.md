@@ -10,7 +10,15 @@ Server settings go under `[vaxcer.server]` in `application.toml`. The [configura
 
 On the JVM, `vaxcer.server.transport` defaults to `auto`. It selects epoll on Linux or kqueue on macOS when available and otherwise uses NIO. `vaxcer` includes native libraries for x86_64 and aarch64 on both platforms. In a native image, `auto` selects NIO.
 
-To use io_uring, set `vaxcer.server.transport = "io_uring"` and add `io.netty:netty-transport-native-io_uring`. If the selected transport is unavailable, the startup error explains why and lists the required dependency.
+To use io_uring on Linux, set `vaxcer.server.transport = "io_uring"` and add the native library for the CPU you deploy to. This Gradle example targets x86_64. Use `linux-aarch_64` for ARM64. Gradle gets the Netty version from the runtime dependencies of `vaxcer`.
+
+```kotlin
+dependencies {
+    runtimeOnly("io.netty:netty-transport-native-io_uring::linux-x86_64")
+}
+```
+
+If an explicitly selected transport is unavailable, the server fails to start. The error gives the reason and lists the required dependency.
 
 On JDK 25, loading Netty's native libraries can produce a `System::load` warning. For a classpath application, add `--enable-native-access=ALL-UNNAMED` to the JVM options to permit native access for the entire classpath. [JDK native access settings](https://docs.oracle.com/en/java/javase/25/core/restricted-methods.html)
 

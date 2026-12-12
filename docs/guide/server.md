@@ -10,7 +10,15 @@ description: Netty 전송 방식, 연결 타임아웃, HTTPS, HTTP/2, 응답 압
 
 JVM에서 `vaxcer.server.transport`의 기본값은 `auto`입니다. Linux에서는 epoll, macOS에서는 kqueue를 사용할 수 있으면 선택하고, 그 밖에는 NIO를 사용합니다. `vaxcer`는 두 운영체제의 x86_64·aarch64용 네이티브 라이브러리를 함께 가져옵니다. 네이티브 이미지에서는 `auto`가 NIO를 선택합니다.
 
-io_uring을 쓰려면 `vaxcer.server.transport = "io_uring"`을 지정하고 `io.netty:netty-transport-native-io_uring`을 추가하세요. 지정한 전송 방식을 쓸 수 없으면 시작할 때 오류 메시지에 이유와 필요한 의존성이 표시됩니다.
+Linux에서 io_uring을 쓰려면 `vaxcer.server.transport = "io_uring"`을 지정하고 배포할 CPU에 맞는 네이티브 라이브러리를 추가하세요. 다음은 x86_64용 Gradle 설정입니다. ARM64에서는 `linux-aarch_64`를 사용하세요. Netty 버전은 `vaxcer`의 런타임 의존성을 따릅니다.
+
+```kotlin
+dependencies {
+    runtimeOnly("io.netty:netty-transport-native-io_uring::linux-x86_64")
+}
+```
+
+명시한 전송 방식을 쓸 수 없으면 서버 시작에 실패합니다. 오류 메시지에서 원인과 필요한 의존성을 확인하세요.
 
 JDK 25에서 Netty가 네이티브 라이브러리를 로드할 때 `System::load` 경고가 표시될 수 있습니다. 클래스패스로 실행하는 앱에서 네이티브 접근을 허용하려면 JVM 옵션에 `--enable-native-access=ALL-UNNAMED`를 추가하세요. 이 권한은 클래스패스 전체에 적용됩니다. [JDK 네이티브 접근 설정](https://docs.oracle.com/en/java/javase/25/core/restricted-methods.html)
 
