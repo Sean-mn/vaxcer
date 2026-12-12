@@ -51,6 +51,37 @@ class RequestDispatchHandlerTest {
     }
 
     @Test
+    fun `when HEAD has no buffered body then it can declare the GET length`() {
+        coEvery { web.handle(any()) } returns HttpResponse(headers = HttpHeaders.of("Content-Length" to "42000"))
+        channel.writeInbound(DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.HEAD, "/"))
+        val response = channel.readOutbound<FullHttpResponse>()
+        try {
+            assertEquals("42000", response.headers().get(HttpHeaderNames.CONTENT_LENGTH))
+            assertEquals(0, response.content().readableBytes())
+        } finally {
+            response.release()
+        }
+    }
+
+    @Test
+    fun `when the handler supplies a body then its size determines the length for HEAD and GET`() {
+        coEvery { web.handle(any()) } returns HttpResponse(
+            headers = HttpHeaders.of("Content-Length" to "42000"),
+            body = byteArrayOf(1, 2, 3),
+        )
+        for (method in listOf(HttpMethod.HEAD, HttpMethod.GET)) {
+            channel.writeInbound(DefaultFullHttpRequest(HttpVersion.HTTP_1_1, method, "/"))
+            val response = channel.readOutbound<FullHttpResponse>()
+            try {
+                assertEquals("3", response.headers().get(HttpHeaderNames.CONTENT_LENGTH))
+                assertEquals(if (method == HttpMethod.HEAD) 0 else 3, response.content().readableBytes())
+            } finally {
+                response.release()
+            }
+        }
+    }
+
+    @Test
     fun `when an idle connection starts draining then it closes immediately`() {
         channel.pipeline().fireUserEventTriggered(DrainEvent)
         assertFalse(channel.isActive)
