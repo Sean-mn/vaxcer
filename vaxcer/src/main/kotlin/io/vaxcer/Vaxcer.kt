@@ -35,6 +35,8 @@ import io.vaxcer.web.mvc.ArgumentResolver
 import io.vaxcer.web.mvc.ControllerRegistrar
 import io.vaxcer.web.mvc.GeneratedInvokers
 import io.vaxcer.web.mvc.HandlerInterceptor
+import io.vaxcer.web.mvc.MessageBodyReader
+import io.vaxcer.web.mvc.MessageBodyWriter
 import io.vaxcer.web.resource.StaticResources
 import io.vaxcer.web.routing.RouteAccess
 import io.vaxcer.web.routing.RouteContributor
@@ -274,6 +276,8 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
                 validator = ValidationSupport.bodyValidator(container),
                 // Reflection mode bypasses generated code for comparison and troubleshooting.
                 invokers = if (settings.environment["vaxcer.di.mode"].equals("reflection", ignoreCase = true)) GeneratedInvokers.EMPTY else GeneratedInvokers.load(),
+                customBodyWriters = container.getAll<MessageBodyWriter>().sortedByOrder(),
+                customBodyReaders = container.getAll<MessageBodyReader>().sortedByOrder(),
             )
             ValidationSupport.configure(registrar, container)
             container.controllers().forEach { registrar.register(it) }

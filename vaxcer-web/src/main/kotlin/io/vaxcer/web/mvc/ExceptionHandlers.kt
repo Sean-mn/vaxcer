@@ -4,6 +4,7 @@ import io.vaxcer.runtime.RequestContext
 import io.vaxcer.runtime.currentRequestContext
 import io.vaxcer.web.annotation.Blocking
 import io.vaxcer.web.annotation.ExceptionHandler
+import io.vaxcer.web.annotation.Produces
 import io.vaxcer.web.annotation.ResponseStatus
 import io.vaxcer.web.annotation.resolveStatus
 import io.vaxcer.web.error.ErrorHandler
@@ -25,7 +26,13 @@ import kotlin.reflect.full.memberFunctions
 import kotlin.reflect.jvm.isAccessible
 
 /** A single `@ExceptionHandler` method. */
-internal class ExceptionHandlerMethod(target: Any, function: KFunction<*>, codec: JsonCodec, invokers: GeneratedInvokers = GeneratedInvokers.EMPTY) {
+internal class ExceptionHandlerMethod(
+    target: Any,
+    function: KFunction<*>,
+    codec: JsonCodec,
+    invokers: GeneratedInvokers = GeneratedInvokers.EMPTY,
+    bodyWriters: List<MessageBodyWriter> = emptyList(),
+) {
     private val description = "${target::class.simpleName}.${function.name}()"
     val exceptionTypes: List<Class<out Throwable>>
     private val arguments: Array<suspend (HttpRequest, Throwable) -> Any?>
@@ -69,7 +76,9 @@ internal class ExceptionHandlerMethod(target: Any, function: KFunction<*>, codec
         val offload = function.hasAnnotation<Blocking>() || target::class.hasAnnotation<Blocking>()
         invoker = MethodInvoker(target, function, offload, invokers.find(target, function))
         val status = function.findAnnotation<ResponseStatus>()?.resolveStatus() ?: HttpStatus.OK
-        writer = ReturnValueWriter(codec, status, function.returnType)
+        // A class-level @Produces describes successful responses, so errors keep their own format.
+        val produces = function.findAnnotation<Produces>()?.value.orEmpty().toList()
+        writer = ReturnValueWriter(codec, status, function.returnType, produces, bodyWriters, description)
     }
 
     suspend fun handle(request: HttpRequest, error: Throwable): HttpResponse {
@@ -81,11 +90,16 @@ internal class ExceptionHandlerMethod(target: Any, function: KFunction<*>, codec
     override fun toString(): String = description
 
     companion object {
-        fun collect(target: Any, codec: JsonCodec, invokers: GeneratedInvokers = GeneratedInvokers.EMPTY): List<ExceptionHandlerMethod> =
+        fun collect(
+            target: Any,
+            codec: JsonCodec,
+            invokers: GeneratedInvokers = GeneratedInvokers.EMPTY,
+            bodyWriters: List<MessageBodyWriter> = emptyList(),
+        ): List<ExceptionHandlerMethod> =
             target::class.memberFunctions
                 .filter { it.hasAnnotation<ExceptionHandler>() }
                 .sortedBy { it.name }
-                .map { ExceptionHandlerMethod(target, it, codec, invokers) }
+                .map { ExceptionHandlerMethod(target, it, codec, invokers, bodyWriters) }
     }
 }
 

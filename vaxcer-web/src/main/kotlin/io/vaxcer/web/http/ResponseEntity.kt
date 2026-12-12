@@ -14,6 +14,9 @@ public class ResponseEntity<out T>(
     /** Adds a `Set-Cookie` header. */
     public fun cookie(cookie: Cookie): ResponseEntity<T> = header(HttpHeader.SET_COOKIE, cookie.toSetCookieHeader())
 
+    /** Sets `Content-Disposition` so that a browser downloads the body as [fileName]. */
+    public fun attachment(fileName: String): ResponseEntity<T> = apply { headers[HttpHeader.CONTENT_DISPOSITION] = attachmentHeader(fileName) }
+
     public companion object {
         public fun <T> ok(body: T): ResponseEntity<T> = ResponseEntity(body)
 
@@ -24,4 +27,14 @@ public class ResponseEntity<out T>(
 
         public fun <T> status(status: HttpStatus, body: T? = null): ResponseEntity<T> = ResponseEntity(body, status)
     }
+}
+
+/** RFC 6266: an ASCII `filename` for old clients and a UTF-8 `filename*` that takes precedence. */
+private fun attachmentHeader(fileName: String): String {
+    val ascii = fileName.map { if (it in ' '..'~' && it !in "\"\\%") it else '_' }.joinToString("")
+    val encoded = fileName.toByteArray(Charsets.UTF_8).joinToString("") { byte ->
+        val char = (byte.toInt() and 0xFF).toChar()
+        if (char in 'a'..'z' || char in 'A'..'Z' || char in '0'..'9' || char in "-._~") char.toString() else "%%%02X".format(char.code)
+    }
+    return "attachment; filename=\"$ascii\"; filename*=UTF-8''$encoded"
 }
