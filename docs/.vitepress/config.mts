@@ -132,8 +132,9 @@ export default defineConfig({
   vite: {
     plugins: [llmstxt({
       domain: docsOrigin,
+      excludeIndexPage: false,
       sidebar: [
-        { text: '한국어', items: pageLinks(koreanSidebar) },
+        { text: '한국어', items: [{ text: '문서 홈', link: '/' }, ...pageLinks(koreanSidebar)] },
         { text: 'English', items: [{ text: 'Documentation', link: '/en' }, ...pageLinks(englishSidebar)] },
       ],
     })],
