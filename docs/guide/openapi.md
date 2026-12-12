@@ -61,6 +61,8 @@ Jackson의 `ObjectNode`는 임의의 키를 가진 JSON 객체로, `ArrayNode`�
 
 DTO가 `@JsonSetter`를 붙인 메서드나 필드로 값을 받으면 스키마에 Jackson의 입력 이름이 들어갑니다. 입력으로만 쓰는 필드에는 `writeOnly: true`가 붙습니다. 예를 들어 컨트롤러 가이드의 `AvatarPatch`에서 `avatarUrl`은 생략할 수 있고 명시적인 `null`도 받습니다. [PATCH 요청 예제](./controllers#patch에서-필드-생략과-null-구분하기)
 
+생성기는 DTO 프로퍼티와 핸들러 파라미터에 붙인 Jakarta Validation 기본 그룹의 제약을 읽습니다. 숫자 범위와 부호, 문자열·배열·맵의 `@Size`, 플래그가 없고 Java와 JSON Schema에서 같은 의미로 쓰이는 단순 `@Pattern`을 반영합니다. Jackson이 프로퍼티에 타입 이름을 넣는 sealed 타입에서는 하위 타입 이름을 확인할 수 있을 때 `oneOf`와 `discriminator`를 생성합니다. 다른 검증 그룹이나 직렬화 규칙, 스키마 키워드는 Kotlin으로 문서에 추가하세요.
+
 두 3.2 버전 모두 `itemSchema`로 NDJSON 요청·응답의 각 항목과 SSE 응답의 각 이벤트 형식을 나타냅니다. `HttpMethod.QUERY`로 등록한 라우트는 `query`에, `CONNECT` 라우트는 `additionalOperations.CONNECT`에 들어갑니다.
 
 일반 `Flow<T>` 응답에는 기본 형식과 `Accept` 헤더로 선택할 수 있는 SSE·NDJSON 형식이 들어갑니다. `Flow<ServerSentEvent<T>>`는 SSE 응답만 제공합니다.
@@ -105,18 +107,52 @@ class OrderController(private val orders: OrderService) {
 
 | 어노테이션 | 대상 | 문서 내용 |
 |---|---|---|
-| `@ApiOperation` | 컨트롤러 함수 | `summary`, `description`. `tags`를 지정하면 기본 태그(컨트롤러 이름)를 대신합니다. |
-| `@ApiResponse` | 컨트롤러 함수 | 상태 코드별 응답을 지정합니다. `type`은 `application/json` 본문 타입입니다. `content`로 미디어 타입과 이름 붙인 예시를, `headers`로 응답 헤더를 지정합니다. 같은 상태 코드의 자동 응답은 통째로 교체합니다. `type`과 `content`를 모두 생략하면 본문 없는 응답이 됩니다. |
+| `@ApiOperation` | 컨트롤러 함수 | `summary`와 `description`으로 작업을 설명합니다. `tags`는 기본 태그인 컨트롤러 이름을 대체합니다. `requestBodyRef`로 JSON 요청 본문의 스키마 참조를 지정합니다. |
+| `@ApiResponse` | 컨트롤러 함수 | 상태 코드별 응답을 지정합니다. `type` 또는 `ref`로 JSON 본문 스키마를 지정합니다. `content`로 미디어 타입과 이름 붙인 예시를, `headers`로 응답 헤더를 지정합니다. 같은 상태 코드의 자동 응답은 통째로 교체합니다. `type`, `ref`, `content`를 모두 생략하면 본문 없는 응답이 됩니다. |
 | `@Schema` | 클래스, 프로퍼티, 필드, 생성자 파라미터, 핸들러 파라미터 | 클래스에는 `description`이 들어갑니다. 프로퍼티 예시는 `examples`, 경로·쿼리·헤더·쿠키 파라미터 예시는 `example`에 들어갑니다. |
 | `@Deprecated` | 컨트롤러 함수 | `deprecated: true` |
 
 `example`은 문자열로 적습니다. 스키마 타입이 정수, 숫자, 불리언이면 그 타입으로 바꾸고, 바꿀 수 없으면 문자열로 둡니다. 주 생성자에 선언한 프로퍼티에는 `@param:Schema`, `@property:Schema`, `@field:Schema` 중 하나를 쓰세요.
 
-요청 본문 전체에 설명을 붙이려면 `@RequestBody` 파라미터에 `@Schema(description = "...")`를 쓰세요. 응답 예시의 `ApiExample.value`에는 JSON 값 하나를 적습니다. 예를 들어 JSON 문자열은 Kotlin에서 `value = "\"missing\""`으로 적습니다. 예시를 JSON으로 읽을 수 없으면 앱이 시작되지 않습니다. `ApiContent`로 `application/json`을 지정하면 `@ApiResponse`의 `type`보다 우선합니다.
+요청 본문 전체에 설명을 붙이려면 `@RequestBody` 파라미터에 `@Schema(description = "...")`를 쓰세요. 응답 예시의 `ApiExample.value`에는 JSON 값 하나를 적습니다. 예를 들어 JSON 문자열은 Kotlin에서 `value = "\"missing\""`으로 적습니다. 예시를 JSON으로 읽을 수 없으면 앱이 시작되지 않습니다. `application/json`에 `ApiContent`를 지정하면 그 항목이 `@ApiResponse`의 `type`이나 `ref`보다 우선합니다.
 
 예제의 `@ApiResponse`는 404 응답의 형식을 문서에 기록합니다. 주문을 찾지 못했을 때 실제로 `application/problem+json`과 예제의 본문을 반환하도록 앱의 오류 핸들러를 설정하세요. [예외 처리](./errors)
 
-생성기는 DTO 프로퍼티와 핸들러 파라미터에 붙인 Jakarta Validation 기본 그룹의 제약을 읽습니다. 숫자 범위와 부호, 문자열·배열·맵의 `@Size`, 플래그가 없고 Java와 JSON Schema에서 같은 의미로 쓰이는 단순 `@Pattern`을 반영합니다. Jackson이 프로퍼티에 타입 이름을 넣는 sealed 타입에서는 하위 타입 이름을 확인할 수 있을 때 `oneOf`와 `discriminator`를 생성합니다. 다른 검증 그룹이나 직렬화 규칙, 스키마 키워드는 Kotlin으로 문서에 추가하세요.
+### 요청과 응답에서 스키마 재사용
+
+다음 예제는 `AccountSettings` 스키마를 등록하고 `PUT /settings`의 요청 본문과 200 응답에서 참조합니다. 앱의 `SettingsService.update`는 Jackson의 `ObjectNode`를 받아 `ObjectNode`를 반환합니다.
+
+```kotlin
+import tools.jackson.databind.node.ObjectNode
+
+private const val SETTINGS_SCHEMA = "#/components/schemas/AccountSettings"
+
+@Service
+class SettingsDocumentation : OpenApiDocumentCustomizer {
+    override fun customize(document: OpenApiDocument) {
+        document.schema("AccountSettings", mapOf(
+            "type" to "object",
+            "properties" to mapOf("theme" to mapOf("type" to "string")),
+        ))
+    }
+}
+
+@RestController
+class SettingsController(private val settingsService: SettingsService) {
+    @PutMapping("/settings")
+    @ApiOperation(requestBodyRef = SETTINGS_SCHEMA)
+    @ApiResponse(status = 200, ref = SETTINGS_SCHEMA)
+    fun update(@RequestBody settings: ObjectNode): ObjectNode = settingsService.update(settings)
+}
+```
+
+`GET /openapi.json`의 응답에서 `components.schemas.AccountSettings`를 확인하세요. `PUT /settings`의 요청 본문과 200 응답에는 모두 `"$ref": "#/components/schemas/AccountSettings"`가 들어갑니다. `theme` 값의 타입을 검사하려면 앱에 검증 코드를 추가하세요.
+
+`requestBodyRef`를 쓰려면 핸들러에 JSON `@RequestBody`가 있어야 합니다. 본문이 없거나 일반 텍스트, 바이너리 데이터 또는 `Flow<T>` 스트림을 받으면 앱 시작 중에 문서 생성이 실패합니다.
+
+다른 응답 미디어 타입에는 `ApiContent(mediaType = "application/problem+json", ref = "#/components/schemas/Problem")`처럼 참조를 지정하세요. 같은 응답 스키마에 `type`과 `ref`를 함께 지정하면 `ref`가 우선합니다.
+
+같은 JSON 이름의 세터와 게터가 서로 다른 타입을 쓰면 공유 스키마는 두 형식을 `anyOf`로 표시합니다. 입력과 출력 각각에 정확한 타입이 필요하거나 사용자 정의 Jackson 매퍼로 형식을 바꿨다면 요청과 응답에 해당 스키마 참조를 지정하세요.
 
 ## Kotlin으로 생성 문서 편집
 

@@ -166,6 +166,7 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
 
         if (handler != null) {
             val documented = handler.function.findAnnotation<ApiOperation>()
+            val requestBodyRef = documented?.requestBodyRef.orEmpty()
             documented?.summary?.takeIf { it.isNotEmpty() }?.let { operation["summary"] = it }
             documented?.description?.takeIf { it.isNotEmpty() }?.let { operation["description"] = it }
             operation["operationId"] = "${handler.controllerType.simpleName}.${handler.function.name}"
@@ -202,7 +203,7 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
                     operation["requestBody"] = buildMap {
                         put("required", required)
                         doc?.description?.takeIf { it.isNotEmpty() }?.let { put("description", it) }
-                        put("content", requestContent(parameter.type, parameter.annotations))
+                        put("content", requestContent(parameter.type, parameter.annotations, requestBodyRef))
                     }
                 } ?: run {
                     if (classifier != null && isSimpleOrCollection(parameter.type)) {
@@ -210,6 +211,9 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
                     }
                 }
                 hasInput = true
+            }
+            require(requestBodyRef.isEmpty() || ("requestBody" in operation && form.isEmpty())) {
+                "OpenAPI requestBodyRef on ${handler.function.name} requires a JSON @RequestBody parameter"
             }
             if (form.isNotEmpty()) {
                 val type = if (multipart) "multipart/form-data" else "application/x-www-form-urlencoded"
@@ -260,9 +264,9 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
         } ?: value
     }
 
-    private fun requestContent(type: KType, annotations: List<Annotation>): Map<String, Any?> {
+    private fun requestContent(type: KType, annotations: List<Annotation>, ref: String): Map<String, Any?> {
         val classifier = type.classifier as? KClass<*>
-        return when {
+        val content = when {
             classifier == String::class -> mapOf("text/plain" to mapOf("schema" to withValidationConstraints(schema(type), annotations)))
             classifier == ByteArray::class || classifier?.qualifiedName == "io.vaxcer.web.http.RequestBodyStream" ->
                 mapOf("application/octet-stream" to mapOf("schema" to binarySchema))
@@ -277,8 +281,15 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
                     }
                 }
             }
-            else -> mapOf("application/json" to mapOf("schema" to withValidationConstraints(schema(type), annotations)))
+            else -> {
+                val jsonSchema = if (ref.isEmpty()) withValidationConstraints(schema(type), annotations) else schemaReference(ref)
+                mapOf("application/json" to mapOf("schema" to jsonSchema))
+            }
         }
+        require(ref.isEmpty() || "application/json" in content) {
+            "OpenAPI requestBodyRef requires a JSON @RequestBody parameter, but $type uses ${content.keys.single()}"
+        }
+        return content
     }
 
     private fun responses(handler: HandlerInfo?, hasInput: Boolean, secured: Boolean): Map<String, Any?> {
@@ -291,14 +302,18 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
         val status = handler.function.findAnnotation<ResponseStatus>()?.let {
             if (it.status != StandardHttpStatus.FROM_CODE) it.status.httpStatus.code else it.code
         } ?: 200
-        val returnType = handler.function.returnType
-        val content = responseContent(returnType)
-        responses[status.toString()] = if (content == null) mapOf("description" to describe(status))
-        else mapOf("description" to describe(status), "content" to content)
         if (hasInput) responses["400"] = mapOf("description" to "Invalid request")
         if (secured) addSecurityResponses(responses)
-        for (documented in handler.function.findAnnotations<ApiResponse>()) {
-            responses[documented.status.toString()] = documentedResponse(documented)
+        val documented = handler.function.findAnnotations<ApiResponse>().associateBy { it.status.toString() }
+        val statusKey = status.toString()
+        if (statusKey !in responses && statusKey !in documented) {
+            responses[statusKey] = buildMap {
+                put("description", describe(status))
+                responseContent(handler.function.returnType)?.let { put("content", it) }
+            }
+        }
+        for ((code, response) in documented) {
+            responses[code] = documentedResponse(response)
         }
         return responses.toSortedMap(compareBy { it.toIntOrNull() ?: Int.MAX_VALUE })
     }
@@ -312,15 +327,18 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
                 if (header.required) put("required", true)
             }
         })
-        val content = buildMap {
-            if (response.type != Unit::class) put("application/json", mapOf("schema" to schema(response.type.starProjectedType)))
-            for (media in response.content) put(media.mediaType, documentedMedia(media, response.status))
+        val mediaTypes = linkedMapOf<String, ApiContent>()
+        if (response.type != Unit::class || response.ref.isNotEmpty()) {
+            mediaTypes["application/json"] = ApiContent("application/json", response.type, ref = response.ref)
         }
-        if (content.isNotEmpty()) put("content", content)
+        for (media in response.content) mediaTypes[media.mediaType] = media
+        if (mediaTypes.isNotEmpty()) put("content", mediaTypes.mapValues { (_, media) -> documentedMedia(media, response.status) })
     }
 
     private fun documentedMedia(media: ApiContent, status: Int): Map<String, Any?> = buildMap {
-        if (media.type != Unit::class) {
+        if (media.ref.isNotEmpty()) {
+            put("schema", schemaReference(media.ref))
+        } else if (media.type != Unit::class) {
             val rawBytes = media.type == ByteArray::class && !JsonCodec.isJson(media.mediaType)
             put("schema", if (rawBytes) binarySchema else schema(media.type.starProjectedType))
         }
@@ -337,6 +355,11 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
                 if (example.description.isNotEmpty()) put("description", example.description)
             }
         })
+    }
+
+    private fun schemaReference(ref: String): Map<String, String> {
+        require(ref.isNotBlank()) { "An OpenAPI schema reference must not be blank" }
+        return mapOf("\$ref" to ref)
     }
 
     private fun addSecurityResponses(responses: MutableMap<String, Any?>) {

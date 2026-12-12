@@ -13,9 +13,15 @@ import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.Pattern
 import jakarta.validation.constraints.Size
+import kotlinx.coroutines.flow.Flow
 import org.junit.jupiter.api.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+
+private const val SETTINGS_REF = "#/components/schemas/AccountSettings"
+private const val PROBLEM_REF = "#/components/schemas/SettingsProblem"
 
 class OpenApiDocumentationTest {
     @Schema(description = "A product")
@@ -51,6 +57,30 @@ class OpenApiDocumentationTest {
         fun create(@RequestBody product: Product): Product = error("unused")
 
         fun search(@RequestParam @Min(1) @Max(100) limit: Int, @RequestBody body: Search): Result = error("unused")
+    }
+
+    class SettingsController {
+        data class AccountSettings(val internalId: Int)
+        data class SettingsProblem(val internalMessage: String)
+
+        @ApiOperation(requestBodyRef = SETTINGS_REF)
+        @ApiResponse(status = 200, type = String::class, ref = SETTINGS_REF)
+        @ApiResponse(status = 409, type = SettingsProblem::class, content = [
+            ApiContent("application/json", type = Int::class, ref = PROBLEM_REF, examples = [ApiExample("empty", "{}")]),
+        ])
+        fun update(@RequestBody @Schema(description = "Updates") body: Map<String, Any?>): AccountSettings = error("unused")
+
+        @ApiOperation(requestBodyRef = SETTINGS_REF)
+        fun noBody() = Unit
+
+        @ApiOperation(requestBodyRef = SETTINGS_REF)
+        fun text(@RequestBody body: String) = Unit
+
+        @ApiOperation(requestBodyRef = SETTINGS_REF)
+        fun binary(@RequestBody body: ByteArray) = Unit
+
+        @ApiOperation(requestBodyRef = SETTINGS_REF)
+        fun stream(@RequestBody body: Flow<Problem>) = Unit
     }
 
     @Suppress("DEPRECATION") // The fixture documents a deprecated operation.
@@ -109,6 +139,47 @@ class OpenApiDocumentationTest {
             "schema" to mapOf("\$ref" to "#/components/schemas/Problem"),
             "examples" to mapOf("duplicate" to mapOf("value" to mapOf("message" to "Duplicate SKU"), "summary" to "Duplicate item")),
         ), content["application/problem+json"])
+    }
+
+    @Test
+    fun `request and response media can reference schemas supplied by a document customizer`() {
+        val router = Router()
+        router.documentedRoute(SettingsController::class, POST, "/settings", SettingsController()::update)
+        val schema = mapOf("type" to "object", "additionalProperties" to false)
+        val definitions = OpenApiDocumentCustomizer { doc ->
+            doc.schema("AccountSettings", schema)
+            doc.schema("SettingsProblem", schema)
+        }
+
+        for (version in listOf("3.1.0", "3.2.1")) {
+            val doc = OpenApiGenerator(version).generate(router.routes, listOf(definitions))
+            val settings = mapOf("\$ref" to SETTINGS_REF)
+            assertEquals(schema, doc.at("components", "schemas", "AccountSettings"))
+            assertEquals(schema, doc.at("components", "schemas", "SettingsProblem"))
+            val request = mapOf(
+                "required" to true,
+                "description" to "Updates",
+                "content" to mapOf("application/json" to mapOf("schema" to settings)),
+            )
+            assertEquals(request, doc.at("paths", "/settings", "post", "requestBody"))
+            assertEquals(settings, doc.at("paths", "/settings", "post", "responses", "200", "content", "application/json", "schema"))
+            val problem = mapOf(
+                "schema" to mapOf("\$ref" to PROBLEM_REF),
+                "examples" to mapOf("empty" to mapOf("value" to emptyMap<String, Any?>())),
+            )
+            assertEquals(problem, doc.at("paths", "/settings", "post", "responses", "409", "content", "application/json"))
+        }
+    }
+
+    @Test
+    fun `a request schema reference requires a JSON request body`() {
+        val controller = SettingsController()
+        for (handler in listOf(controller::noBody, controller::text, controller::binary, controller::stream)) {
+            val router = Router()
+            router.documentedRoute(SettingsController::class, POST, "/settings", handler)
+            val error = assertFailsWith<IllegalArgumentException> { OpenApiGenerator().generate(router.routes) }
+            assertContains(error.message.orEmpty(), "requires a JSON @RequestBody parameter")
+        }
     }
 
     @Test
