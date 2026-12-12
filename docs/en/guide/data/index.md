@@ -13,39 +13,8 @@ Select a database name for its connection settings. Select an API in the same ro
 | [PostgreSQL](./postgresql/) | [SQL and table mapping](./postgresql/vaxcer) | [Table DSL](./postgresql/exposed) | [KSP entity mapping](./postgresql/komapper) |
 | [MySQL / MariaDB](./mysql-mariadb/) | [SQL and table mapping](./mysql-mariadb/vaxcer) | [Table DSL](./mysql-mariadb/exposed) | [KSP entity mapping](./mysql-mariadb/komapper) |
 
-## Run Flyway migrations before the server starts {#flyway}
-
-Once your application has a [PostgreSQL connection](./postgresql/), add the following dependencies. The application uses its existing R2DBC driver for queries. Flyway uses the JDBC driver for migrations.
-
-```kotlin
-dependencies {
-    implementation("io.github.vaxcer:vaxcer-data-flyway:1.4.0-SNAPSHOT")
-    runtimeOnly("org.flywaydb:flyway-database-postgresql:13.14.0")
-    runtimeOnly("org.postgresql:postgresql:42.7.15")
-}
-```
-
-For MySQL or MariaDB, use `org.flywaydb:flyway-mysql:13.14.0` and the JDBC driver for your database (`com.mysql:mysql-connector-j:26.10.0` or `org.mariadb.jdbc:mariadb-java-client:4.0.0`).
-
-Save your first migration as `src/main/resources/db/migration/V1__create_project_roles.sql`. This SQL creates the table used in the [composite key insert and delete example](../../reference/data-access#writes).
-
-```sql
-CREATE TABLE project_roles (
-    project_id BIGINT NOT NULL,
-    name VARCHAR(64) NOT NULL,
-    description VARCHAR(255),
-    PRIMARY KEY (project_id, name)
-);
-```
-
-Enable Flyway in the `application.toml` file that configures your datasource.
-
-```toml
-[vaxcer.data.flyway]
-enabled = true
-```
-
-`runVaxcer` applies pending migrations before it opens the HTTP port or starts workers, including Kafka consumers. A migration failure aborts startup. Flyway reuses the resolved datasource credentials. For a URL with TLS or driver options, supply `vaxcer.data.flyway.jdbc-url` with the equivalent JDBC options. To select the migration schema, set `vaxcer.data.flyway.default-schema`. [Flyway settings](../../reference/configuration#data-flyway)
+- [Run Flyway migrations](./flyway){#flyway} to apply schema changes before the server starts.
+- [Declare a SQL repository](./sql-repositories) to generate an implementation for queries on a Kotlin interface.
 
 ## Redis and Kafka
 

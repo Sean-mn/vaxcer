@@ -23,7 +23,7 @@ In a TOML file, each entry under `[vaxcer.env]` binds a property path to an envi
 | `vaxcer.server.host` | `0.0.0.0` | Bind address |
 | `vaxcer.server.port` | `8080` | Set to `0` to select an available port |
 | `vaxcer.server.io-threads` | `0` | Number of event loop threads. `0` uses twice the number of cores |
-| `vaxcer.server.transport` | `auto` | `auto`, `nio`, `epoll`, `kqueue`, or `io_uring`. In native images, `auto` selects `nio` |
+| `vaxcer.server.transport` | `auto` | `auto`, `nio`, `epoll`, `kqueue`, or `io_uring`. In native images, `auto` selects `nio`. [Select a transport](../guide/server#transport) |
 | `vaxcer.server.max-content-length` | `10MB` | Maximum buffered request body size. Larger bodies receive 413 |
 | `vaxcer.server.max-streaming-content-length` | Unlimited | Maximum streaming request body size |
 | `vaxcer.server.shutdown` | `graceful` | `graceful`: wait for in-flight requests before stopping. `immediate`: close connections at once |
@@ -51,7 +51,7 @@ In a TOML file, each entry under `[vaxcer.env]` binds a property path to an envi
 | `vaxcer.server.websocket.max-frame-size` | `64KB` | Largest WebSocket frame |
 | `vaxcer.server.websocket.max-message-size` | `1MB` | Largest WebSocket message after its fragments are joined |
 | `vaxcer.server.websocket.compression` | `false` | Accept the permessage-deflate extension (RFC 7692) when the client offers it |
-| `vaxcer.server.multipart.max-file-size` | `10MB` | Largest uploaded file. A larger one returns 413 |
+| `vaxcer.server.multipart.max-file-size` | `10MB` | Largest uploaded file. A larger one returns 413. [Upload limits and temporary files](../guide/forms-and-uploads#file-limits) |
 | `vaxcer.server.multipart.max-request-size` | `10MB` | Largest form body. A larger one returns 413 |
 | `vaxcer.server.multipart.file-size-threshold` | `256KB` | Largest file kept in memory during a streaming upload. A smaller file can go to disk if keeping it would exceed the request's memory limit |
 | `vaxcer.server.multipart.location` | None | Directory for temporary files. Defaults to `java.io.tmpdir` |
@@ -139,7 +139,7 @@ Set connection details only for modules your application uses. Use these names w
 
 For a plain datasource URL, Flyway connects to the database name resolved by R2DBC. For example, `r2dbc:postgresql://db/orders+archive` selects the database named `orders+archive`. If a PostgreSQL URL omits the database name, Flyway uses the datasource username as the database name, even when you configure a separate migration account. For MariaDB, specify the JDBC target explicitly if the database name contains `?`.
 
-[Install Flyway and add a migration](../guide/data/#flyway)
+[Install Flyway and add a migration](../guide/data/flyway)
 
 ### vaxcer.data.redis (vaxcer-data-redis) {#data-redis-vaxcer-data-redis}
 

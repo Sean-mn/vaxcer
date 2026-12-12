@@ -47,7 +47,7 @@ class BookRepository(db: DatabaseClient) {
 
 단일 키와 복합 키 테이블 모두 `insert { ... }`로 열을 지정해 행을 추가할 수 있습니다. 반환값은 영향받은 행 수입니다. 생략한 열에는 DB의 기본값이 적용됩니다. SQL `NULL`을 저장하려면 nullable 프로퍼티에 `null`을 지정하세요. 키가 중복되면 DB가 오류를 반환하고 기존 행은 유지됩니다.
 
-다음 예제는 `project_id`와 `name`을 복합 기본 키로 사용합니다. `table`에 두 키의 프로퍼티를 모두 전달하세요. [예제 테이블을 만드는 SQL](../guide/data/#flyway)
+다음 예제는 `project_id`와 `name`을 복합 기본 키로 사용합니다. `table`에 두 키의 프로퍼티를 모두 전달하세요. [예제 테이블을 만드는 SQL](../guide/data/flyway#migration-script)
 
 ```kotlin
 data class Role(val projectId: Long, val name: String, val description: String?)
@@ -223,40 +223,7 @@ class UserRepository(private val db: DatabaseClient) {
 }
 ```
 
-### SQL 저장소 인터페이스 선언하기 {#sql-repository}
-
-저장소를 선언할 모듈에 `vaxcer-data`를 추가하고 [vaxcer KSP 프로세서](../guide/ksp)를 적용하세요. 앱이 스캔하는 패키지에 최상위 `@Repository` 인터페이스를 선언하세요. KSP는 `@Select`가 붙은 추상 `suspend` 함수의 구현을 생성합니다. 서비스에서는 생성자로 `AccountRoles`를 주입받아 사용하세요.
-
-```kotlin
-package com.example
-
-import io.vaxcer.core.Repository
-import io.vaxcer.data.Select
-
-data class RoleSummary(val id: Long, val name: String)
-
-@Repository
-interface AccountRoles {
-    @Select("""
-        SELECT r.id FROM account_roles ar JOIN roles r ON r.id = ar.role_id
-        WHERE ar.account_id = :accountId ORDER BY r.id
-    """)
-    suspend fun findIds(accountId: Long): List<Long>
-
-    @Select("SELECT id, name FROM roles WHERE id = :id")
-    suspend fun find(id: Long): RoleSummary?
-}
-```
-
-SQL은 `SELECT`로 시작하는 문장 하나를 사용하세요. 앞쪽 주석과 문장 끝의 세미콜론 하나를 허용합니다. `WITH` 쿼리나 다른 종류의 문장은 `db.sql`로 실행하세요. 파라미터는 `:name` 형식을 사용하고 Kotlin 인자 이름과 일치시켜야 합니다. 생성된 구현체는 컨테이너가 저장소를 만들 때 이름을 검사합니다. 쿼리는 주입받은 `DatabaseClient`로 실행하므로 `db.transactional` 안에서 호출하면 같은 트랜잭션에 참여합니다. 결과 객체를 매핑할 때는 SQL 별칭을 생성자 프로퍼티 이름에 맞추세요.
-
-| 반환형 | 결과가 0행일 때 | 결과가 여러 행일 때 |
-|---|---|---|
-| `List<T>` | 빈 목록 | 전체 행 |
-| `T?` | `null` | `IllegalStateException` |
-| `T` | `NoSuchElementException` | `IllegalStateException` |
-
-조회 인터페이스는 타입 파라미터, 상위 인터페이스, 프로퍼티를 선언하지 않습니다. `T`에는 구체적인 행 타입이나 스칼라 타입을 사용하세요. 사용자 정의 매핑, 스트리밍, 쓰기에는 `DatabaseClient`를 직접 사용하세요. 읽기 전용 접근을 강제하려면 DB 권한을 설정하세요.
+Kotlin 인터페이스에 쿼리를 선언하려면 [SQL 저장소](../guide/data/sql-repositories){#sql-repository}를 참고하세요.
 
 ### 파라미터 바인딩 {#bindings}
 

@@ -1,5 +1,5 @@
 ---
-description: Route annotations, parameter binding, type conversion, return values, cookies, forms, and file uploads
+description: Route annotations, parameter binding, type conversion, return values, and cookies
 ---
 
 # Controllers
@@ -56,7 +56,7 @@ Different paths can use different variable names, as in `GET /orders/{id}` and `
 | `@RequestBody body: CreateOrder` | Jackson decodes JSON into the DTO. Add `@Valid` to validate its fields. |
 | `@RequestBody body: String` or `ByteArray` | The body as text or bytes, respectively. |
 | `@CookieValue session: String` | The `session` cookie. Use `@CookieValue("sid")` to bind a different name. |
-| `@FormField name: String` | A form field. See [Forms and file uploads](#forms-and-file-uploads). |
+| `@FormField name: String` | <span id="forms-and-file-uploads"></span>A form field. See [Forms and file uploads](./forms-and-uploads). |
 | `@FormField file: FilePart` | An uploaded file. Declare `List<FilePart>` to receive all files with that name. |
 | `form: Form` | The complete form |
 | `request: HttpRequest` | The complete request |
@@ -122,54 +122,10 @@ suspend fun create(@RequestBody request: CreateOrder): ResponseEntity<Order> {
 
 Create a `ResponseEntity` with `ok(body)`, `created(location, body)`, `noContent()`, or `status(status, body)`. Call `header(name, value)` to add a header.
 
-## JSON
+<span id="json"></span>
+<span id="distinguish-a-missing-patch-field-from-null"></span>
 
-To read JSON without a data class, declare `@RequestBody body: ObjectNode` for an object or `@RequestBody body: ArrayNode` for an array. Both types are in `tools.jackson.databind.node`. Use `tools.jackson.databind.JsonNode` if the body can also be a scalar, such as a string or a number. Return the node directly to send it as JSON.
-
-The default JSON mapper is Jackson 3's `JsonMapper` with the Kotlin module. It handles data class constructor defaults and nullable types. To customize it, register your own `JsonMapper` Vaxel.
-
-```kotlin
-@Configuration
-class JsonConfig {
-    @Vaxel
-    fun jsonMapper(): JsonMapper = defaultJsonMapper().rebuild()
-        .enable(SerializationFeature.INDENT_OUTPUT)
-        .build()
-}
-```
-
-### Distinguish a missing PATCH field from null
-
-With `val avatarUrl: String? = null`, both a missing field and an explicit JSON `null` produce the same value. This DTO records whether Jackson called the setter for `avatarUrl`. Accept `@RequestBody patch: AvatarPatch` in the controller and call `patch.applyTo(currentAvatarUrl)` in the service.
-
-```kotlin
-import com.fasterxml.jackson.annotation.JsonSetter
-
-class AvatarPatch {
-    private var supplied = false
-    private var replacement: String? = null
-
-    @JsonSetter("avatarUrl")
-    fun readAvatarUrl(value: String?) {
-        supplied = true
-        replacement = value
-    }
-
-    fun applyTo(current: String?): String? = if (supplied) replacement else current
-}
-```
-
-```kotlin
-@PatchMapping("/webhooks/{id}")
-suspend fun updateAvatar(@PathVariable id: Long, @RequestBody patch: AvatarPatch) =
-    webhooks.updateAvatar(id, patch)
-```
-
-| Request body | Binding result | Result for an existing value of `"old.png"` |
-|---|---|---|
-| `{}` | Setter skipped | Keep `"old.png"` |
-| `{"avatarUrl":null}` | Setter receives `null` | Clear the value to `null` |
-| `{"avatarUrl":"new.png"}` | Setter receives the new value | Replace with `"new.png"` |
+See [JSON requests and responses](./json) to read JSON nodes or configure the mapper. To handle optional PATCH fields, see [Distinguish a missing field from null](./json#patch-fields).
 
 ## Cookies
 
@@ -189,60 +145,6 @@ fun logout(): HttpResponse = HttpResponse.noContent().withCookie(Cookie.expired(
 ```
 
 A `Cookie` defaults to `Path=/`, `HttpOnly`, and `SameSite=Lax`. Set `secure = true` when the site uses HTTPS. `SameSite.NONE` requires `secure = true`. A name or value with a character that could break the header, such as `;`, a space, or a control character, throws `IllegalArgumentException`.
-
-## Forms and file uploads
-
-`@FormField` binds fields of an `application/x-www-form-urlencoded` or `multipart/form-data` body. Declare a `FilePart` parameter to receive a file.
-
-```kotlin
-@PostMapping("/avatars")
-suspend fun upload(
-    @FormField userId: Long,
-    @FormField file: FilePart,
-    @FormField caption: String? = null,
-): String {
-    file.transferTo(avatars.pathFor(userId))
-    return "saved ${file.size} bytes"
-}
-```
-
-- Field text converts to the declared type by the [string conversion](#string-conversion) rules.
-- A missing value follows the same rules as other parameters: the default, then `null`, then 400.
-- Another `Content-Type` returns 415. A malformed body returns 400, and a form with more than 1,000 fields returns 413.
-- `FilePart.filename` contains the name supplied by the client. For example, `filename="report;v2.pdf"` yields `report;v2.pdf`. Validate the name before you use it in a file path.
-
-Read the content of a `FilePart` with these members.
-
-| Member | Behavior |
-|---|---|
-| `size` | Size in bytes |
-| `suspend fun bytes()` | Reads the whole content into a `ByteArray`. Use another member for a large file |
-| `inputStream()` | Opens the content for reading. Reading a temporary file blocks, so read it off the event loop |
-| `suspend fun transferTo(path)` | Saves the content to the path. Moves a temporary file instead of copying it |
-
-A method with a `@FormField` or `Form` parameter reads the request body as a stream. `vaxcer.server.multipart.max-file-size` limits each file, and `max-request-size` limits the entire form body. If you set `vaxcer.server.max-streaming-content-length`, that limit also applies to the entire body.
-
-```toml
-[vaxcer.server.multipart]
-max-file-size = "100MB"       # Largest file. Default 10MB
-max-request-size = "200MB"    # Largest form body. Default 10MB
-file-size-threshold = "256KB" # Larger files go to a temporary file
-location = "/var/tmp/uploads" # Defaults to java.io.tmpdir
-```
-
-- The server returns 413 if one file exceeds `max-file-size` or the entire body exceeds `max-request-size`. If the request's `Content-Length` exceeds the total limit, the server responds before reading the form. Otherwise, it checks both limits as it reads.
-- Text fields and small files share 10MB of memory per request. Text fields over that return 413. Files move to temporary files.
-- Temporary files are deleted when the handler returns. Call `transferTo` in the handler to keep a file. A response stream must not read a temporary file later.
-
-In a lambda route, call `request.form()` for the same result. Within one request, later calls reuse the first parse. A lambda route buffers the body by default, so `vaxcer.server.max-content-length` also applies. Enable streaming to accept larger uploads. This route returns the size of the `file` field in bytes.
-
-```kotlin
-post("/upload/size", streamingBody = true) { request ->
-    val file = request.form().file("file")
-        ?: return@post HttpResponse.text("Missing file", HttpStatus.BAD_REQUEST)
-    HttpResponse.ok(file.size.toString())
-}
-```
 
 ## Custom parameters
 

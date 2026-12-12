@@ -1,10 +1,38 @@
 ---
-description: Connection timeouts, HTTPS, HTTP/2, response compression, reverse proxies, access logs, and graceful shutdown
+description: Netty transport selection, connection timeouts, HTTPS, HTTP/2, response compression, reverse proxies, access logs, and graceful shutdown
 ---
 
 # Running the server
 
 Server settings go under `[vaxcer.server]` in `application.toml`. The [configuration reference](../reference/configuration#server) lists every key and default.
+
+## Select a Netty transport {#transport}
+
+On the JVM, `vaxcer.server.transport` defaults to `auto`. It selects epoll on Linux or kqueue on macOS when available and otherwise uses NIO. `vaxcer` includes native libraries for x86_64 and aarch64 on both platforms. In a native image, `auto` selects NIO.
+
+To use io_uring, set `vaxcer.server.transport = "io_uring"` and add `io.netty:netty-transport-native-io_uring`. If the selected transport is unavailable, the startup error explains why and lists the required dependency.
+
+On JDK 25, loading Netty's native libraries can produce a `System::load` warning. For a classpath application, add `--enable-native-access=ALL-UNNAMED` to the JVM options to permit native access for the entire classpath. [JDK native access settings](https://docs.oracle.com/en/java/javase/25/core/restricted-methods.html)
+
+For an NIO-only app, set the transport in `application.toml`.
+
+```toml
+[vaxcer.server]
+transport = "nio"
+```
+
+To omit the epoll and kqueue binaries from the distribution, exclude their modules from the Gradle dependency.
+
+```kotlin
+dependencies {
+    implementation("io.github.vaxcer:vaxcer:1.4.0-SNAPSHOT") {
+        exclude(group = "io.netty", module = "netty-transport-native-epoll")
+        exclude(group = "io.netty", module = "netty-transport-native-kqueue")
+    }
+}
+```
+
+The `vaxcer` module contains the Netty server. Create a server with `runVaxcer` or `vaxcer { }`. `io.vaxcer.netty.NettyHttpServer` is internal. An app that instantiated it directly should replace its `vaxcer-transport-netty` dependency with `vaxcer` and use the `vaxcer { }` builder.
 
 ## Timeouts
 

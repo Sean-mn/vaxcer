@@ -47,7 +47,7 @@ Each primary constructor property maps to one column. For example, `displayName`
 
 On tables with a single or composite primary key, use `insert { ... }` to insert a row with the columns you specify. It returns the affected row count. The database applies its defaults to omitted columns. Set a nullable property to `null` to write SQL `NULL`. A duplicate key raises a database error and preserves the existing row.
 
-This example uses `project_id` and `name` as a composite primary key. Pass both key properties to `table`. [SQL to create the example table](../guide/data/#flyway)
+This example uses `project_id` and `name` as a composite primary key. Pass both key properties to `table`. [SQL to create the example table](../guide/data/flyway#migration-script)
 
 ```kotlin
 data class Role(val projectId: Long, val name: String, val description: String?)
@@ -223,40 +223,7 @@ class UserRepository(private val db: DatabaseClient) {
 }
 ```
 
-### Declare a SQL repository {#sql-repository}
-
-Add `vaxcer-data` and apply the [vaxcer KSP processor](../guide/ksp) to the module that declares the repository. Put the top-level `@Repository` interface in a package your application scans. KSP generates the implementation for each abstract `suspend` method annotated with `@Select`. A service can receive `AccountRoles` through its constructor.
-
-```kotlin
-package com.example
-
-import io.vaxcer.core.Repository
-import io.vaxcer.data.Select
-
-data class RoleSummary(val id: Long, val name: String)
-
-@Repository
-interface AccountRoles {
-    @Select("""
-        SELECT r.id FROM account_roles ar JOIN roles r ON r.id = ar.role_id
-        WHERE ar.account_id = :accountId ORDER BY r.id
-    """)
-    suspend fun findIds(accountId: Long): List<Long>
-
-    @Select("SELECT id, name FROM roles WHERE id = :id")
-    suspend fun find(id: Long): RoleSummary?
-}
-```
-
-Use a single statement starting with `SELECT`. Leading comments and one trailing semicolon are allowed. Use `db.sql` for a `WITH` query or another statement type. Use `:name` parameters that match the Kotlin argument names. The generated implementation validates the names when the container creates the repository and runs each query on the injected `DatabaseClient`. Calls inside `db.transactional` use its connection. Use SQL aliases that match constructor properties when mapping a result object.
-
-| Return type | Empty result | Several rows |
-|---|---|---|
-| `List<T>` | Empty list | All rows |
-| `T?` | `null` | `IllegalStateException` |
-| `T` | `NoSuchElementException` | `IllegalStateException` |
-
-The query interface has no type parameters, superinterfaces, or properties. Use a concrete row type or scalar as `T`. For custom mapping, streaming, and writes, use `DatabaseClient` directly. Use database permissions to enforce read-only access.
+To declare queries on a Kotlin interface, see [SQL repositories](../guide/data/sql-repositories){#sql-repository}.
 
 ### Bind parameters {#bindings}
 

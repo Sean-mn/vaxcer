@@ -58,62 +58,16 @@ An incoming `X-Request-Id` must contain 1 to 128 characters. Letters, digits, an
 
 Use `withLoggingContext("orderId" to id) { ... }` to add an MDC entry for a block. The value follows the coroutine across thread changes within that block.
 
-## Fixed-delay background jobs
-
-Register an `ApplicationWorker` with `fixedDelayWorker`. This example calls the application's `Cache.removeExpired()` method.
-
-```kotlin
-import io.vaxcer.core.ApplicationWorker
-import io.vaxcer.core.Configuration
-import io.vaxcer.core.Vaxel
-import io.vaxcer.fixedDelayWorker
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
-
-@Configuration
-class CacheJobs {
-    @Vaxel
-    fun cleanup(cache: Cache): ApplicationWorker =
-        fixedDelayWorker("cache-cleanup", interval = 1.minutes, initialDelay = 5.seconds) {
-            cache.removeExpired()
-        }
-}
-```
-
-The worker starts after the server binds. The first run starts immediately by default. Each subsequent run starts one interval after the previous run finishes. Runs of the same worker cannot overlap. Each application instance runs its own copy.
-
-If a run throws an exception, the worker logs the name and exception, waits the interval, and runs again. Other workers continue. During shutdown, Vaxcer cancels the pending delay or active task and waits for its cleanup. Use cancellable suspending calls in the task. A blocking call that ignores cancellation delays shutdown.
-
 ## Connections
 
 - HTTP/1.1 processes one request at a time per connection to preserve response order. With HTTP/2 enabled, requests on different streams can run concurrently on the same connection.
 - Disconnecting the client cancels the active handler coroutine.
 - If no HEAD handler is defined, the server runs the GET handler and omits the response body.
 
-## Transport
+For transport selection and native library dependencies, see [Select a Netty transport](./server#transport){#transport}.
 
-The `vaxcer` module contains the Netty server. Create a server with `runVaxcer` or `vaxcer { }`. `io.vaxcer.netty.NettyHttpServer` is internal. An app that instantiated it directly should replace its `vaxcer-transport-netty` dependency with `vaxcer` and use the `vaxcer { }` builder.
+## Background jobs {#fixed-delay-background-jobs}
 
-On the JVM, `vaxcer.server.transport` defaults to `auto`. It selects epoll on Linux or kqueue on macOS when available and otherwise uses NIO. `vaxcer` includes native libraries for x86_64 and aarch64 on both platforms.
+<span id="cron-jobs"></span>
 
-To use io_uring, set `vaxcer.server.transport = "io_uring"` and add `io.netty:netty-transport-native-io_uring`. If the selected transport is unavailable, the startup error explains why and lists the required dependency.
-
-On JDK 25, loading Netty's native libraries can produce a `System::load` warning. For a classpath application, add `--enable-native-access=ALL-UNNAMED` to the JVM options to permit native access for the entire classpath. [JDK native access settings](https://docs.oracle.com/en/java/javase/25/core/restricted-methods.html)
-
-For an NIO-only app, set the transport in `application.toml`.
-
-```toml
-[vaxcer.server]
-transport = "nio"
-```
-
-To omit the epoll and kqueue binaries from the distribution, exclude their modules from the Gradle dependency.
-
-```kotlin
-dependencies {
-    implementation("io.github.vaxcer:vaxcer:1.4.0-SNAPSHOT") {
-        exclude(group = "io.netty", module = "netty-transport-native-epoll")
-        exclude(group = "io.netty", module = "netty-transport-native-kqueue")
-    }
-}
-```
+Use a [fixed delay](./background-jobs#fixed-delay-jobs) to wait between runs or a [cron expression](./background-jobs#cron-jobs) to run at a specific time.

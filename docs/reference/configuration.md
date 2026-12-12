@@ -23,7 +23,7 @@ TOML 파일의 `[vaxcer.env]` 아래에 각 속성 경로와 연결할 환경 �
 | `vaxcer.server.host` | `0.0.0.0` | 바인딩 주소 |
 | `vaxcer.server.port` | `8080` | `0`을 지정하면 사용 가능한 포트를 자동으로 선택 |
 | `vaxcer.server.io-threads` | `0` | 이벤트 루프 스레드 수. `0`이면 코어 수의 2배 |
-| `vaxcer.server.transport` | `auto` | `auto`, `nio`, `epoll`, `kqueue`, `io_uring`. 네이티브 이미지에서 `auto`는 `nio` |
+| `vaxcer.server.transport` | `auto` | `auto`, `nio`, `epoll`, `kqueue`, `io_uring`. 네이티브 이미지에서 `auto`는 `nio`. [전송 방식 선택](../guide/server#transport) |
 | `vaxcer.server.max-content-length` | `10MB` | 일반 요청 본문 최대 크기. 넘으면 413 |
 | `vaxcer.server.max-streaming-content-length` | 없음 | 스트리밍 본문 최대 크기 |
 | `vaxcer.server.shutdown` | `graceful` | `graceful`: 처리 중인 요청을 기다린 뒤 종료. `immediate`: 바로 연결을 닫음 |
@@ -51,7 +51,7 @@ TOML 파일의 `[vaxcer.env]` 아래에 각 속성 경로와 연결할 환경 �
 | `vaxcer.server.websocket.max-frame-size` | `64KB` | WebSocket 프레임 하나의 최대 크기 |
 | `vaxcer.server.websocket.max-message-size` | `1MB` | 조각을 합친 WebSocket 메시지 하나의 최대 크기 |
 | `vaxcer.server.websocket.compression` | `false` | 클라이언트가 제안하면 permessage-deflate 확장(RFC 7692) 수락 |
-| `vaxcer.server.multipart.max-file-size` | `10MB` | 업로드 파일 하나의 최대 크기. 넘으면 413 |
+| `vaxcer.server.multipart.max-file-size` | `10MB` | 업로드 파일 하나의 최대 크기. 넘으면 413. [업로드 제한과 임시 파일](../guide/forms-and-uploads#file-limits) |
 | `vaxcer.server.multipart.max-request-size` | `10MB` | 폼 본문 전체의 최대 크기. 넘으면 413 |
 | `vaxcer.server.multipart.file-size-threshold` | `256KB` | 스트리밍 업로드에서 파일을 메모리에 둘 수 있는 최대 크기. 파일을 추가할 때 요청의 메모리 한도를 넘으면 이보다 작은 파일도 임시 파일에 씀 |
 | `vaxcer.server.multipart.location` | 없음 | 임시 파일 디렉터리. 없으면 `java.io.tmpdir` |
@@ -139,7 +139,7 @@ TOML 파일의 `[vaxcer.env]` 아래에 각 속성 경로와 연결할 환경 �
 
 옵션이 없는 데이터소스 URL에서는 Flyway가 R2DBC에서 해석한 데이터베이스 이름을 사용합니다. 예를 들어 `r2dbc:postgresql://db/orders+archive`의 데이터베이스 이름은 `orders+archive`입니다. PostgreSQL URL에서 데이터베이스 이름을 생략하면 마이그레이션 계정을 따로 지정해도 데이터소스의 사용자 이름을 데이터베이스 이름으로 사용합니다. MariaDB에서 데이터베이스 이름에 `?`가 있으면 JDBC 접속 대상을 직접 지정하세요.
 
-[Flyway 설치와 마이그레이션 추가](../guide/data/#flyway)
+[Flyway 설치와 마이그레이션 추가](../guide/data/flyway)
 
 ### vaxcer.data.redis (vaxcer-data-redis) {#data-redis-vaxcer-data-redis}
 

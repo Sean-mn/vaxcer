@@ -32,7 +32,13 @@ function sidebar(locale: 'ko' | 'en'): DefaultTheme.SidebarItem[] {
     {
       text: label('웹', 'Web'),
       items: [
-        page('/guide/controllers', '컨트롤러', 'Controllers'),
+        {
+          ...page('/guide/controllers', '컨트롤러', 'Controllers'),
+          items: [
+            page('/guide/json', 'JSON 요청과 응답', 'JSON requests and responses'),
+            page('/guide/forms-and-uploads', '폼과 파일 업로드', 'Forms and file uploads'),
+          ],
+        },
         page('/guide/validation', '요청 검증', 'Request validation'),
         page('/guide/errors', '예외 처리', 'Exception handling'),
         page('/guide/filters', '필터, 인터셉터, CORS', 'Filters, interceptors, and CORS'),
@@ -48,11 +54,14 @@ function sidebar(locale: 'ko' | 'en'): DefaultTheme.SidebarItem[] {
       items: [
         page('/guide/di', '의존성 주입', 'Dependency injection'),
         page('/guide/configuration', '설정', 'Configuration'),
+        page('/guide/background-jobs', '백그라운드 작업', 'Background jobs'),
         {
           ...page('/guide/data/', '데이터', 'Data'),
           items: [
             database('postgresql', 'PostgreSQL'),
             database('mysql-mariadb', 'MySQL / MariaDB'),
+            page('/guide/data/flyway', 'Flyway 마이그레이션', 'Flyway migrations'),
+            page('/guide/data/sql-repositories', 'SQL 저장소', 'SQL repositories'),
             page('/guide/redis', 'Redis', 'Redis'),
             page('/guide/messaging', '메시징과 Kafka', 'Messaging with Kafka'),
             page('/guide/kafka-projection', 'Kafka로 SQL 조회 모델 갱신하기', 'SQL read models with Kafka'),
@@ -61,7 +70,12 @@ function sidebar(locale: 'ko' | 'en'): DefaultTheme.SidebarItem[] {
         page('/guide/health', '헬스 체크', 'Health checks'),
         page('/guide/metrics', 'Prometheus 메트릭', 'Prometheus metrics'),
         page('/guide/tracing', '분산 추적', 'Distributed tracing'),
-        page('/guide/openapi', 'OpenAPI 문서', 'OpenAPI documents'),
+        {
+          ...page('/guide/openapi', 'OpenAPI 문서', 'OpenAPI documents'),
+          items: [
+            page('/guide/openapi-customization', '생성 문서 편집', 'Customize the generated document'),
+          ],
+        },
         page('/guide/security', '인증과 인가', 'Authentication and authorization'),
         page('/guide/testing', '테스트', 'Testing'),
       ],

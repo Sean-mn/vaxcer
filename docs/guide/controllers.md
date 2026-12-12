@@ -1,5 +1,5 @@
 ---
-description: 매핑 어노테이션, 파라미터 바인딩, 타입 변환, 반환값 처리, 쿠키, 폼과 파일 업로드
+description: 매핑 어노테이션, 파라미터 바인딩, 타입 변환, 반환값과 쿠키
 ---
 
 # 컨트롤러
@@ -56,7 +56,7 @@ class OrderController(private val orders: OrderService) {
 | `@RequestBody body: CreateOrder` | Jackson이 JSON을 DTO로 변환합니다. 필드를 검증하려면 `@Valid`를 붙이세요. |
 | `@RequestBody body: String` 또는 `ByteArray` | 본문을 각각 텍스트 또는 바이트로 읽습니다. |
 | `@CookieValue session: String` | 쿠키 `session`. 이름을 바꾸려면 `@CookieValue("sid")` |
-| `@FormField name: String` | 폼 필드. [폼과 파일 업로드](#폼과-파일-업로드) 참고 |
+| `@FormField name: String` | <span id="폼과-파일-업로드"></span>폼 필드. [폼과 파일 업로드](./forms-and-uploads) 참고 |
 | `@FormField file: FilePart` | 업로드한 파일. `List<FilePart>`로 선언하면 같은 이름의 파일을 모두 받습니다 |
 | `form: Form` | 폼 전체 |
 | `request: HttpRequest` | 요청 전체 |
@@ -122,54 +122,10 @@ suspend fun create(@RequestBody request: CreateOrder): ResponseEntity<Order> {
 
 `ResponseEntity`는 `ok(body)`, `created(location, body)`, `noContent()`, `status(status, body)`로 만듭니다. 헤더는 `header(name, value)`로 추가합니다.
 
-## JSON
+<span id="json"></span>
+<span id="patch에서-필드-생략과-null-구분하기"></span>
 
-데이터 클래스를 선언하지 않고 JSON을 읽으려면 객체는 `@RequestBody body: ObjectNode`로, 배열은 `@RequestBody body: ArrayNode`로 받으세요. 두 타입은 `tools.jackson.databind.node` 패키지에 있습니다. 문자열이나 숫자 같은 값도 받으려면 `tools.jackson.databind.JsonNode`를 사용하세요. 노드를 그대로 반환하면 JSON 응답이 됩니다.
-
-기본 JSON 매퍼는 Jackson 3의 `JsonMapper`입니다. Kotlin 모듈이 포함되어 있어 데이터 클래스의 생성자 기본값과 `null`을 허용하는 타입을 처리합니다. 매퍼 설정을 바꾸려면 `JsonMapper` Vaxel을 직접 등록하세요.
-
-```kotlin
-@Configuration
-class JsonConfig {
-    @Vaxel
-    fun jsonMapper(): JsonMapper = defaultJsonMapper().rebuild()
-        .enable(SerializationFeature.INDENT_OUTPUT)
-        .build()
-}
-```
-
-### PATCH에서 필드 생략과 null 구분하기
-
-`val avatarUrl: String? = null`로 선언하면 필드를 생략한 요청과 명시적으로 `null`을 보낸 요청 모두 값이 `null`입니다. 아래 DTO는 Jackson이 `avatarUrl`의 세터를 호출했는지도 기억합니다. 컨트롤러에서 `@RequestBody patch: AvatarPatch`로 받고 서비스에서 `patch.applyTo(currentAvatarUrl)`을 호출하세요.
-
-```kotlin
-import com.fasterxml.jackson.annotation.JsonSetter
-
-class AvatarPatch {
-    private var supplied = false
-    private var replacement: String? = null
-
-    @JsonSetter("avatarUrl")
-    fun readAvatarUrl(value: String?) {
-        supplied = true
-        replacement = value
-    }
-
-    fun applyTo(current: String?): String? = if (supplied) replacement else current
-}
-```
-
-```kotlin
-@PatchMapping("/webhooks/{id}")
-suspend fun updateAvatar(@PathVariable id: Long, @RequestBody patch: AvatarPatch) =
-    webhooks.updateAvatar(id, patch)
-```
-
-| 요청 본문 | 바인딩 결과 | 기존 값이 `"old.png"`일 때 |
-|---|---|---|
-| `{}` | 세터 호출 생략 | `"old.png"` 유지 |
-| `{"avatarUrl":null}` | 세터에 `null` 전달 | `null`로 삭제 |
-| `{"avatarUrl":"new.png"}` | 세터에 새 값 전달 | `"new.png"`로 교체 |
+[JSON 요청과 응답](./json)에서 JSON 노드를 읽거나 매퍼를 설정하는 방법을 확인하세요. 선택적 PATCH 필드는 [필드 생략과 null 구분하기](./json#patch-fields)를 참고하세요.
 
 ## 쿠키
 
@@ -189,60 +145,6 @@ fun logout(): HttpResponse = HttpResponse.noContent().withCookie(Cookie.expired(
 ```
 
 `Cookie`의 기본값은 `Path=/`, `HttpOnly`, `SameSite=Lax`입니다. HTTPS를 쓰면 `secure = true`를 지정하세요. `SameSite.NONE`은 `secure = true`일 때만 허용합니다. 쿠키 이름이나 값에 `;`, 공백, 제어 문자처럼 헤더를 깨뜨릴 수 있는 문자가 있으면 `IllegalArgumentException`이 발생합니다.
-
-## 폼과 파일 업로드
-
-`@FormField`는 `application/x-www-form-urlencoded`와 `multipart/form-data` 본문의 필드를 바인딩합니다. 파일은 `FilePart` 타입으로 받습니다.
-
-```kotlin
-@PostMapping("/avatars")
-suspend fun upload(
-    @FormField userId: Long,
-    @FormField file: FilePart,
-    @FormField caption: String? = null,
-): String {
-    file.transferTo(avatars.pathFor(userId))
-    return "saved ${file.size} bytes"
-}
-```
-
-- 필드 텍스트는 [문자열 변환](#문자열-변환) 규칙으로 선언한 타입에 맞춥니다.
-- 값이 없을 때의 처리는 다른 파라미터와 같습니다. 기본값, `null`, 400 순서로 적용합니다.
-- 다른 `Content-Type`이면 415로 응답합니다. 형식이 잘못된 본문은 400, 필드가 1,000개를 넘으면 413으로 응답합니다.
-- `FilePart.filename`은 클라이언트가 보낸 파일 이름입니다. 예를 들어 `filename="report;v2.pdf"`는 `report;v2.pdf`로 읽습니다. 파일 경로로 쓰기 전에 검증하세요.
-
-`FilePart`의 내용은 다음 멤버로 읽습니다.
-
-| 멤버 | 동작 |
-|---|---|
-| `size` | 바이트 단위 크기 |
-| `suspend fun bytes()` | 내용 전체를 `ByteArray`로 읽음. 큰 파일에는 다른 멤버를 쓰세요 |
-| `inputStream()` | 내용을 읽는 스트림. 임시 파일을 읽으면 블로킹되므로 이벤트 루프 밖에서 읽으세요 |
-| `suspend fun transferTo(path)` | 지정한 경로에 저장. 임시 파일이면 복사하지 않고 이동함 |
-
-`@FormField`나 `Form` 파라미터가 있는 메서드는 요청 본문을 스트림으로 읽습니다. `vaxcer.server.multipart.max-file-size`는 파일 하나의 크기를, `max-request-size`는 폼 본문 전체의 크기를 제한합니다. `vaxcer.server.max-streaming-content-length`를 설정했다면 전체 본문에는 그 한도도 적용됩니다.
-
-```toml
-[vaxcer.server.multipart]
-max-file-size = "100MB"       # Largest file. Default 10MB
-max-request-size = "200MB"    # Largest form body. Default 10MB
-file-size-threshold = "256KB" # Larger files go to a temporary file
-location = "/var/tmp/uploads" # Defaults to java.io.tmpdir
-```
-
-- 파일 하나가 `max-file-size`를 넘거나 전체 본문이 `max-request-size`를 넘으면 413으로 응답합니다. 요청의 `Content-Length`가 전체 한도를 넘으면 폼을 읽기 전에 응답합니다. 그 밖에는 본문을 읽으면서 두 한도를 검사합니다.
-- 텍스트 필드와 작은 파일은 요청 하나당 모두 합쳐 10MB까지 메모리에 둡니다. 텍스트 필드가 이 값을 넘으면 413으로 응답하고, 파일은 임시 파일로 옮깁니다.
-- 임시 파일은 핸들러가 반환하면 삭제됩니다. 파일을 남기려면 핸들러 안에서 `transferTo`를 호출하세요. 응답 스트림에서 임시 파일을 나중에 읽으면 안 됩니다.
-
-람다 라우트에서는 `request.form()`으로 같은 결과를 얻습니다. 한 요청 안에서는 처음 파싱한 결과를 재사용합니다. 람다 라우트는 기본적으로 본문을 버퍼링하므로 `vaxcer.server.max-content-length`도 적용됩니다. 큰 파일을 받으려면 스트리밍을 켜세요. 다음 라우트는 `file` 필드로 받은 파일의 크기를 바이트 단위로 반환합니다.
-
-```kotlin
-post("/upload/size", streamingBody = true) { request ->
-    val file = request.form().file("file")
-        ?: return@post HttpResponse.text("Missing file", HttpStatus.BAD_REQUEST)
-    HttpResponse.ok(file.size.toString())
-}
-```
 
 ## 사용자 정의 파라미터
 
