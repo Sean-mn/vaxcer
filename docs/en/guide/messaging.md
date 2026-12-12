@@ -81,9 +81,11 @@ class OrderEvents(private val publisher: MessagePublisher) {
 }
 ```
 
-The message body is a byte array. Headers retain their order and can contain duplicate names. Pass `null` as the body to publish a Kafka tombstone.
+The message body is a byte array. Headers retain their order and can contain duplicate names. To publish a deletion marker (tombstone) for a key, supply that key and a null body.
 
 Use `KafkaPublisher.send(ProducerRecord)` to choose a partition or retrieve the broker-assigned offset. Cancelling the call can leave a record that has already reached the broker in place.
+
+To publish an event only after a SQL transaction commits, write it to the [Kafka outbox](./kafka-outbox) in that transaction. Pending events remain available after a restart.
 
 ## Subscribe
 

@@ -15,6 +15,7 @@ description: OpenAPI 3.2, Flyway 마이그레이션, HTTP 파라미터 검증
 - **WebClient** — `retrieveNdjson<T>()`로 응답을 한 레코드씩 읽습니다. 수집을 중단하면 HTTP 구독도 취소됩니다. [NDJSON 응답 읽기](../../guide/http-client#ndjson)
 - **요청 횟수 제한** — 컨트롤러 메서드에 `@RateLimit`을 붙이거나 여러 경로에 `RateLimitFilter`를 적용할 수 있습니다. [429 응답과 재시도 시간](../../guide/rate-limiting#http-429)
 - **Redis** — `getOrLoad`는 키가 없을 때만 조회 함수를 호출하고 결과를 지정한 시간 동안 저장합니다. `invalidate`는 키를 삭제합니다. [조회 캐시](../../guide/redis#lookup-cache)
+- **Kafka 아웃박스** — 업무 데이터와 발행할 이벤트를 같은 SQL 트랜잭션에 저장합니다. 워커는 커밋된 이벤트를 Kafka로 발행합니다. [아웃박스 이벤트 발행](../../guide/kafka-outbox)
 - **HTTP** — 중첩 경로는 상위 경로와 다른 변수 이름을 쓸 수 있습니다. 허용 출처를 목록으로 지정한 CORS 응답은 출처에 따라 캐시를 구분합니다. HTTP/1.0 스트리밍 응답은 길이를 모르면 연결을 닫아 본문의 끝을 알립니다. [라우팅](../../guide/controllers) · [CORS](../../guide/filters) · [스트리밍](../../guide/streaming)
 
 [전체 버전 목록](../changelog)

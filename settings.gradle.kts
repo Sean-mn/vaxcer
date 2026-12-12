@@ -17,6 +17,7 @@ include(
     "vaxcer-data:vaxcer-data-json",
     "vaxcer-data:vaxcer-data-komapper",
     "vaxcer-data:vaxcer-data-kafka",
+    "vaxcer-data:vaxcer-data-kafka-outbox",
     "vaxcer-data:vaxcer-data-kafka-projection",
     "vaxcer-data:vaxcer-data-redis",
     "vaxcer-metrics",

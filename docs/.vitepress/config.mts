@@ -91,6 +91,7 @@ function sidebar(locale: 'ko' | 'en'): DefaultTheme.SidebarItem[] {
           items: [
             page('/guide/messaging', '메시지 발행과 구독', 'Publish and consume messages'),
             page('/guide/kafka-projection', 'SQL 조회 모델 갱신', 'Update a SQL read model'),
+            page('/guide/kafka-outbox', '아웃박스 이벤트 발행', 'Publish outbox events'),
           ],
         },
       ],

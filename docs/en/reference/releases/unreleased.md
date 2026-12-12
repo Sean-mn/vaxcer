@@ -15,6 +15,7 @@ These changes are on `main` after 1.3.0. To use them, build from `main` or use a
 - **WebClient** — `retrieveNdjson<T>()` reads the response one record at a time. Stopping collection cancels the HTTP subscription. [Read an NDJSON response](../../guide/http-client#ndjson)
 - **Rate limiting** — Apply `@RateLimit` to a controller method or share a `RateLimitFilter` across routes. [429 responses and retry timing](../../guide/rate-limiting#http-429)
 - **Redis** — `getOrLoad` calls the loader on a cache miss and caches the result for the specified TTL. `invalidate` deletes the key. [Cache a lookup](../../guide/redis#lookup-cache)
+- **Kafka outbox** — Store a pending event in the same SQL transaction as a business change. A worker publishes committed events to Kafka. [Publish outbox events](../../guide/kafka-outbox)
 - **HTTP** — A nested route can use a different variable name from its parent route. With an explicit CORS origin list, responses vary by origin for caching. An HTTP/1.0 stream with no declared length ends when the server closes the connection. [Routing](../../guide/controllers) · [CORS](../../guide/filters) · [Streaming](../../guide/streaming)
 
 [All versions](../changelog)
