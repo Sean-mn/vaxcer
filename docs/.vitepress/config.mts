@@ -55,6 +55,7 @@ function sidebar(locale: 'ko' | 'en'): DefaultTheme.SidebarItem[] {
       items: [
         page('/guide/di', '의존성 주입', 'Dependency injection'),
         page('/guide/configuration', '설정', 'Configuration'),
+        page('/guide/local-cache', '조회 캐시', 'Caching lookups'),
         page('/guide/background-jobs', '백그라운드 작업', 'Background jobs'),
         page('/guide/health', '헬스 체크', 'Health checks'),
         page('/guide/metrics', 'Prometheus 메트릭', 'Prometheus metrics'),

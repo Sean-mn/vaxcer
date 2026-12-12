@@ -14,7 +14,8 @@ description: OpenAPI 3.2, Flyway 마이그레이션, HTTP 파라미터 검증
 - **백그라운드 작업** — `fixedDelayWorker`는 작업이 끝난 뒤 지정한 시간만큼 기다립니다. `cronWorker`는 지정한 시간대에서 cron 식과 일치하는 시각에 실행합니다. [백그라운드 작업 가이드](../../guide/background-jobs)
 - **WebClient** — `retrieveNdjson<T>()`로 응답을 한 레코드씩 읽습니다. 수집을 중단하면 HTTP 구독도 취소됩니다. [NDJSON 응답 읽기](../../guide/http-client#ndjson)
 - **요청 횟수 제한** — 컨트롤러 메서드에 `@RateLimit`을 붙이거나 여러 경로에 `RateLimitFilter`를 적용할 수 있습니다. [429 응답과 재시도 시간](../../guide/rate-limiting#http-429)
-- **Redis** — `getOrLoad`는 키가 없을 때만 조회 함수를 호출하고 결과를 지정한 시간 동안 저장합니다. `invalidate`는 키를 삭제합니다. [조회 캐시](../../guide/redis#lookup-cache)
+- **조회 캐시** — 서비스에 `Cache<K, V>`를 주입하고 `@Configuration` 팩토리 메서드에서 로컬 캐시 또는 Redis를 선택할 수 있습니다. 로컬 캐시의 최대 항목 수와 만료 시간을 지정할 수 있습니다. [캐시 가이드](../../guide/local-cache)
+- **Redis** — `RedisOperations.cache`로 여러 서버가 같은 키의 조회를 조율합니다. 키를 무효화하면 이전 조회가 결과를 저장하지 못합니다. 문자열 키에는 `RedisOperations.getOrLoad`와 `invalidate`도 사용할 수 있습니다. [Redis 캐시](../../guide/redis#named-cache)
 - **Kafka 아웃박스** — 업무 데이터와 발행할 이벤트를 같은 SQL 트랜잭션에 저장합니다. 워커는 커밋된 이벤트를 Kafka로 발행합니다. [아웃박스 이벤트 발행](../../guide/kafka-outbox)
 - **HTTP** — 중첩 경로는 상위 경로와 다른 변수 이름을 쓸 수 있습니다. 허용 출처를 목록으로 지정한 CORS 응답은 출처에 따라 캐시를 구분합니다. HTTP/1.0 스트리밍 응답은 길이를 모르면 연결을 닫아 본문의 끝을 알립니다. [라우팅](../../guide/controllers) · [CORS](../../guide/filters) · [스트리밍](../../guide/streaming)
 
