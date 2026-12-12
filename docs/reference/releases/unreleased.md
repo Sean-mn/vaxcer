@@ -8,7 +8,7 @@ description: OpenAPI 3.2, Flyway 마이그레이션, HTTP 파라미터 검증
 
 - **로깅** — `vaxcer`가 Logback을 런타임 의존성으로 가져옵니다. 기존 앱이 다른 SLF4J 구현체를 쓰면 Logback을 제외하세요. [로깅 구현체 교체](../../guide/getting-started#replace-the-logging-provider)
 - **OpenAPI** — 1.3.0에서는 첫 문서 요청 때 OpenAPI 3.1.0 문서를 생성했습니다. 이제 앱 시작 시 문서를 준비합니다. 3.1.0이 기본값이며 3.2.0과 3.2.1도 선택할 수 있습니다. 클래스패스의 JSON 파일을 그대로 제공하거나, 생성 문서에서 경로를 제외하고 요청·응답 스키마를 참조할 수 있습니다. [OpenAPI 가이드](../../guide/openapi)
-- **컨트롤러** — 경로·쿼리 파라미터에 Jakarta Validation 제약을 적용할 수 있습니다. 정수나 열거형의 입력 형식까지 검사하려면 `@PathVariable` 또는 `@RequestParam`에 `strict = true`를 지정하세요. [요청 검증](../../guide/validation) · [파라미터 변환](../../guide/controllers)
+- **요청 검증** — 경로·쿼리 파라미터에 Jakarta Validation 제약을 적용할 수 있습니다. 정수나 열거형의 입력 형식까지 검사하려면 `@PathVariable` 또는 `@RequestParam`에 `strict = true`를 지정하세요. [요청 검증](../../guide/validation)
 - **SQL** — 서버가 요청을 받기 전에 Flyway 마이그레이션을 실행할 수 있습니다. KSP는 `@Repository` 인터페이스에 선언한 `@Select` 메서드의 구현을 생성합니다. [Flyway 설정](../../guide/data/flyway) · [SQL 저장소](../../guide/data/sql-repositories)
 - **Kafka** — 토픽 ID와 파티션별 오프셋 범위를 조회할 수 있습니다. 기존 프로젝션에서 `verifyTopicId = true`를 켜려면 먼저 체크포인트에 `topic_id` 열을 추가하고 기존 행의 ID를 확인해 채우세요. 기본값은 `false`입니다. [토픽 조회](../../guide/messaging#topic-state) · [체크포인트 이관](../../guide/kafka-projection)
 - **설정** — `[vaxcer.env]`에서 속성별로 환경 변수 이름을 지정할 수 있습니다. [환경 변수 연결](../../guide/configuration#env-bindings)
@@ -22,6 +22,8 @@ description: OpenAPI 3.2, Flyway 마이그레이션, HTTP 파라미터 검증
 
 ## 수정 사항
 
+- **컨트롤러 기본 인자** — 컨트롤러 메서드가 인터페이스나 상위 클래스에서 기본값을 상속해도 라우트를 등록할 수 있습니다. 요청에서 인자를 생략하면 상속한 기본값을 사용합니다.
+- **스트리밍 응답** — `ResponseEntity<Flow<T>>`에서 JSON, NDJSON, SSE 중 하나를 `Content-Type`으로 지정하면 해당 형식으로 본문을 보냅니다. 요청의 `Accept`로 형식을 선택하면 지원하는 형식의 `q` 값을 따릅니다. 응답의 `Vary`에 `Accept`를 추가하되 기존 `Vary: *`는 그대로 둡니다. [스트리밍](../../guide/streaming)
 - **종료 처리** — 컨테이너는 `AutoCloseable` Vaxel의 별도 `@PreDestroy` 메서드를 실행한 뒤 `close()`를 한 번 호출합니다.
 - **설정 바인딩** — null을 허용하지 않는 숫자 필드, 리스트 요소, 맵 값에 빈 문자열을 지정하면 오류에 전체 경로가 표시됩니다. 예를 들어 `ports[0]`이나 `limits.read`로 문제 위치를 확인할 수 있습니다. 같은 빈 값을 `env.property<Int>("limits.read")`로 직접 조회하면 `null`을 반환합니다.
 - **데이터베이스** — 앱 시작 검사나 준비 상태 검사가 연결 검증 도중에 취소돼도 빌린 연결을 풀에 반납할 때까지 기다립니다.

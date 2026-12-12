@@ -8,7 +8,7 @@ These changes are on `main` after 1.3.0. To use them, build from `main` or use a
 
 - **Logging** — The `vaxcer` application dependency includes Logback at runtime. If your application already uses another SLF4J provider, exclude Logback. [Replace the logging provider](../../guide/getting-started#replace-the-logging-provider)
 - **OpenAPI** — In 1.3.0, the first document request triggered OpenAPI 3.1.0 generation. The application now prepares the document at startup. The default is still 3.1.0, with 3.2.0 and 3.2.1 also available. You can serve a JSON file from the classpath or exclude paths and reference request and response schemas in a generated document. [OpenAPI guide](../../guide/openapi)
-- **Controllers** — You can apply Jakarta Validation constraints to path and query parameters. To check the input format of an integer or enum, set `strict = true` on `@PathVariable` or `@RequestParam`. [Request validation](../../guide/validation) · [Parameter conversion](../../guide/controllers)
+- **Request validation** — You can apply Jakarta Validation constraints to path and query parameters. To check the input format of an integer or enum, set `strict = true` on `@PathVariable` or `@RequestParam`. [Request validation](../../guide/validation)
 - **SQL** — You can run Flyway migrations before the server accepts requests. KSP can generate implementations of `@Select` methods on a `@Repository` interface. [Configure Flyway](../../guide/data/flyway) · [SQL repositories](../../guide/data/sql-repositories)
 - **Kafka** — You can inspect topic IDs and partition offset ranges. Before enabling `verifyTopicId = true` for an existing projection, add a `topic_id` checkpoint column and populate existing rows with verified IDs. The default is `false`. [Inspect a topic](../../guide/messaging#topic-state) · [Migrate checkpoints](../../guide/kafka-projection)
 - **Configuration** — Use `[vaxcer.env]` to name the environment variable for a property. [Environment bindings](../../guide/configuration#env-bindings)
@@ -22,6 +22,8 @@ These changes are on `main` after 1.3.0. To use them, build from `main` or use a
 
 ## Fixes
 
+- **Controller defaults** — A handler that overrides a method with default arguments from an interface or superclass now registers successfully. Omitting an argument uses the inherited default.
+- **Streaming responses** — Setting a JSON, NDJSON, or SSE `Content-Type` on a `ResponseEntity<Flow<T>>` selects the matching encoding. When negotiating a format, the server honors the `q` weights of supported types in `Accept`. It adds `Accept` to `Vary` unless the field already covers it. [Streaming](../../guide/streaming)
 - **Shutdown** — The container runs a separate `@PreDestroy` method on an `AutoCloseable` Vaxel before calling `close()` once.
 - **Configuration binding** — An empty string for a non-nullable numeric field, list element, or map value produces an error with the full property path, such as `ports[0]` or `limits.read`. Reading the same empty value directly with `env.property<Int>("limits.read")` returns `null`.
 - **Database** — If a startup or readiness check is cancelled during connection validation, it waits for the borrowed connection to be released.
