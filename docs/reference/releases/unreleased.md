@@ -20,4 +20,18 @@ description: OpenAPI 3.2, Flyway 마이그레이션, HTTP 파라미터 검증
 - **Kafka 아웃박스** — 업무 데이터와 발행할 이벤트를 같은 SQL 트랜잭션에 저장합니다. 워커는 커밋된 이벤트를 Kafka로 발행합니다. [아웃박스 이벤트 발행](../../guide/kafka-outbox)
 - **HTTP** — 중첩 경로는 상위 경로와 다른 변수 이름을 쓸 수 있습니다. 허용 출처를 목록으로 지정한 CORS 응답은 출처에 따라 캐시를 구분합니다. HTTP/1.0 스트리밍 응답은 길이를 모르면 연결을 닫아 본문의 끝을 알립니다. [라우팅](../../guide/controllers) · [CORS](../../guide/filters) · [스트리밍](../../guide/streaming)
 
+## 수정 사항
+
+- **종료 처리** — 컨테이너는 `AutoCloseable` Vaxel의 별도 `@PreDestroy` 메서드를 실행한 뒤 `close()`를 한 번 호출합니다.
+- **설정 바인딩** — null을 허용하지 않는 숫자 필드, 리스트 요소, 맵 값에 빈 문자열을 지정하면 오류에 전체 경로가 표시됩니다. 예를 들어 `ports[0]`이나 `limits.read`로 문제 위치를 확인할 수 있습니다. 같은 빈 값을 `env.property<Int>("limits.read")`로 직접 조회하면 `null`을 반환합니다.
+- **데이터베이스** — 앱 시작 검사나 준비 상태 검사가 연결 검증 도중에 취소돼도 빌린 연결을 풀에 반납할 때까지 기다립니다.
+- **HTTP 클라이언트 헤더** — `@HttpClient`에서 `@RequestHeader` 이름을 생략하면 서버와 같은 규칙을 사용합니다. 파라미터 `xRevision`은 헤더 `x-revision`으로 전송됩니다. 외부 API가 `xRevision`을 요구하면 `@RequestHeader("xRevision")`으로 지정하세요.
+- **WebClient** — `HEAD` 요청의 응답과 `304 Not Modified` 응답에서는 `Content-Length`가 버퍼 한도보다 커도 헤더만으로 오류가 발생하지 않습니다.
+- **OpenAPI** — 생략하면 빈 컬렉션을 받는 쿼리 파라미터, 헤더, 폼 필드는 기본적으로 선택 항목입니다. 예를 들어 `@RequestParam tags: List<String>`은 선택 항목이지만 기본 검증 그룹의 `@Size(min = 1)`을 붙이면 필수가 됩니다. [OpenAPI 생성 규칙](../../guide/openapi)
+- **KSP** — 컨트롤러 파라미터와 `@Value`에 쓴 Kotlin `typealias`의 타입 인자와 null 허용 여부를 보존합니다. 예를 들어 `typealias Tags = List<String>`을 사용한 컨트롤러도 컴파일됩니다.
+- **SQL 연결** — `DatabaseClient.withConnection`이 풀에서 직접 빌린 연결을 반납할 때 오류가 나면 호출자에게 예외를 전달합니다. 작업까지 실패했다면 작업 예외의 `suppressed` 목록에 반납 오류가 들어갑니다.
+- **Kafka 구독** — 실행 중인 구독에서 Kafka가 토픽 이름을 거부하면 해당 구독을 중단하고 등록된 `SubscriptionStoppedObserver`에 알립니다. [구독 중단 알림](../../guide/messaging#subscription-stopped)
+- **정적 파일** — 파일이 존재하면 ETag를 생성할 수 없어도 `If-None-Match: *`에 `304`를 반환합니다. 여러 줄로 받은 `If-None-Match`의 태그를 모두 검사합니다.
+- **HTTP 서버** — `HEAD` 핸들러는 본문을 만들지 않고도 해당 `GET` 응답의 크기를 `Content-Length`로 전달할 수 있습니다.
+
 [전체 버전 목록](../changelog)
