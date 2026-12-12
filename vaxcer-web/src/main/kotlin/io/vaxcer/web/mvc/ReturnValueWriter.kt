@@ -62,9 +62,10 @@ internal class ReturnValueWriter(
         }
         val stream = response.stream
         if (!offload || stream == null) return response
+        // A producer can reuse its byte buffer. Copy its raw chunks before they leave the worker.
+        val chunks = if (value is HttpResponse) stream.map { it.copyOf() } else stream
         // A blocked socket must also slow down the producer on the worker pool.
-        val chunks = stream.flowOn(BlockingDispatcher.dispatcher).buffer(0)
-        return HttpResponse(response.status, response.headers, response.body, chunks)
+        return HttpResponse(response.status, response.headers, response.body, chunks.flowOn(BlockingDispatcher.dispatcher).buffer(0))
     }
 
     private fun body(value: Any?, status: HttpStatus, headers: HttpHeaders, request: HttpRequest): HttpResponse {
@@ -100,7 +101,7 @@ internal class ReturnValueWriter(
             }
             NDJSON -> source.map { codec.write(it) + NEWLINE }
             TEXT -> source.map { (it as String).toByteArray(Charsets.UTF_8) }
-            OCTET -> source.map { it as ByteArray }
+            OCTET -> if (offload) source.map { (it as ByteArray).copyOf() } else source.map { it as ByteArray }
             else -> jsonArray(source)
         }
         headers[HttpHeaders.CONTENT_TYPE] = contentType
