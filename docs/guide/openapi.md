@@ -19,10 +19,13 @@ spec-version = "3.2.1"
 title = "Orders API"
 version = "1.4.0"
 servers = ["https://api.example.com"]
+exclude-paths = ["/health", "/health/live", "/health/ready", "/metrics"]
 ui = true
 ```
 
 이 설정으로 `GET /openapi.json`을 요청하면 `openapi`는 `"3.2.1"`, `info.version`은 `"1.4.0"`입니다. Swagger UI는 `GET /swagger-ui`에서 볼 수 있습니다.
+
+`exclude-paths`에는 등록한 경로 패턴을 그대로 적으세요. `/health`와 `/health/live`는 각각 지정해야 합니다. 일치하는 경로의 모든 HTTP 메서드가 생성 문서와 Swagger UI에서 빠집니다. 해당 라우트는 계속 요청을 처리합니다. 문서 경로와 활성화한 UI 경로는 자동으로 제외됩니다.
 
 3.1.0에서 3.2 전용 항목을 제외하면 Vaxcer는 서버가 요청을 받기 전에 해당 위치를 모아 `WARN` 로그를 한 번 남깁니다. 예를 들어 등록한 `QUERY` 라우트는 계속 요청을 처리하지만 3.1.0 문서에는 표시되지 않습니다. 이 라우트를 문서에 표시하려면 `spec-version`을 `"3.2.0"` 또는 `"3.2.1"`로 설정하세요.
 
@@ -38,7 +41,7 @@ path = "/v3/api-docs"
 ui = true
 ```
 
-`GET /v3/api-docs`는 파일 내용을 그대로 `Content-Type: application/json`으로 반환합니다. Swagger UI도 이 URL을 읽습니다. `source`를 지정하면 Vaxcer는 `spec-version` 설정, 문서 편집 코드, 버전별 필터링을 건너뜁니다. API 제목, 버전, 서버, 보안 스킴은 JSON 파일에서 수정하세요.
+`GET /v3/api-docs`는 파일 내용을 그대로 `Content-Type: application/json`으로 반환합니다. Swagger UI도 이 URL을 읽습니다. `source`를 지정하면 `spec-version`, `exclude-paths`, 문서 편집 코드, 버전별 필터링을 적용하지 않습니다. 공개할 경로와 API 제목, 버전, 서버, 보안 스킴은 JSON 파일에서 수정하세요.
 
 상대 참조는 클라이언트가 해석합니다. 예를 들어 3.2 문서의 `paths`에서 `"$ref": "orders-path.json"`을 쓰고 문서에 `$self`가 없으면 참조 경로는 `/v3/orders-path.json`입니다. `$self`가 있으면 그 URI를 기준으로 경로를 해석합니다. 참조할 파일을 클라이언트가 읽을 위치에 배포하세요. [OpenAPI의 기준 URI 규칙](https://spec.openapis.org/oas/v3.2.1.html#establishing-the-base-uri)
 

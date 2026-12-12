@@ -50,6 +50,12 @@ public data class OpenApiProperties(
             require(value.startsWith("/") && value.none { it in "{}?#\"'<>\\ " }) { "vaxcer.openapi paths must be fixed paths starting with /: $value" }
         }
     }
+
+    internal fun excludedPaths(environment: Environment): Set<String> = buildSet {
+        add(path)
+        if (ui) add(uiPath)
+        addAll(environment.property<Set<String>>("vaxcer.openapi.exclude-paths").orEmpty())
+    }
 }
 
 /** Serves the classpath document selected by `vaxcer.openapi.source`, or generates one from the routes. */
@@ -70,7 +76,7 @@ public class OpenApiModule : VaxcerModule {
                 val generator = OpenApiGenerator(specVersion, generatedInfo(properties, environment))
                 val customizers = container.getAll<OpenApiDocumentCustomizer>().sortedByOrder()
                 val codec = resolver.resolve(InjectionPoint(JsonCodec::class))!!
-                val excluded = if (properties.ui) setOf(properties.path, properties.uiPath) else setOf(properties.path)
+                val excluded = properties.excludedPaths(environment)
                 OpenApiEndpoint(properties) { routes ->
                     val result = generator.prepare(routes, customizers, excluded)
                     if (result.omitted.isNotEmpty()) {

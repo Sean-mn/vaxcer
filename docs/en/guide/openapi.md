@@ -19,10 +19,13 @@ spec-version = "3.2.1"
 title = "Orders API"
 version = "1.4.0"
 servers = ["https://api.example.com"]
+exclude-paths = ["/health", "/health/live", "/health/ready", "/metrics"]
 ui = true
 ```
 
 With these settings, `GET /openapi.json` returns `"3.2.1"` in `openapi` and `"1.4.0"` in `info.version`. Swagger UI is at `GET /swagger-ui`.
+
+List each registered path pattern exactly as written in `exclude-paths`. Specify `/health` and `/health/live` separately. A match removes all HTTP methods for that path from the generated document and Swagger UI. The route still serves requests. Vaxcer automatically excludes the document path and the enabled UI path.
 
 When Vaxcer omits 3.2-only entries from a 3.1.0 document, it logs their locations in one `WARN` before the server starts listening. For example, a registered `QUERY` route still handles requests when the 3.1.0 document omits its operation. Set `spec-version` to `"3.2.0"` or `"3.2.1"` to include it.
 
@@ -38,7 +41,7 @@ path = "/v3/api-docs"
 ui = true
 ```
 
-`GET /v3/api-docs` returns the file unchanged with `Content-Type: application/json`. Swagger UI loads the same URL. Setting `source` bypasses `spec-version`, document customizers, and version filtering. Edit the JSON file to change the API title, version, servers, or security schemes.
+`GET /v3/api-docs` returns the file unchanged with `Content-Type: application/json`. Swagger UI loads the same URL. Setting `source` bypasses `spec-version`, `exclude-paths`, document customizers, and version filtering. Edit the JSON file to change the published paths, API title, version, servers, or security schemes.
 
 Clients resolve relative references. For example, if a 3.2 document has no `$self`, a `"$ref": "orders-path.json"` under `paths` resolves to `/v3/orders-path.json`. If the document sets `$self`, clients use that URI as the base. Serve the referenced file where clients will look for it. [OpenAPI base URI rules](https://spec.openapis.org/oas/v3.2.1.html#establishing-the-base-uri)
 
