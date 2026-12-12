@@ -21,7 +21,7 @@ import kotlin.test.assertEquals
 class ReturnValueWriterTest {
     private val codec = JacksonJsonCodec(defaultJsonMapper())
 
-    private inline fun <reified T> write(
+    private suspend inline fun <reified T> write(
         elements: Flow<T>,
         headers: HttpHeaders = HttpHeaders(),
         vararg accept: String,
@@ -67,7 +67,7 @@ class ReturnValueWriterTest {
     }
 
     @Test
-    fun `a negotiated stream preserves existing Vary fields on the default response`() {
+    fun `a negotiated stream preserves existing Vary fields on the default response`() = runTest {
         for ((vary, expected) in listOf("Origin" to listOf("Origin", "Accept"), "*" to listOf("*"), "Origin, accept" to listOf("Origin, accept"))) {
             val headers = HttpHeaders.of("Vary" to vary)
             val response = write(flowOf(1), headers)
@@ -78,18 +78,27 @@ class ReturnValueWriterTest {
     }
 
     @Test
-    fun `a not modified response for a negotiated stream varies by Accept like its full response`() {
+    fun `a not modified response varies by Accept like the full response it revalidates`() = runTest {
         val request = mockk<HttpRequest> { every { headers } returns HttpHeaders() }
-        val writer = ReturnValueWriter(codec, HttpStatus.OK, typeOf<ResponseEntity<Flow<Int>>>())
-        val response = writer.write(ResponseEntity<Flow<Int>>(null, HttpStatus.NOT_MODIFIED, HttpHeaders.of("Vary" to "Origin")), request)
-        assertEquals(listOf("Origin", "Accept"), response.headers.getAll("Vary"))
-        assertEquals(null, response.stream)
+        val writers = listOf(
+            ReturnValueWriter(codec, HttpStatus.OK, typeOf<ResponseEntity<Flow<Int>>>()),
+            ReturnValueWriter(codec, HttpStatus.OK, typeOf<ResponseEntity<String>>(), produces = listOf("text/plain", "application/json")),
+        )
+        for (writer in writers) {
+            val response = writer.write(ResponseEntity<Any>(null, HttpStatus.NOT_MODIFIED, HttpHeaders.of("Vary" to "Origin")), request)
+            assertEquals(listOf("Origin", "Accept"), response.headers.getAll("Vary"))
+            assertEquals(null, response.stream)
+        }
     }
 
     @Test
-    fun `a text stream encodes strings in the charset of its declared content type`() = runTest {
-        val response = write(flowOf("é"), HttpHeaders.of("Content-Type" to "text/plain;charset=ISO-8859-1"))
-        assertEquals(listOf(0xE9.toByte()), response.stream!!.toList().flatMap { it.toList() })
+    fun `text is encoded in the charset of its declared content type`() = runTest {
+        val latin1 = HttpHeaders.of("Content-Type" to "text/plain;charset=ISO-8859-1")
+        val stream = write(flowOf("é"), latin1)
+        assertEquals(listOf(0xE9.toByte()), stream.stream!!.toList().flatMap { it.toList() })
+        val request = mockk<HttpRequest> { every { headers } returns HttpHeaders() }
+        val text = ReturnValueWriter(codec, HttpStatus.OK, typeOf<ResponseEntity<String>>()).write(ResponseEntity("é", headers = latin1.copy()), request)
+        assertEquals(listOf(0xE9.toByte()), text.body.toList())
     }
 
     @Test
@@ -104,7 +113,7 @@ class ReturnValueWriterTest {
     }
 
     @Test
-    fun `an explicit SSE response keeps the handler's cache and buffering headers`() {
+    fun `an explicit SSE response keeps the handler's cache and buffering headers`() = runTest {
         val headers = HttpHeaders.of("Content-Type" to "text/event-stream", "Cache-Control" to "no-store", "X-Accel-Buffering" to "yes")
         val response = write(flowOf("ready"), headers)
         assertEquals("no-store", response.headers["Cache-Control"])
