@@ -1,5 +1,7 @@
 package io.vaxcer.web.http
 
+import kotlinx.coroutines.flow.Flow
+
 /**
  * A handler can return this type to set the status and headers. The body follows the usual serialization rules.
  */
@@ -22,6 +24,13 @@ public class ResponseEntity<out T>(
 
         public fun <T> created(location: String, body: T? = null): ResponseEntity<T> =
             ResponseEntity(body, HttpStatus.CREATED, HttpHeaders.of(HttpHeaders.LOCATION to location))
+
+        /**
+         * Streams a ZIP archive that a browser saves as [fileName]. [block] runs on the blocking worker pool while the response is sent.
+         * The status is already sent at that point, so an exception in [block] closes the connection.
+         */
+        public fun zip(fileName: String, block: suspend ZipWriter.() -> Unit): ResponseEntity<Flow<ByteArray>> =
+            ok(zipStream(block)).header(HttpHeader.CONTENT_TYPE, MediaType.APPLICATION_ZIP).attachment(fileName)
 
         public fun noContent(): ResponseEntity<Nothing> = ResponseEntity(null, HttpStatus.NO_CONTENT)
 

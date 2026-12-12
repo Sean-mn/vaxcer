@@ -619,6 +619,7 @@ public final class io/vaxcer/web/http/ResponseEntity$Companion {
 	public final fun ok (Ljava/lang/Object;)Lio/vaxcer/web/http/ResponseEntity;
 	public final fun status (Lio/vaxcer/web/http/HttpStatus;Ljava/lang/Object;)Lio/vaxcer/web/http/ResponseEntity;
 	public static synthetic fun status$default (Lio/vaxcer/web/http/ResponseEntity$Companion;Lio/vaxcer/web/http/HttpStatus;Ljava/lang/Object;ILjava/lang/Object;)Lio/vaxcer/web/http/ResponseEntity;
+	public final fun zip (Ljava/lang/String;Lkotlin/jvm/functions/Function2;)Lio/vaxcer/web/http/ResponseEntity;
 }
 
 public final class io/vaxcer/web/http/SameSite : java/lang/Enum {
@@ -716,6 +717,13 @@ public final class io/vaxcer/web/http/StandardHttpStatus : java/lang/Enum {
 	public final fun getHttpStatus ()Lio/vaxcer/web/http/HttpStatus;
 	public static fun valueOf (Ljava/lang/String;)Lio/vaxcer/web/http/StandardHttpStatus;
 	public static fun values ()[Lio/vaxcer/web/http/StandardHttpStatus;
+}
+
+public final class io/vaxcer/web/http/ZipWriter {
+	public final fun entry (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun entry (Ljava/lang/String;Ljava/nio/file/Path;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun entry (Ljava/lang/String;Lkotlinx/coroutines/flow/Flow;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun entry (Ljava/lang/String;[BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class io/vaxcer/web/json/JacksonJsonCodec : io/vaxcer/web/json/JsonCodec {
