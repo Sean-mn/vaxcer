@@ -4,7 +4,7 @@ description: Cache 인터페이스로 로컬 또는 Redis에 조회 결과를 �
 
 # 조회 캐시
 
-조회 결과를 한 프로세스 안에서만 재사용하려면 `LocalCache`를, 여러 서버에서 공유하려면 Redis를 사용하세요. `1.4.0-SNAPSHOT`의 `vaxcer` 의존성에는 `Cache<K, V>`와 `LocalCache<K, V>`가 포함되어 있습니다. 서비스는 생성자로 `Cache`를 주입받습니다. 저장소는 `@Configuration`의 팩토리 메서드에서 선택합니다.
+조회 결과를 한 프로세스 안에서만 재사용하려면 `LocalCache`를, 여러 서버에서 공유하려면 Redis를 사용하세요. `vaxcer` 의존성에는 `Cache<K, V>`와 `LocalCache<K, V>`가 포함되어 있습니다. 서비스는 생성자로 `Cache`를 주입받습니다. 저장소는 `@Configuration`의 팩토리 메서드에서 선택합니다.
 
 `Cache`의 세 메서드는 모두 `suspend` 함수입니다.
 

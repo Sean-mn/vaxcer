@@ -4,7 +4,7 @@ description: Build a native executable with GraalVM and register reflection meta
 
 # Native images
 
-Start with the [getting-started application](./getting-started) and configure Gradle to [resolve the development snapshot](./getting-started#development-snapshot). Add [KSP](./ksp) and the GraalVM Native Build Tools plugin to the app’s `build.gradle.kts`. The build uses metadata from the framework JAR and metadata that KSP generates for the app. You can skip the tracing agent for this example.
+In the [getting-started application](./getting-started), add [KSP](./ksp) and the GraalVM Native Build Tools plugin to `build.gradle.kts`. The build uses metadata from the framework JAR and metadata that KSP generates for the app. You can skip the tracing agent for this example.
 
 ```kotlin
 plugins {

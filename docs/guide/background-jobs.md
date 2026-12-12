@@ -4,7 +4,7 @@ description: 고정 지연 또는 cron 식으로 반복 작업을 등록하는 �
 
 # 백그라운드 작업
 
-작업을 마칠 때마다 일정 시간 기다리려면 `fixedDelayWorker`를 사용하세요. 매일 새벽 3시처럼 실행 시각이 정해져 있으면 `cronWorker`를 사용하세요. 두 함수 모두 `1.4.0-SNAPSHOT`에서 사용할 수 있습니다.
+작업을 마칠 때마다 일정 시간 기다리려면 `fixedDelayWorker`를 사용하세요. 매일 새벽 3시처럼 실행 시각이 정해져 있으면 `cronWorker`를 사용하세요.
 
 `@Configuration` 클래스에서 `@Vaxel`을 붙인 함수로 워커를 등록하세요. 아래 두 예시는 앱에서 제공하는 `Cache.removeExpired()`를 호출합니다.
 

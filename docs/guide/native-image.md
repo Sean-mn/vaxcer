@@ -4,7 +4,7 @@ description: GraalVM으로 네이티브 실행 파일 빌드하기와 리플렉�
 
 # 네이티브 이미지
 
-[시작하기 예제](./getting-started)에 [개발 스냅샷용 Gradle 설정](./getting-started#development-snapshot)을 적용하세요. 앱의 `build.gradle.kts`에 [KSP](./ksp)와 GraalVM Native Build Tools 플러그인을 추가하세요. 빌드에는 프레임워크 JAR에 포함된 메타데이터와 KSP가 생성한 앱 메타데이터를 사용합니다. 이 예제에서는 tracing agent를 생략할 수 있습니다.
+[시작하기 예제](./getting-started)의 `build.gradle.kts`에 [KSP](./ksp)와 GraalVM Native Build Tools 플러그인을 추가하세요. 빌드에는 프레임워크 JAR에 포함된 메타데이터와 KSP가 생성한 앱 메타데이터를 사용합니다. 이 예제에서는 tracing agent를 생략할 수 있습니다.
 
 ```kotlin
 plugins {

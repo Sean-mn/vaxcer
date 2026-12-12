@@ -4,7 +4,7 @@ description: Schedule recurring work with a fixed delay or a five-field cron exp
 
 # Background jobs
 
-Use `fixedDelayWorker` to wait a set interval after a task finishes. Use `cronWorker` to run a task at a specific local time. Both are available in `1.4.0-SNAPSHOT`.
+Use `fixedDelayWorker` to wait a set interval after a task finishes. Use `cronWorker` to run a task at a specific local time.
 
 Register the worker as an `@Vaxel` in a `@Configuration` class. Both examples use an application-provided `Cache` with a `removeExpired()` method.
 

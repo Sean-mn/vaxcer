@@ -4,7 +4,7 @@ description: Select local or Redis storage for lookup results through the Cache 
 
 # Caching lookups
 
-Use `LocalCache` to reuse lookup results within one process, or Redis to share them across servers. The `vaxcer` dependency includes `Cache<K, V>` and `LocalCache<K, V>` in `1.4.0-SNAPSHOT`. Inject `Cache` into the service constructor and choose the storage in a `@Configuration` factory method.
+Use `LocalCache` to reuse lookup results within one process, or Redis to share them across servers. The `vaxcer` dependency includes `Cache<K, V>` and `LocalCache<K, V>`. Inject `Cache` into the service constructor and choose the storage in a `@Configuration` factory method.
 
 All three `Cache` methods are suspending functions.
 

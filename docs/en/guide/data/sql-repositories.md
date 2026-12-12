@@ -4,7 +4,7 @@ description: Declare SELECT queries on Kotlin interfaces and generate their impl
 
 # SQL repositories
 
-In `1.4.0-SNAPSHOT`, declare a query with `@Select` on a `@Repository` interface. KSP generates the implementation at compile time. Add `vaxcer-data` and apply the [vaxcer KSP processor](../ksp) to the module that declares the interface. The application needs a configured `DatabaseClient`. [Database connections](./rdb/)
+Declare a query with `@Select` on a `@Repository` interface. KSP generates the implementation at compile time. Add `vaxcer-data` and apply the [vaxcer KSP processor](../ksp) to the module that declares the interface. The application needs a configured `DatabaseClient`. [Database connections](./rdb/)
 
 ## Declare the repository {#declare-repository}
 
