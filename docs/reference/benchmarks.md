@@ -4,7 +4,7 @@ description: Vaxcer, Ktor, Spring WebFlux의 처리량, 지연 시간, 요청당
 
 # 벤치마크
 
-2026년 12월 12일에 Vaxcer 1.4.0, Ktor 3.6.2, Spring Boot 4.2.0의 WebFlux를 한 장비에서 차례로 실행했습니다. Vaxcer는 같은 컨트롤러를 리플렉션으로 호출하는 앱과 KSP로 호출 코드를 생성한 앱을 따로 빌드했습니다.
+2026년 12월 12일에 Vaxcer 1.4.0-SNAPSHOT, Ktor 3.6.2, Spring Boot 4.2.0의 WebFlux를 한 장비에서 차례로 실행했습니다. Vaxcer는 같은 컨트롤러를 리플렉션으로 호출하는 앱과 KSP로 호출 코드를 생성한 앱을 따로 빌드했습니다.
 
 이 측정을 재현하려면 프레임워크와 벤치마크 코드가 들어 있는 커밋 `e98be8c`를 사용하세요.
 
