@@ -6,7 +6,7 @@ description: Stream Flow responses as JSON arrays, NDJSON, or SSE. Read streamin
 
 ## Responses
 
-When a handler returns `Flow<T>`, the server sends each element as an HTTP chunk as it becomes available. The element type and the request's `Accept` header determine the response format.
+When a handler returns `Flow<T>`, the server sends each element as it becomes available. The element type and the request's `Accept` header determine the response format.
 
 | Condition | Format |
 |---|---|
@@ -33,6 +33,8 @@ Create an event with `ServerSentEvent(data, event, id, retry, comment)`. The ser
 - Return `ResponseEntity<Flow<T>>` to set the status and headers.
 
 Use `HttpResponse.stream(chunks, contentType)` to send byte chunks directly. If you set `Content-Length`, the stream must produce exactly that many bytes. A mismatch aborts the transfer.
+
+For a stream without `Content-Length`, HTTP/1.1 uses chunked transfer and HTTP/1.0 signals the end of the body by closing the connection. With a declared length, an HTTP/1.0 connection can be reused if the client requests `Connection: keep-alive`. The server skips compression for HTTP/1.0 streaming responses.
 
 ## Request body
 

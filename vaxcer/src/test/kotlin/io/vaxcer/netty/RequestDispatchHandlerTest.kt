@@ -8,6 +8,7 @@ import io.netty.handler.codec.http.FullHttpResponse
 import io.netty.handler.codec.http.HttpHeaderNames
 import io.netty.handler.codec.http.HttpMethod
 import io.netty.handler.codec.http.HttpVersion
+import io.netty.handler.codec.http.LastHttpContent
 import io.netty.handler.codec.http.HttpResponse as NettyResponse
 import io.netty.handler.timeout.IdleStateEvent
 import io.vaxcer.web.WebHandler
@@ -16,6 +17,7 @@ import io.vaxcer.web.http.HttpResponse
 import io.vaxcer.web.server.ServerConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
@@ -104,5 +106,49 @@ class RequestDispatchHandlerTest {
         assertEquals("3", headers.get(HttpHeaderNames.CONTENT_LENGTH))
         assertFalse(headers.contains(HttpHeaderNames.TRANSFER_ENCODING))
         assertFalse(channel.isActive)
+    }
+
+    @Test
+    fun `when an HTTP 1_0 stream has no declared length then connection close delimits it`() {
+        coEvery { web.handle(any()) } returns HttpResponse.stream(flowOf(byteArrayOf(1)))
+        val request = DefaultFullHttpRequest(HttpVersion.HTTP_1_0, HttpMethod.GET, "/stream")
+        request.headers().set(HttpHeaderNames.CONNECTION, "keep-alive")
+        channel.writeInbound(request)
+
+        val headers = channel.readOutbound<NettyResponse>().headers()
+        assertFalse(headers.contains(HttpHeaderNames.TRANSFER_ENCODING))
+        assertFalse(headers.contains(HttpHeaderNames.CONTENT_LENGTH))
+        assertEquals("close", headers.get(HttpHeaderNames.CONNECTION))
+        assertFalse(channel.isActive)
+    }
+
+    @Test
+    fun `when an HTTP 1_0 HEAD stream has a declared length then it can keep the connection alive`() {
+        var collected = false
+        coEvery { web.handle(any()) } returns HttpResponse(
+            headers = HttpHeaders.of("Content-Length" to "1"),
+            stream = flow { collected = true },
+        )
+        val request = DefaultFullHttpRequest(HttpVersion.HTTP_1_0, HttpMethod.HEAD, "/stream")
+        request.headers().set(HttpHeaderNames.CONNECTION, "keep-alive")
+        channel.writeInbound(request)
+
+        val headers = channel.readOutbound<NettyResponse>().headers()
+        assertEquals("1", headers.get(HttpHeaderNames.CONTENT_LENGTH))
+        assertEquals("keep-alive", headers.get(HttpHeaderNames.CONNECTION))
+        assertFalse(headers.contains(HttpHeaderNames.TRANSFER_ENCODING))
+        assertEquals(0, channel.readOutbound<LastHttpContent>().content().readableBytes())
+        assertFalse(collected)
+        assertTrue(channel.isActive)
+    }
+
+    @Test
+    fun `when an HTTP 1_1 stream has no declared length then it uses chunked transfer`() {
+        coEvery { web.handle(any()) } returns HttpResponse.stream(flowOf(byteArrayOf(1)))
+        channel.writeInbound(DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, "/stream"))
+
+        val headers = channel.readOutbound<NettyResponse>().headers()
+        assertEquals("chunked", headers.get(HttpHeaderNames.TRANSFER_ENCODING))
+        assertTrue(channel.isActive)
     }
 }

@@ -6,7 +6,7 @@ description: Flow 응답 (JSON 배열, NDJSON, SSE), 요청 본문 스트리밍,
 
 ## 응답
 
-핸들러가 `Flow<T>`를 반환하면 서버는 전체 결과를 기다리지 않고 각 요소가 준비될 때마다 HTTP 청크로 보냅니다. 요소 타입과 요청의 `Accept` 헤더에 따라 응답 형식이 달라집니다.
+핸들러가 `Flow<T>`를 반환하면 서버는 각 요소가 준비될 때마다 전송합니다. 요소 타입과 요청의 `Accept` 헤더에 따라 응답 형식이 달라집니다.
 
 | 조건 | 형식 |
 |---|---|
@@ -33,6 +33,8 @@ fun prices(): Flow<ServerSentEvent<Price>> =
 - 상태와 헤더를 바꾸려면 `ResponseEntity<Flow<T>>`를 반환합니다.
 
 바이트 청크를 직접 보낼 때는 `HttpResponse.stream(chunks, contentType)`을 사용하세요. `Content-Length`를 지정하면 스트림이 생성하는 전체 바이트 수와 일치해야 합니다. 바이트 수가 다르면 서버가 전송을 중단합니다.
+
+`Content-Length`가 없는 스트림은 HTTP/1.1에서 청크 방식으로 전송합니다. HTTP/1.0에서는 연결을 닫아 본문의 끝을 알립니다. 길이를 지정하면 HTTP/1.0에서도 클라이언트가 `Connection: keep-alive`를 요청한 연결을 재사용할 수 있습니다. 서버는 HTTP/1.0 스트리밍 응답을 압축하지 않습니다.
 
 ## 요청 본문
 
