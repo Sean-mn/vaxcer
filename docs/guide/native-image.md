@@ -16,8 +16,8 @@ plugins {
 kotlin { jvmToolchain(25) }
 
 dependencies {
-    implementation("io.github.vaxcer:vaxcer:1.4.0-SNAPSHOT")
-    ksp("io.github.vaxcer:vaxcer-ksp:1.4.0-SNAPSHOT")
+    implementation("io.github.vaxcer:vaxcer:1.4.0")
+    ksp("io.github.vaxcer:vaxcer-ksp:1.4.0")
 }
 
 graalvmNative {
@@ -50,14 +50,23 @@ curl http://localhost:8080/greet/kim
 
 GraalVM 25에서는 `vaxcer-metrics`의 Prometheus 수집 경로와 `vaxcer-security`의 HTTPS 공개 키 조회를 사용할 수 있습니다. 보안 모듈이 JWKS 요청에 필요한 HTTPS URL 프로토콜을 빌드할 때 등록합니다.
 
-GraalVM 25 네이티브 이미지에서 XML, YAML, CBOR, Smile [요청과 응답](./formats), CSV 응답, 파일과 ZIP 다운로드가 JVM과 같은 결과를 내는지 확인했습니다.
-
 네이티브 이미지에서 `vaxcer-data-kafka`를 PLAINTEXT 브로커에 연결해 다음 동작을 확인했습니다.
 
 - KSP로 등록한 구독이 기본 바이트 배열 직렬화로 메시지를 받고 오프셋을 커밋합니다.
 - KSP로 등록한 주기 작업에 `KafkaTopicInspector`를 주입해 토픽 ID와 파티션 오프셋을 읽습니다. [주기 작업 등록](./background-jobs#fixed-delay-jobs)
 
-`samples/native-check`는 네이티브 이미지에서 다음 동작을 확인합니다. `vaxcer-openapi` 문서 생성과 어노테이션, Kotlin 컬렉션과 `Pair`·`Triple` 직렬화, h2c HTTP/2와 동시 스트림 설정, 멀티파트 임시 파일 저장, 스트리밍 본문 읽기 타임아웃, 정적 파일의 `ETag`·`Range`·사전 압축 파일, WebSocket permessage-deflate, 정상 종료입니다. CI가 GraalVM 25 컨테이너에서 이 검사를 실행합니다. 로컬에서는 저장소 루트에서 `docker build -f samples/native-check/Dockerfile -t vaxcer-native-check . && docker run --rm vaxcer-native-check`로 실행합니다.
+CI는 GraalVM 25 컨테이너에서 `samples/native-check`를 빌드한 뒤 실행 파일에 HTTP 요청을 보내 다음 동작을 검사합니다.
+
+- **문서와 직렬화** — OpenAPI 문서 생성과 어노테이션, Kotlin 컬렉션과 `Pair`·`Triple` 직렬화
+- **요청과 응답 본문** — XML·YAML·CBOR·Smile [요청과 응답](./formats), CSV 응답, 파일과 ZIP 다운로드, `View`의 HTML 렌더링
+- **서버 동작** — h2c HTTP/2와 동시 스트림 설정, 멀티파트 임시 파일, 스트리밍 본문 읽기 타임아웃, 정적 파일의 `ETag`·`Range`·사전 압축 파일, WebSocket permessage-deflate, 정상 종료
+
+같은 검사를 로컬에서 실행하려면 저장소 루트에서 다음 명령을 실행하세요.
+
+```sh
+docker build -f samples/native-check/Dockerfile -t vaxcer-native-check .
+docker run --rm vaxcer-native-check
+```
 
 ## 메타데이터 범위
 
