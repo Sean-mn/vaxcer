@@ -18,7 +18,6 @@ kotlin { jvmToolchain(25) }
 dependencies {
     implementation("io.github.vaxcer:vaxcer:1.4.0-SNAPSHOT")
     ksp("io.github.vaxcer:vaxcer-ksp:1.4.0-SNAPSHOT")
-    runtimeOnly("ch.qos.logback:logback-classic:1.6.8")
 }
 
 graalvmNative {

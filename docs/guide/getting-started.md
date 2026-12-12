@@ -24,7 +24,7 @@ application { mainClass.set("com.example.AppKt") }
 
 dependencies {
     implementation("io.github.vaxcer:vaxcer:1.3.0")
-    runtimeOnly("ch.qos.logback:logback-classic:1.6.8") // SLF4J implementation. Other providers also work.
+    runtimeOnly("ch.qos.logback:logback-classic:1.6.8") // Add a provider for vaxcer 1.3.0.
 }
 ```
 
@@ -100,6 +100,24 @@ dependencies {
     implementation("io.github.vaxcer:vaxcer:1.4.0-SNAPSHOT")
 }
 ```
+
+`main`의 `vaxcer` 의존성은 런타임에 Logback을 가져옵니다. 앞의 1.3.0 예제에서 `main`으로 전환했다면 직접 추가한 Logback 의존성을 지워도 서버 로그를 볼 수 있습니다. 로그 레벨과 출력 형식은 앱의 `src/main/resources/logback.xml`에서 설정하세요.
+
+### 로깅 구현체 교체 {#replace-the-logging-provider}
+
+다른 SLF4J 2.x 구현체를 쓰려면 앱의 `build.gradle.kts`에서 기본 Logback을 제외하세요. 예를 들어 아래 설정은 앱 실행과 테스트에 `slf4j-simple`을 사용합니다. 앱에 원하는 구현체가 이미 있으면 제외 설정만 추가하세요.
+
+```kotlin
+configurations.configureEach {
+    exclude(group = "ch.qos.logback", module = "logback-classic")
+}
+
+dependencies {
+    runtimeOnly("org.slf4j:slf4j-simple:2.0.20")
+}
+```
+
+`./gradlew dependencies --configuration runtimeClasspath`로 실행 시 사용할 구현체를 확인하세요. 런타임에는 SLF4J 구현체를 하나만 두세요. [SLF4J의 복수 구현체 안내](https://www.slf4j.org/codes.html#multiple_bindings)
 
 ## 소스에서 빌드 {#build-from-source}
 
@@ -181,6 +199,6 @@ vaxcer를 빌드하려면 JDK 25가 필요합니다. 애플리케이션은 Java 
 | kotlinx-coroutines | 1.11.0 |
 | Netty | 4.2.22.Final |
 | Jackson | 3.3.0 (`tools.jackson`, Jackson 2와 패키지가 다릅니다) |
-| SLF4J | 2.x API. 로깅 구현은 애플리케이션에서 선택합니다 |
+| SLF4J | 2.x API. `vaxcer`의 기본 런타임 구현은 Logback입니다. [구현체 교체](#replace-the-logging-provider) |
 
 Linux용 epoll과 macOS용 kqueue 네이티브 라이브러리는 각각 x86_64와 aarch64용으로 제공됩니다. 그 밖의 환경에서는 NIO를 사용합니다.

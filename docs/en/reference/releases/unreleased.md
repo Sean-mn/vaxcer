@@ -6,6 +6,7 @@ description: OpenAPI 3.2, Flyway migrations, and HTTP parameter validation
 
 These changes are on `main` after 1.3.0. To use them, build from `main` or use a snapshot that includes the change you need. [Use a development snapshot](../../guide/getting-started#development-snapshot)
 
+- **Logging** — The `vaxcer` application dependency includes Logback at runtime. If your application already uses another SLF4J provider, exclude Logback. [Replace the logging provider](../../guide/getting-started#replace-the-logging-provider)
 - **OpenAPI** — In 1.3.0, the first document request triggered OpenAPI 3.1.0 generation. The application now prepares the document at startup. The default is still 3.1.0, with 3.2.0 and 3.2.1 also available. You can serve a JSON file from the classpath or exclude paths and reference request and response schemas in a generated document. [OpenAPI guide](../../guide/openapi)
 - **Controllers** — You can apply Jakarta Validation constraints to path and query parameters. To check the input format of an integer or enum, set `strict = true` on `@PathVariable` or `@RequestParam`. [Request validation](../../guide/validation) · [Parameter conversion](../../guide/controllers)
 - **SQL** — You can run Flyway migrations before the server accepts requests. KSP can generate implementations of `@Select` methods on a `@Repository` interface. [Configure Flyway](../../guide/data/flyway) · [SQL repositories](../../guide/data/sql-repositories)

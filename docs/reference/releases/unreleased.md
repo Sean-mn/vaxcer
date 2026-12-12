@@ -6,6 +6,7 @@ description: OpenAPI 3.2, Flyway 마이그레이션, HTTP 파라미터 검증
 
 `main`에는 1.3.0 이후의 변경 사항이 들어 있습니다. 이 기능을 사용하려면 `main`에서 빌드하거나 해당 변경을 포함한 스냅샷을 사용하세요. [개발 스냅샷 사용 방법](../../guide/getting-started#development-snapshot)
 
+- **로깅** — `vaxcer`가 Logback을 런타임 의존성으로 가져옵니다. 기존 앱이 다른 SLF4J 구현체를 쓰면 Logback을 제외하세요. [로깅 구현체 교체](../../guide/getting-started#replace-the-logging-provider)
 - **OpenAPI** — 1.3.0에서는 첫 문서 요청 때 OpenAPI 3.1.0 문서를 생성했습니다. 이제 앱 시작 시 문서를 준비합니다. 3.1.0이 기본값이며 3.2.0과 3.2.1도 선택할 수 있습니다. 클래스패스의 JSON 파일을 그대로 제공하거나, 생성 문서에서 경로를 제외하고 요청·응답 스키마를 참조할 수 있습니다. [OpenAPI 가이드](../../guide/openapi)
 - **컨트롤러** — 경로·쿼리 파라미터에 Jakarta Validation 제약을 적용할 수 있습니다. 정수나 열거형의 입력 형식까지 검사하려면 `@PathVariable` 또는 `@RequestParam`에 `strict = true`를 지정하세요. [요청 검증](../../guide/validation) · [파라미터 변환](../../guide/controllers)
 - **SQL** — 서버가 요청을 받기 전에 Flyway 마이그레이션을 실행할 수 있습니다. KSP는 `@Repository` 인터페이스에 선언한 `@Select` 메서드의 구현을 생성합니다. [Flyway 설정](../../guide/data/flyway) · [SQL 저장소](../../guide/data/sql-repositories)

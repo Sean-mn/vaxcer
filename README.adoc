@@ -23,10 +23,13 @@ repositories {
 
 dependencies {
     implementation("io.github.vaxcer:vaxcer:1.3.0")
+    runtimeOnly("ch.qos.logback:logback-classic:1.6.8")
 }
 ----
 
-To see server logs, include an SLF4J provider such as Logback in your application. See https://central.sonatype.com/artifact/io.github.vaxcer/vaxcer[Maven Central] for published releases.
+The example adds Logback to show server logs with 1.3.0. On `main`, the `vaxcer` dependency already includes Logback at runtime. You can link:docs/en/guide/getting-started.md#replace-the-logging-provider[replace it with another SLF4J provider].
+
+See https://central.sonatype.com/artifact/io.github.vaxcer/vaxcer[Maven Central] for published releases.
 
 To try the latest changes on `main`, link:docs/en/guide/getting-started.md#build-from-source[build from a local checkout].
 

@@ -24,7 +24,7 @@ application { mainClass.set("com.example.AppKt") }
 
 dependencies {
     implementation("io.github.vaxcer:vaxcer:1.3.0")
-    runtimeOnly("ch.qos.logback:logback-classic:1.6.8") // SLF4J implementation. Other providers also work.
+    runtimeOnly("ch.qos.logback:logback-classic:1.6.8") // Add a provider for vaxcer 1.3.0.
 }
 ```
 
@@ -100,6 +100,24 @@ dependencies {
     implementation("io.github.vaxcer:vaxcer:1.4.0-SNAPSHOT")
 }
 ```
+
+On `main`, the `vaxcer` dependency includes Logback at runtime. If you switch from the 1.3.0 example above, you can remove its explicit Logback dependency. Set log levels and output formats in the application's `src/main/resources/logback.xml`.
+
+### Replace the logging provider
+
+To use another SLF4J 2.x provider, exclude the default Logback dependency in the application's `build.gradle.kts`. This example uses `slf4j-simple` for both the application and its tests. If the app already includes the desired provider, add only the exclusion.
+
+```kotlin
+configurations.configureEach {
+    exclude(group = "ch.qos.logback", module = "logback-classic")
+}
+
+dependencies {
+    runtimeOnly("org.slf4j:slf4j-simple:2.0.20")
+}
+```
+
+Run `./gradlew dependencies --configuration runtimeClasspath` to check which provider the app will use. Keep one SLF4J provider on the runtime classpath. [SLF4J guide to multiple providers](https://www.slf4j.org/codes.html#multiple_bindings)
 
 ## Build from source
 
@@ -181,6 +199,6 @@ The table lists dependency versions on `main`. If your app sets these versions d
 | kotlinx-coroutines | 1.11.0 |
 | Netty | 4.2.22.Final |
 | Jackson | 3.3.0 (`tools.jackson`, a different package from Jackson 2) |
-| SLF4J | 2.x API. Choose a logging provider in the application. |
+| SLF4J | 2.x API. The default runtime provider for `vaxcer` is Logback. [Replace the provider](#replace-the-logging-provider) |
 
 The native epoll (Linux) and kqueue (macOS) libraries ship for x86_64 and aarch64. Other environments use NIO.
