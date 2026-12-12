@@ -13,7 +13,7 @@ On HTTP/1.1, the server limits idle time and the time it takes to read a request
 | Key | Default | Behavior |
 |---|---|---|
 | `idle-timeout` | `60s` | Closes a connection that has no request in progress and no traffic. A running handler or response stream keeps the connection open. |
-| `request-read-timeout` | `30s` | On HTTP/1.1, the headers and any buffered body must arrive within this time after the first byte. This timer does not apply to HTTP/2 streams. |
+| `request-read-timeout`{#request-read-timeout} | `30s` | Limits the time to read HTTP/1.1 request headers and any buffered body. The timer normally starts with the first byte of the request. It does not apply to HTTP/2 streams. |
 | `request-timeout` | `0s` (off) | Cancels a handler that does not produce a response within this time and returns 503. |
 | `body-read-timeout` | `30s` | If no body data arrives for this long, the streaming body reader throws an exception with status 408. The server closes the HTTP/1.1 connection or the affected HTTP/2 stream. |
 
@@ -25,9 +25,10 @@ body-read-timeout = "30s"
 request-timeout = "10s"
 ```
 
-Set a value to `0s` to turn that limit off. The timeouts do not cover these cases:
+Set a value to `0s` to turn that limit off.
 
 - A streaming route stops the `request-read-timeout` timer when its headers arrive and applies `body-read-timeout` to the body. That timer counts only time without data. Time in which the server pauses socket reads because the handler reads slowly does not count.
+- When one HTTP/1.1 read contains the end of a request and only part of the next request's headers, the next `request-read-timeout` starts when more bytes arrive. Until then, `idle-timeout` can close an idle connection. If the same read contains all the next request's headers, the read timer already covers its buffered body.
 - `request-timeout` starts when the filter chain runs and ends when it returns an `HttpResponse`. It does not include the time to send a response stream.
 - `request-timeout` cancels the coroutine. A blocking call in a `@Blocking` handler does not respond to cancellation, so the 503 goes out after the call returns.
 

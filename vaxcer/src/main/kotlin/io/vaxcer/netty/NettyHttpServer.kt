@@ -161,9 +161,9 @@ internal class NettyHttpServer(
     private fun addHttp1(pipeline: ChannelPipeline, timer: RequestReadTimer?) {
         pipeline.addLast(KEEP_ALIVE, HttpServerKeepAliveHandler())
         config.compression?.let { pipeline.addLast(COMPRESSOR, ResponseCompressor(it)) }
-        pipeline.addLast(STREAMING_BODY, StreamingBodyHandler(webHandler, config.maxStreamingContentLength, config.bodyReadTimeout.inWholeNanoseconds))
-        pipeline.addLast(AGGREGATOR, HttpObjectAggregator(config.maxContentLength))
+        pipeline.addLast(STREAMING_BODY, StreamingBodyHandler(webHandler, config.maxStreamingContentLength, config.bodyReadTimeout.inWholeNanoseconds, timer))
         timer?.let { pipeline.addLast(READ_TIMER_END, it.end) }
+        pipeline.addLast(AGGREGATOR, HttpObjectAggregator(config.maxContentLength))
         pipeline.addLast(DISPATCHER, RequestDispatchHandler(webHandler, runtime, observer, config))
     }
 

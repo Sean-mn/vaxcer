@@ -29,7 +29,7 @@ TOML 파일의 `[vaxcer.env]` 아래에 각 속성 경로와 연결할 환경 �
 | `vaxcer.server.shutdown` | `graceful` | `graceful`: 처리 중인 요청을 기다린 뒤 종료. `immediate`: 바로 연결을 닫음 |
 | `vaxcer.server.shutdown-grace-period` | `10s` | `graceful` 종료에서 처리 중인 요청을 기다리는 최대 시간 |
 | `vaxcer.server.idle-timeout` | `60s` | 처리 중인 요청과 송수신이 없는 연결을 닫는 시간. `0s`이면 끔 |
-| `vaxcer.server.request-read-timeout` | `30s` | HTTP/1.1에서 첫 바이트부터 요청 헤더와 버퍼링하는 본문을 모두 받을 때까지의 제한 시간. `0s`이면 끔 |
+| `vaxcer.server.request-read-timeout` | `30s` | HTTP/1.1 요청 헤더와 버퍼링하는 본문을 읽는 제한 시간. `0s`이면 끔. [요청별 타이머 시작 시점](../guide/server#request-read-timeout) |
 | `vaxcer.server.request-timeout` | `0s` | 필터와 핸들러가 응답을 반환할 때까지의 제한 시간. 넘으면 503. `0s`이면 끔 |
 | `vaxcer.server.body-read-timeout` | `30s` | 이 시간 동안 스트리밍 본문 데이터가 오지 않으면 본문을 읽는 코드에서 408 예외가 발생하고 HTTP/1.1 연결 또는 해당 HTTP/2 스트림이 닫힘. 백프레셔로 읽기를 멈춘 시간은 제외. `0s`이면 끔 |
 | `vaxcer.server.ssl.enabled` | `false` | HTTPS 사용 여부 |
