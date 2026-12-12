@@ -15,7 +15,9 @@ import io.vaxcer.web.resource.StaticResources
 import io.vaxcer.web.template.TemplateEngine
 import io.vaxcer.web.template.View
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -28,7 +30,7 @@ import kotlin.reflect.full.starProjectedType
 /**
  * Converts a handler return value into an HTTP response.
  *
- * - `HttpResponse` is returned directly.
+ * - `HttpResponse` supplies its own status, headers, and body.
  * - `ResponseEntity` supplies the status and headers. Its body follows the rules below.
  * - `Unit` or null produces an empty body.
  * - The media type comes from the `Content-Type` header, then from [produces], then from the body type:
@@ -46,6 +48,7 @@ internal class ReturnValueWriter(
     private val bodyWriters: List<MessageBodyWriter> = emptyList(),
     private val templateEngine: TemplateEngine? = null,
     private val description: String = "Handler",
+    private val offload: Boolean = false,
 ) {
     private val returnsUnit = returnType.classifier == Unit::class
 
@@ -75,11 +78,19 @@ internal class ReturnValueWriter(
         }
     }
 
-    suspend fun write(value: Any?, request: HttpRequest): HttpResponse = when {
-        value is HttpResponse -> value
-        value is ResponseEntity<*> -> body(value.body, value.status, value.headers.copy(), request)
-        returnsUnit -> HttpResponse(defaultStatus)
-        else -> body(value, defaultStatus, HttpHeaders(), request)
+    suspend fun write(value: Any?, request: HttpRequest): HttpResponse {
+        val response = when {
+            value is HttpResponse -> value
+            value is ResponseEntity<*> -> body(value.body, value.status, value.headers.copy(), request)
+            returnsUnit -> HttpResponse(defaultStatus)
+            else -> body(value, defaultStatus, HttpHeaders(), request)
+        }
+        val stream = response.stream
+        if (!offload || stream == null) return response
+        // A producer can reuse its byte buffer. Copy its raw chunks before they leave the worker.
+        val chunks = if (value is HttpResponse) stream.map { it.copyOf() } else stream
+        // A blocked socket must also slow down the producer on the worker pool.
+        return HttpResponse(response.status, response.headers, response.body, chunks.flowOn(BlockingDispatcher.dispatcher).buffer(0))
     }
 
     private suspend fun body(value: Any?, status: HttpStatus, headers: HttpHeaders, request: HttpRequest): HttpResponse {
@@ -204,7 +215,7 @@ internal class ReturnValueWriter(
             }
             NDJSON -> source.map { codec.write(it) + NEWLINE }
             TEXT -> charset(contentType).let { charset -> source.map { (it as String).toByteArray(charset) } }
-            OCTET -> source.map { it as ByteArray }
+            OCTET -> if (offload) source.map { (it as ByteArray).copyOf() } else source.map { it as ByteArray }
             else -> jsonArray(source)
         }
         headers[HttpHeaders.CONTENT_TYPE] = contentType
