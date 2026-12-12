@@ -50,6 +50,8 @@ curl http://localhost:8080/greet/kim
 
 On GraalVM 25, `vaxcer-metrics` supports Prometheus scraping and `vaxcer-security` supports HTTPS public key retrieval. The security module registers the HTTPS protocol at build time for JWKS requests.
 
+In a GraalVM 25 native image, XML, YAML, CBOR, and Smile [requests and responses](./formats), CSV responses, and file and ZIP downloads gave the same results as on the JVM.
+
 With a PLAINTEXT broker, `vaxcer-data-kafka` was verified in a native image for two tasks.
 
 - A KSP-registered subscription receives messages with the default byte-array serialization and commits offsets.

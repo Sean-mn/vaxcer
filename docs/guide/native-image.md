@@ -50,6 +50,8 @@ curl http://localhost:8080/greet/kim
 
 GraalVM 25에서는 `vaxcer-metrics`의 Prometheus 수집 경로와 `vaxcer-security`의 HTTPS 공개 키 조회를 사용할 수 있습니다. 보안 모듈이 JWKS 요청에 필요한 HTTPS URL 프로토콜을 빌드할 때 등록합니다.
 
+GraalVM 25 네이티브 이미지에서 XML, YAML, CBOR, Smile [요청과 응답](./formats), CSV 응답, 파일과 ZIP 다운로드가 JVM과 같은 결과를 내는지 확인했습니다.
+
 네이티브 이미지에서 `vaxcer-data-kafka`를 PLAINTEXT 브로커에 연결해 다음 동작을 확인했습니다.
 
 - KSP로 등록한 구독이 기본 바이트 배열 직렬화로 메시지를 받고 오프셋을 커밋합니다.

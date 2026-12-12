@@ -6,6 +6,9 @@ description: OpenAPI 3.2, Flyway 마이그레이션, HTTP 파라미터 검증
 
 `main`에는 1.3.0 이후의 변경 사항이 들어 있습니다. 이 기능을 사용하려면 `main`에서 빌드하거나 해당 변경을 포함한 스냅샷을 사용하세요. [개발 스냅샷 사용 방법](../../guide/getting-started#development-snapshot)
 
+- **응답 형식** — `@Produces`로 객체를 XML, YAML, CSV, CBOR, Smile로 보내거나 문자열을 HTML과 JavaScript로 보낼 수 있습니다. 형식을 여러 개 지정하면 `Accept`로 고릅니다. `MessageBodyWriter`로 형식을 추가할 수 있습니다. `ResponseEntity.zip`은 여러 파일을 ZIP으로 스트리밍합니다. `Path`나 `File`을 반환하면 경로를 담은 JSON 대신 파일 내용을 보냅니다. [요청과 응답 형식](../../guide/formats)
+- **요청 형식** — `@Consumes`를 붙인 핸들러는 `@RequestBody`를 XML, YAML, CBOR, Smile로도 읽습니다. `@Consumes`를 생략하면 객체 본문은 JSON으로 읽습니다. [요청 본문](../../guide/formats#request-body)
+- **HTML 템플릿** — `TemplateEngine`을 구현해 Thymeleaf나 FreeMarker 같은 엔진을 연결하고 핸들러에서 `View`를 반환할 수 있습니다. [HTML 템플릿](../../guide/templates)
 - **로깅** — `vaxcer`가 Logback을 런타임 의존성으로 가져옵니다. 기존 앱이 다른 SLF4J 구현체를 쓰면 Logback을 제외하세요. [로깅 구현체 교체](../../guide/getting-started#replace-the-logging-provider)
 - **OpenAPI** — 1.3.0에서는 첫 문서 요청 때 OpenAPI 3.1.0 문서를 생성했습니다. 이제 앱 시작 시 문서를 준비합니다. 3.1.0이 기본값이며 3.2.0과 3.2.1도 선택할 수 있습니다. 클래스패스의 JSON 파일을 그대로 제공하거나, 생성 문서에서 경로를 제외하고 요청·응답 스키마를 참조할 수 있습니다. [OpenAPI 가이드](../../guide/openapi)
 - **요청 검증** — 경로·쿼리 파라미터에 Jakarta Validation 제약을 적용할 수 있습니다. 정수나 열거형의 입력 형식까지 검사하려면 `@PathVariable` 또는 `@RequestParam`에 `strict = true`를 지정하세요. [요청 검증](../../guide/validation)
@@ -23,6 +26,7 @@ description: OpenAPI 3.2, Flyway 마이그레이션, HTTP 파라미터 검증
 ## 수정 사항
 
 - **컨트롤러 기본 인자** — 컨트롤러 메서드가 인터페이스나 상위 클래스에서 기본값을 상속해도 라우트를 등록할 수 있습니다. 요청에서 인자를 생략하면 상속한 기본값을 사용합니다.
+- **응답 헤더와 본문 불일치** — 객체를 담은 `ResponseEntity`에 `application/xml`을 지정해도 JSON 본문을 보내던 문제를 고쳤습니다. 지정한 형식으로 변환하고, 변환할 수 없으면 500으로 응답합니다. `application/vnd.example`처럼 `+json`이 없는 타입으로 JSON을 보내던 핸들러는 타입 끝에 `+json`을 붙이거나 직접 변환한 문자열을 반환하세요.
 - **스트리밍 응답** — `ResponseEntity<Flow<T>>`에서 JSON, NDJSON, SSE 중 하나를 `Content-Type`으로 지정하면 해당 형식으로 본문을 보냅니다. 요청의 `Accept`로 형식을 선택하면 지원하는 형식의 `q` 값을 따릅니다. 응답의 `Vary`에 `Accept`를 추가하되 기존 `Vary: *`는 그대로 둡니다. [스트리밍](../../guide/streaming)
 - **종료 처리** — 컨테이너는 `AutoCloseable` Vaxel의 별도 `@PreDestroy` 메서드를 실행한 뒤 `close()`를 한 번 호출합니다.
 - **설정 바인딩** — null을 허용하지 않는 숫자 필드, 리스트 요소, 맵 값에 빈 문자열을 지정하면 오류에 전체 경로가 표시됩니다. 예를 들어 `ports[0]`이나 `limits.read`로 문제 위치를 확인할 수 있습니다. 같은 빈 값을 `env.property<Int>("limits.read")`로 직접 조회하면 `null`을 반환합니다.
