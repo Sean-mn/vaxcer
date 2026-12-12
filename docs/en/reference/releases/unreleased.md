@@ -23,7 +23,7 @@ These changes are on `main` after 1.3.0. To use them, build from `main` or use a
 ## Fixes
 
 - **Controller defaults** — A handler that overrides a method with default arguments from an interface or superclass now registers successfully. Omitting an argument uses the inherited default.
-- **Streaming responses** — Setting a JSON, NDJSON, or SSE `Content-Type` on a `ResponseEntity<Flow<T>>` selects the matching encoding. When negotiating a format, the server honors the `q` weights of supported types in `Accept`. It adds `Accept` to `Vary` unless the field already covers it. [Streaming](../../guide/streaming)
+- **Streaming responses** — Setting a JSON, NDJSON, or SSE `Content-Type` on a `ResponseEntity<Flow<T>>` selects the matching encoding. When negotiating a format, the server honors the `q` weights of supported types in `Accept`. It adds `Accept` to `Vary` unless the field already covers it, also on a `304` response without a body. Strings use the `charset` of the `Content-Type`. [Streaming](../../guide/streaming)
 - **Shutdown** — The container runs a separate `@PreDestroy` method on an `AutoCloseable` Vaxel before calling `close()` once.
 - **Configuration binding** — An empty string for a non-nullable numeric field, list element, or map value produces an error with the full property path, such as `ports[0]` or `limits.read`. Reading the same empty value directly with `env.property<Int>("limits.read")` returns `null`.
 - **Database** — If a startup or readiness check is cancelled during connection validation, it waits for the borrowed connection to be released.

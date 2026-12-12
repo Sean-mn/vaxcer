@@ -78,6 +78,21 @@ class ReturnValueWriterTest {
     }
 
     @Test
+    fun `a not modified response for a negotiated stream varies by Accept like its full response`() {
+        val request = mockk<HttpRequest> { every { headers } returns HttpHeaders() }
+        val writer = ReturnValueWriter(codec, HttpStatus.OK, typeOf<ResponseEntity<Flow<Int>>>())
+        val response = writer.write(ResponseEntity<Flow<Int>>(null, HttpStatus.NOT_MODIFIED, HttpHeaders.of("Vary" to "Origin")), request)
+        assertEquals(listOf("Origin", "Accept"), response.headers.getAll("Vary"))
+        assertEquals(null, response.stream)
+    }
+
+    @Test
+    fun `a text stream encodes strings in the charset of its declared content type`() = runTest {
+        val response = write(flowOf("é"), HttpHeaders.of("Content-Type" to "text/plain;charset=ISO-8859-1"))
+        assertEquals(listOf(0xE9.toByte()), response.stream!!.toList().flatMap { it.toList() })
+    }
+
+    @Test
     fun `an event stream and a custom byte stream keep their fixed formats`() = runTest {
         val event = write(flowOf(ServerSentEvent("ready")), HttpHeaders(), "application/json")
         assertEquals("text/event-stream", event.headers["Content-Type"])

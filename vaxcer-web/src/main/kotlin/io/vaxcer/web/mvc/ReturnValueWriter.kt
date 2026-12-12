@@ -13,6 +13,7 @@ import io.vaxcer.web.json.JsonCodec
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import java.nio.charset.Charset
 import kotlin.reflect.KClass
 import kotlin.reflect.KType
 
@@ -48,6 +49,7 @@ internal class ReturnValueWriter(
         ByteArray::class -> OCTET
         else -> JsonCodec.CONTENT_TYPE
     }
+    private val negotiatesStream = elementType != null && defaultStreamType != SSE
 
     fun write(value: Any?, request: HttpRequest): HttpResponse = when {
         value is HttpResponse -> value
@@ -58,11 +60,13 @@ internal class ReturnValueWriter(
 
     private fun body(value: Any?, status: HttpStatus, headers: HttpHeaders, request: HttpRequest): HttpResponse {
         if (value == null || value == Unit || status.code == 204 || status.code == 304) {
+            // A 304 carries the Vary of the 200 it revalidates.
+            if (status.code == 304 && negotiatesStream && HttpHeaders.CONTENT_TYPE !in headers) headers.varyBy(HttpHeaders.ACCEPT)
             return HttpResponse(status, headers)
         }
         if (value is Flow<*>) return stream(value, status, headers, request)
         val (contentType, bytes) = when (value) {
-            is String -> TEXT to value.toByteArray(Charsets.UTF_8)
+            is String -> TEXT to value.toByteArray(charset(headers[HttpHeaders.CONTENT_TYPE]))
             is ByteArray -> OCTET to value
             else -> JsonCodec.CONTENT_TYPE to codec.write(value)
         }
@@ -88,7 +92,7 @@ internal class ReturnValueWriter(
                 source.map { sse(it) }
             }
             NDJSON -> source.map { codec.write(it) + NEWLINE }
-            TEXT -> source.map { (it as String).toByteArray(Charsets.UTF_8) }
+            TEXT -> charset(contentType).let { charset -> source.map { (it as String).toByteArray(charset) } }
             OCTET -> source.map { it as ByteArray }
             else -> jsonArray(source)
         }
@@ -160,6 +164,10 @@ internal class ReturnValueWriter(
         out.append('\n')
         return out.toString().toByteArray(Charsets.UTF_8)
     }
+
+    /** Encodes text in the charset that the declared Content-Type names. */
+    private fun charset(contentType: String?): Charset =
+        contentType?.let { MediaTypes.parameter(it, "charset") }?.let(Charset::forName) ?: Charsets.UTF_8
 
     private fun String.singleLine() = replace('\n', ' ').replace('\r', ' ')
 

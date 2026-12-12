@@ -23,7 +23,7 @@ description: OpenAPI 3.2, Flyway 마이그레이션, HTTP 파라미터 검증
 ## 수정 사항
 
 - **컨트롤러 기본 인자** — 컨트롤러 메서드가 인터페이스나 상위 클래스에서 기본값을 상속해도 라우트를 등록할 수 있습니다. 요청에서 인자를 생략하면 상속한 기본값을 사용합니다.
-- **스트리밍 응답** — `ResponseEntity<Flow<T>>`에서 JSON, NDJSON, SSE 중 하나를 `Content-Type`으로 지정하면 해당 형식으로 본문을 보냅니다. 요청의 `Accept`로 형식을 선택하면 지원하는 형식의 `q` 값을 따릅니다. 응답의 `Vary`에 `Accept`를 추가하되 기존 `Vary: *`는 그대로 둡니다. [스트리밍](../../guide/streaming)
+- **스트리밍 응답** — `ResponseEntity<Flow<T>>`에서 JSON, NDJSON, SSE 중 하나를 `Content-Type`으로 지정하면 해당 형식으로 본문을 보냅니다. 요청의 `Accept`로 형식을 선택하면 지원하는 형식의 `q` 값을 따릅니다. 응답의 `Vary`에 `Accept`를 추가하되 기존 `Vary: *`는 그대로 둡니다. 본문 없는 `304` 응답에도 같은 `Vary`를 표시합니다. 문자열은 `Content-Type`의 `charset`으로 인코딩합니다. [스트리밍](../../guide/streaming)
 - **종료 처리** — 컨테이너는 `AutoCloseable` Vaxel의 별도 `@PreDestroy` 메서드를 실행한 뒤 `close()`를 한 번 호출합니다.
 - **설정 바인딩** — null을 허용하지 않는 숫자 필드, 리스트 요소, 맵 값에 빈 문자열을 지정하면 오류에 전체 경로가 표시됩니다. 예를 들어 `ports[0]`이나 `limits.read`로 문제 위치를 확인할 수 있습니다. 같은 빈 값을 `env.property<Int>("limits.read")`로 직접 조회하면 `null`을 반환합니다.
 - **데이터베이스** — 앱 시작 검사나 준비 상태 검사가 연결 검증 도중에 취소돼도 빌린 연결을 풀에 반납할 때까지 기다립니다.
