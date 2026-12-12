@@ -77,7 +77,7 @@ curl localhost:8080/greet/kim
 {"message":"hello, kim"}
 ```
 
-[Database access](./data/), [Redis](./redis), and [KSP code generation](./ksp) each require a separate module.
+[Database access](./data/rdb/), [Redis](./redis), and [KSP code generation](./ksp) each require a separate module.
 
 ## Development snapshot
 

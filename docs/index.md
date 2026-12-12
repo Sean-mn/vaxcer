@@ -49,9 +49,9 @@ class HelloController {
 
 ## 데이터와 메시징
 
-[SQL 데이터 접근](/guide/data/), [Redis 연산](/guide/redis), [Kafka 발행·구독](/guide/messaging)에 필요한 모듈을 선택하세요.
+앱에 필요한 [데이터 모듈을 선택하세요](/guide/data/).
 
-[Kafka에서 SQL 조회 모델 만들기](/guide/kafka-projection)
+[관계형 데이터베이스 (RDB)](/guide/data/rdb/) · [Redis](/guide/redis) · [Kafka](/guide/data/kafka/)
 
 </div>
 <div>

@@ -55,18 +55,6 @@ function sidebar(locale: 'ko' | 'en'): DefaultTheme.SidebarItem[] {
         page('/guide/di', '의존성 주입', 'Dependency injection'),
         page('/guide/configuration', '설정', 'Configuration'),
         page('/guide/background-jobs', '백그라운드 작업', 'Background jobs'),
-        {
-          ...page('/guide/data/', '데이터', 'Data'),
-          items: [
-            database('postgresql', 'PostgreSQL'),
-            database('mysql-mariadb', 'MySQL / MariaDB'),
-            page('/guide/data/flyway', 'Flyway 마이그레이션', 'Flyway migrations'),
-            page('/guide/data/sql-repositories', 'SQL 저장소', 'SQL repositories'),
-            page('/guide/redis', 'Redis', 'Redis'),
-            page('/guide/messaging', '메시징과 Kafka', 'Messaging with Kafka'),
-            page('/guide/kafka-projection', 'Kafka로 SQL 조회 모델 갱신하기', 'SQL read models with Kafka'),
-          ],
-        },
         page('/guide/health', '헬스 체크', 'Health checks'),
         page('/guide/metrics', 'Prometheus 메트릭', 'Prometheus metrics'),
         page('/guide/tracing', '분산 추적', 'Distributed tracing'),
@@ -78,6 +66,32 @@ function sidebar(locale: 'ko' | 'en'): DefaultTheme.SidebarItem[] {
         },
         page('/guide/security', '인증과 인가', 'Authentication and authorization'),
         page('/guide/testing', '테스트', 'Testing'),
+      ],
+    },
+    {
+      text: label('데이터', 'Data'),
+      items: [
+        page('/guide/data/', '데이터 모듈', 'Data modules'),
+        {
+          ...page('/guide/data/rdb/', '관계형 데이터베이스 (RDB)', 'Relational databases (RDB)'),
+          collapsed: true,
+          items: [
+            database('postgresql', 'PostgreSQL'),
+            database('mysql-mariadb', 'MySQL / MariaDB'),
+            page('/guide/data/flyway', 'Flyway 마이그레이션', 'Flyway migrations'),
+            page('/guide/data/sql-repositories', 'SQL 저장소', 'SQL repositories'),
+            page('/reference/data-access', 'vaxcer-data API', 'vaxcer-data API'),
+          ],
+        },
+        page('/guide/redis', 'Redis', 'Redis'),
+        {
+          ...page('/guide/data/kafka/', 'Kafka', 'Kafka'),
+          collapsed: true,
+          items: [
+            page('/guide/messaging', '메시지 발행과 구독', 'Publish and consume messages'),
+            page('/guide/kafka-projection', 'SQL 조회 모델 갱신', 'Update a SQL read model'),
+          ],
+        },
       ],
     },
     {
@@ -100,7 +114,6 @@ function sidebar(locale: 'ko' | 'en'): DefaultTheme.SidebarItem[] {
           ],
         },
         page('/reference/configuration', '설정 레퍼런스', 'Configuration reference'),
-        page('/reference/data-access', 'vaxcer-data API', 'vaxcer-data API'),
         page('/reference/benchmarks', '벤치마크', 'Benchmarks'),
       ],
     },

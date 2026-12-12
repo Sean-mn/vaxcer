@@ -4,7 +4,7 @@ description: Kotlin 인터페이스에 SELECT 쿼리를 선언하고 KSP로 구�
 
 # SQL 저장소
 
-`1.4.0-SNAPSHOT`에서 `@Repository` 인터페이스에 `@Select`로 쿼리를 선언하면 KSP가 컴파일할 때 구현을 생성합니다. 인터페이스를 선언할 모듈에 `vaxcer-data`를 추가하고 [vaxcer KSP 프로세서](../ksp)를 적용하세요. 앱에는 `DatabaseClient`를 사용할 수 있도록 데이터소스를 설정하세요. [데이터베이스 연결](./)
+`1.4.0-SNAPSHOT`에서 `@Repository` 인터페이스에 `@Select`로 쿼리를 선언하면 KSP가 컴파일할 때 구현을 생성합니다. 인터페이스를 선언할 모듈에 `vaxcer-data`를 추가하고 [vaxcer KSP 프로세서](../ksp)를 적용하세요. 앱에는 `DatabaseClient`를 사용할 수 있도록 데이터소스를 설정하세요. [데이터베이스 연결](./rdb/)
 
 ## 저장소 선언 {#declare-repository}
 
