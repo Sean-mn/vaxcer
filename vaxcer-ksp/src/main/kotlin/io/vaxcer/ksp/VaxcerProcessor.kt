@@ -220,11 +220,12 @@ internal class VaxcerProcessor(
         val declaration = actual(type)
         val classifier = declaration.qualifiedName?.asString()
         if (classifier in COLLECTIONS) {
+            if (type.declaration is KSTypeAlias) throw Fallback("$description: a type alias can change the collection element type")
             val element = type.arguments.singleOrNull()?.type?.resolve() ?: throw Fallback("cannot determine the collection element type")
-            return "ctx.vaxels(r, ${classLiteral(element, description)}, $qualifier, ${str(description)})"
+            return "ctx.vaxels(r, ${injectionClassLiteral(element, description)}, $qualifier, ${str(description)})"
         }
         val call = if (type.isMarkedNullable) "vaxelOrNull" else "vaxel"
-        return "ctx.$call(r, ${classLiteral(type, description)}, $qualifier, ${str(name)}, ${str(description)})"
+        return "ctx.$call(r, ${injectionClassLiteral(type, description)}, $qualifier, ${str(name)}, ${str(description)})"
     }
 
     private fun conditions(annotated: KSAnnotated): String {
@@ -273,6 +274,15 @@ internal class VaxcerProcessor(
         if (declaration is KSTypeParameter) throw Fallback("$where: type parameter")
         val classDeclaration = declaration as? KSClassDeclaration ?: throw Fallback("$where: cannot determine the type")
         return "${reference(classDeclaration)}::class"
+    }
+
+    private fun injectionClassLiteral(type: KSType, where: String): String {
+        val declaration = actual(type) as? KSClassDeclaration
+        // A class literal for Store<Order> gives the resolver a KClass<Store<*>>.
+        if (declaration != null && declaration.typeParameters.isNotEmpty() &&
+            (type.declaration is KSTypeAlias || type.arguments.any { it.variance != Variance.STAR })
+        ) throw Fallback("$where: the class literal erases the dependency's type arguments")
+        return classLiteral(type, where)
     }
 
     private fun renderType(type: KSType): String {
@@ -452,14 +462,17 @@ internal class VaxcerProcessor(
         for (type in classes.sortedBy { it.qualifiedName!!.asString() }) {
             if (type.classKind != ClassKind.CLASS && type.classKind != ClassKind.OBJECT) continue
             if (Modifier.ABSTRACT in type.modifiers || Modifier.INNER in type.modifiers) continue
-            val handlers = type.getAllFunctions().filter { function -> HANDLER_ANNOTATIONS.any { function.annotation(it) != null } }.toList()
+            val functions = type.getAllFunctions().toList()
+            val handlers = functions.filter { function -> HANDLER_ANNOTATIONS.any { function.annotation(it) != null } }
             if (handlers.isEmpty()) continue
             if (runCatching { checkAccessible(type) }.isFailure || type.typeParameters.isNotEmpty()) continue
+            val overloadCounts = functions.groupingBy { it.simpleName.asString() }.eachCount()
             for (function in handlers) {
+                val name = function.simpleName.asString()
                 val parameterNames = function.parameters.map { it.name?.asString() ?: "_" }
-                val key = "${binaryName(type)}#${function.simpleName.asString()}(${parameterNames.joinToString(",")})"
+                val key = "${binaryName(type)}#$name(${parameterNames.joinToString(",")})"
                 val code = try {
-                    invoker(type, function)
+                    invoker(type, function, overloaded = overloadCounts.getValue(name) > 1)
                 } catch (e: Fallback) {
                     logger.info("vaxcer-ksp: using reflection to invoke $key (${e.message})", function)
                     null
@@ -491,7 +504,7 @@ internal class VaxcerProcessor(
         logger.info("vaxcer-ksp: generated ${rendered.size} handler invokers in $GENERATED_PACKAGE.$className")
     }
 
-    private fun invoker(type: KSClassDeclaration, function: KSFunctionDeclaration): String {
+    private fun invoker(type: KSClassDeclaration, function: KSFunctionDeclaration, overloaded: Boolean): String {
         if (function.isPrivate() || function.isProtected()) throw Fallback("private or protected function")
         if (function.typeParameters.isNotEmpty()) throw Fallback("function has type parameters")
         if (function.extensionReceiver != null) throw Fallback("extension function")
@@ -499,6 +512,7 @@ internal class VaxcerProcessor(
         if (parameters.any { it.isVararg }) throw Fallback("vararg parameter")
         val defaults = parameters.indices.filter { parameters[it].hasDefault }
         if (defaults.size > MAX_DEFAULTS) throw Fallback("${defaults.size} parameters have default values")
+        if (overloaded && defaults.isNotEmpty()) throw Fallback("omitting a default argument can select another overload")
 
         val casts = parameters.mapIndexed { index, parameter -> "args[$index] as ${renderType(parameter.type.resolve())}" }
         val names = parameters.map { escape(it.name!!.asString()) }
