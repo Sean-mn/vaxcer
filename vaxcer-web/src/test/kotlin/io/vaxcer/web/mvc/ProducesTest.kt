@@ -11,11 +11,14 @@ import io.vaxcer.web.error.ResponseStatusException
 import io.vaxcer.web.http.HttpHeaders
 import io.vaxcer.web.http.HttpMethod
 import io.vaxcer.web.http.HttpResponse
+import io.vaxcer.web.http.HttpStatus
 import io.vaxcer.web.http.MediaType
 import io.vaxcer.web.http.ResponseEntity
 import io.vaxcer.web.json.JacksonJsonCodec
 import io.vaxcer.web.json.defaultJsonMapper
 import io.vaxcer.web.routing.Router
+import io.vaxcer.web.template.TemplateEngine
+import io.vaxcer.web.template.View
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
@@ -40,8 +43,8 @@ class ProducesTest {
     /** Jackson marks null with xsi:nil, which keeps it distinct from an empty string. */
     private val nullEmail = "<email xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:nil=\"true\"/>"
 
-    private fun handlers(controller: Any, vararg writers: MessageBodyWriter): Map<String, suspend (Map<String, String>) -> HttpResponse> =
-        ControllerRegistrar(Router(), JacksonJsonCodec(defaultJsonMapper()), customBodyWriters = writers.toList())
+    private fun handlers(controller: Any, vararg writers: MessageBodyWriter, engine: TemplateEngine? = null): Map<String, suspend (Map<String, String>) -> HttpResponse> =
+        ControllerRegistrar(Router(), JacksonJsonCodec(defaultJsonMapper()), customBodyWriters = writers.toList(), templateEngine = engine)
             .register(controller).associate { route ->
                 route.pattern.raw to { sent: Map<String, String> ->
                     route.handler.handle(mockk {
@@ -213,6 +216,28 @@ class ProducesTest {
     fun `a registered writer replaces a built-in format but not JSON`() = runTest {
         assertEquals("custom", handlers(Formats(), FixedWriter(listOf("application/xml"))).getValue("/xml")(emptyMap()).text)
         assertFailsWith<IllegalStateException> { handlers(Formats(), FixedWriter(listOf("application/json"))) }
+    }
+
+    class Pages {
+        @GetMapping("/page") fun page() = View("users", "name" to "김")
+        @GetMapping("/status") fun status() = ResponseEntity.status(HttpStatus.NOT_FOUND, View("missing"))
+        @GetMapping("/feed") @Produces(MediaType.APPLICATION_XML) fun feed() = View("feed")
+        @GetMapping("/error") fun fail(): View = error("broken")
+        @ExceptionHandler fun handle(error: IllegalStateException) = View("error", "message" to error.message)
+    }
+
+    @Test
+    fun `a view is rendered by the registered template engine`() = runTest {
+        val engine = TemplateEngine { template, model -> "$template $model" }
+        val routes = handlers(Pages(), engine = engine)
+        val page = routes.getValue("/page")(emptyMap())
+        assertEquals("text/html; charset=UTF-8" to "users {name=김}", page.type to page.text)
+        val status = routes.getValue("/status")(emptyMap())
+        assertEquals(404 to "missing {}", status.status.code to status.text)
+        assertEquals("application/xml", routes.getValue("/feed")(emptyMap()).type)
+        assertEquals("error {message=broken}", routes.getValue("/error")(emptyMap()).text)
+        val missing = assertFailsWith<IllegalStateException> { handlers(Pages()) }
+        assertContains(missing.message.orEmpty(), "TemplateEngine")
     }
 
     class Files(private val directory: Path) {

@@ -49,6 +49,7 @@ import io.vaxcer.web.server.HttpServer
 import io.vaxcer.web.server.ServerConfig
 import io.vaxcer.web.server.Transport
 import org.slf4j.LoggerFactory
+import io.vaxcer.web.template.TemplateEngine
 import tools.jackson.databind.json.JsonMapper
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.reflect.KClass
@@ -278,6 +279,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
                 invokers = if (settings.environment["vaxcer.di.mode"].equals("reflection", ignoreCase = true)) GeneratedInvokers.EMPTY else GeneratedInvokers.load(),
                 customBodyWriters = container.getAll<MessageBodyWriter>().sortedByOrder(),
                 customBodyReaders = container.getAll<MessageBodyReader>().sortedByOrder(),
+                templateEngine = container.getOrNull<TemplateEngine>(),
             )
             ValidationSupport.configure(registrar, container)
             container.controllers().forEach { registrar.register(it) }

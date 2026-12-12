@@ -14,6 +14,7 @@ import io.vaxcer.web.http.HttpRequest
 import io.vaxcer.web.http.HttpResponse
 import io.vaxcer.web.http.HttpStatus
 import io.vaxcer.web.json.JsonCodec
+import io.vaxcer.web.template.TemplateEngine
 import kotlinx.coroutines.CancellationException
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.reflect.KClass
@@ -32,6 +33,7 @@ internal class ExceptionHandlerMethod(
     codec: JsonCodec,
     invokers: GeneratedInvokers = GeneratedInvokers.EMPTY,
     bodyWriters: List<MessageBodyWriter> = emptyList(),
+    templateEngine: TemplateEngine? = null,
 ) {
     private val description = "${target::class.simpleName}.${function.name}()"
     val exceptionTypes: List<Class<out Throwable>>
@@ -78,7 +80,7 @@ internal class ExceptionHandlerMethod(
         val status = function.findAnnotation<ResponseStatus>()?.resolveStatus() ?: HttpStatus.OK
         // A class-level @Produces describes successful responses, so errors keep their own format.
         val produces = function.findAnnotation<Produces>()?.value.orEmpty().toList()
-        writer = ReturnValueWriter(codec, status, function.returnType, produces, bodyWriters, description)
+        writer = ReturnValueWriter(codec, status, function.returnType, produces, bodyWriters, templateEngine, description)
     }
 
     suspend fun handle(request: HttpRequest, error: Throwable): HttpResponse {
@@ -95,11 +97,12 @@ internal class ExceptionHandlerMethod(
             codec: JsonCodec,
             invokers: GeneratedInvokers = GeneratedInvokers.EMPTY,
             bodyWriters: List<MessageBodyWriter> = emptyList(),
+            templateEngine: TemplateEngine? = null,
         ): List<ExceptionHandlerMethod> =
             target::class.memberFunctions
                 .filter { it.hasAnnotation<ExceptionHandler>() }
                 .sortedBy { it.name }
-                .map { ExceptionHandlerMethod(target, it, codec, invokers, bodyWriters) }
+                .map { ExceptionHandlerMethod(target, it, codec, invokers, bodyWriters, templateEngine) }
     }
 }
 

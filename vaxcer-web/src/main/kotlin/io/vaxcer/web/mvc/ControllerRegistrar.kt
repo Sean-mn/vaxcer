@@ -25,6 +25,7 @@ import io.vaxcer.web.routing.PathPattern
 import io.vaxcer.web.routing.Route
 import io.vaxcer.web.routing.RouteHandler
 import io.vaxcer.web.routing.Router
+import io.vaxcer.web.template.TemplateEngine
 import io.vaxcer.web.validation.BodyValidator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -57,6 +58,8 @@ public class ControllerRegistrar(
     customBodyWriters: List<MessageBodyWriter> = emptyList(),
     /** Readers for media types other than JSON. They take precedence over the built-in readers. */
     customBodyReaders: List<MessageBodyReader> = emptyList(),
+    /** Renders the [io.vaxcer.web.template.View] values that handlers return. */
+    private val templateEngine: TemplateEngine? = null,
 ) {
     /** Counts all registered request and exception handlers and the subset that use generated invokers. */
     public var handlerCount: Int = 0
@@ -80,7 +83,7 @@ public class ControllerRegistrar(
 
     /** Registers the `@ExceptionHandler` methods of a `@ControllerAdvice` Vaxel as global handlers. */
     public fun registerAdvice(advice: Any) {
-        adviceHandlers += ExceptionHandlerMethod.collect(advice, codec, invokers, bodyWriters).onEach { count(it.isGenerated) }
+        adviceHandlers += ExceptionHandlerMethod.collect(advice, codec, invokers, bodyWriters, templateEngine).onEach { count(it.isGenerated) }
     }
 
     /** Returns an [ErrorHandler] that checks registered advice before calling [fallback]. */
@@ -94,7 +97,7 @@ public class ControllerRegistrar(
         val prefix = type.findAnnotation<RequestMapping>()?.path.orEmpty()
         val classBlocking = type.hasAnnotation<Blocking>()
         val localHandlers = ExceptionHandlerResolver(
-            ExceptionHandlerMethod.collect(controller, codec, invokers, bodyWriters).onEach { count(it.isGenerated) },
+            ExceptionHandlerMethod.collect(controller, codec, invokers, bodyWriters, templateEngine).onEach { count(it.isGenerated) },
             type.simpleName ?: "controller",
         )
 
@@ -150,7 +153,7 @@ public class ControllerRegistrar(
         count(invoker.isGenerated)
         val status = function.findAnnotation<ResponseStatus>()?.resolveStatus() ?: HttpStatus.OK
         val produces = function.findAnnotation<Produces>() ?: controller::class.findAnnotation<Produces>()
-        val writer = ReturnValueWriter(codec, status, function.returnType, produces?.value.orEmpty().toList(), bodyWriters, description)
+        val writer = ReturnValueWriter(codec, status, function.returnType, produces?.value.orEmpty().toList(), bodyWriters, templateEngine, description)
 
         val invoke = HandlerChain { request ->
             val args = arrayOfNulls<Any?>(binders.size)

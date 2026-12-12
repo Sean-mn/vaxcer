@@ -1,5 +1,6 @@
 package io.vaxcer.web.mvc
 
+import io.vaxcer.runtime.BlockingDispatcher
 import io.vaxcer.web.http.HttpHeaders
 import io.vaxcer.web.http.HttpRequest
 import io.vaxcer.web.http.HttpResponse
@@ -11,9 +12,12 @@ import io.vaxcer.web.http.isNdjson
 import io.vaxcer.web.http.varyBy
 import io.vaxcer.web.json.JsonCodec
 import io.vaxcer.web.resource.StaticResources
+import io.vaxcer.web.template.TemplateEngine
+import io.vaxcer.web.template.View
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.nio.file.Path
 import kotlin.reflect.KClass
@@ -29,6 +33,7 @@ import kotlin.reflect.full.starProjectedType
  * - The media type comes from the `Content-Type` header, then from [produces], then from the body type:
  *   `String` uses text/plain, `ByteArray` uses application/octet-stream, a file uses its extension, and other values use JSON.
  * - `String`, `ByteArray`, and files are sent without conversion. A [MessageBodyWriter] encodes other values in a type other than JSON.
+ * - A [TemplateEngine] renders a [View], which uses text/html.
  * - A stream uses the response's declared media type. Otherwise [ServerSentEvent] elements use SSE,
  *   and other streams use a supported format from Accept or their element type's default.
  */
@@ -38,6 +43,7 @@ internal class ReturnValueWriter(
     returnType: KType,
     private val produces: List<String> = emptyList(),
     private val bodyWriters: List<MessageBodyWriter> = emptyList(),
+    private val templateEngine: TemplateEngine? = null,
     private val description: String = "Handler",
 ) {
     private val returnsUnit = returnType.classifier == Unit::class
@@ -58,6 +64,7 @@ internal class ReturnValueWriter(
     }
 
     init {
+        check(bodyClass != View::class || templateEngine != null) { "$description: $NO_ENGINE" }
         for (type in produces) {
             check(MEDIA_TYPE.matches(type)) { "$description: invalid media type '$type' in @Produces" }
             check(canWrite(type)) { unsupported(type) }
@@ -89,16 +96,24 @@ internal class ReturnValueWriter(
         }
         val contentType = headers[HttpHeaders.CONTENT_TYPE] ?: when (value) {
             is String -> TEXT
+            is View -> HTML
             is ByteArray -> OCTET
             else -> JsonCodec.CONTENT_TYPE
         }
         val bytes = when (value) {
             is String -> value.toByteArray(Charsets.UTF_8)
             is ByteArray -> value
+            is View -> render(value)
             else -> encode(value, contentType)
         }
         headers[HttpHeaders.CONTENT_TYPE] = contentType
         return HttpResponse(status, headers, bytes)
+    }
+
+    /** Runs on the blocking pool because an engine can read template files while it renders. */
+    private suspend fun render(view: View): ByteArray {
+        val engine = checkNotNull(templateEngine) { "$description: $NO_ENGINE" }
+        return withContext(BlockingDispatcher.dispatcher) { engine.render(view.template, view.model) }.toByteArray(Charsets.UTF_8)
     }
 
     private fun encode(value: Any, contentType: String): ByteArray {
@@ -113,7 +128,7 @@ internal class ReturnValueWriter(
 
     /** Checks a media type against the declared return type. The check waits for the value if the declaration does not determine the body. */
     private fun canWrite(type: String): Boolean = when (bodyClass) {
-        Any::class, Unit::class, HttpResponse::class, String::class, ByteArray::class, File::class, Path::class -> true
+        Any::class, Unit::class, HttpResponse::class, String::class, ByteArray::class, File::class, Path::class, View::class -> true
         Flow::class -> streamFormat(type) != null
         else -> JsonCodec.isJson(type) || writerFor(type, bodyType!!) != null
     }
@@ -261,6 +276,8 @@ internal class ReturnValueWriter(
         const val OCTET = "application/octet-stream"
         const val SSE = "text/event-stream"
         const val NDJSON = "application/x-ndjson"
+        const val HTML = "text/html; charset=UTF-8"
+        const val NO_ENGINE = "a View requires a TemplateEngine Vaxel"
         val NEWLINE = byteArrayOf('\n'.code.toByte())
         val OPEN = "[".toByteArray()
         val COMMA = ",".toByteArray()
