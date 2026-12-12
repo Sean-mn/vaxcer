@@ -53,7 +53,7 @@ class NightlyJobs {
 }
 ```
 
-The first run starts at the next matching minute. The worker skips runs missed while the application was down or the previous run was active.
+The first run starts at the next matching minute after the worker starts. If the example worker starts at 03:00:10 in Seoul, its first run is at 03:00 the next day. The worker skips runs missed while the application was down or the previous run was active.
 
 Daylight saving transitions can remove or repeat a local time. The worker skips missing times. A repeated time can trigger a run at each occurrence. If the zone has no future matching time, the worker logs a warning and stops.
 
